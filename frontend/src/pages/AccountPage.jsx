@@ -9,6 +9,7 @@ import userApi from '../userApi'
 import { useAuth } from '../context/useAuth'
 import { fetchNovelsBySlugsBatch } from '../utils/novelsApi'
 import { getAllHistory } from '../utils/readingHistory'
+import { clearReadingDataForLogout } from '../utils/historySyncClient'
 import { continueReadingUrl } from '../utils/chapters'
 import { novelDisplayTitle, fmtDate } from '../utils/format'
 import { fetchMyGlossarySuggestions } from '../engagementApi'
@@ -579,6 +580,10 @@ function DeleteAccountSection({ user }) {
         credential: hasPassword ? undefined : credential,
       })
       trackEvent('account_delete')
+      // Tài khoản đã xoá → dữ liệu đọc của nó cũng không được ở lại máy (và
+      // không được gộp nhầm vào tài khoản đăng nhập sau). Gọi TRƯỚC khi xoá phiên
+      // vì cần danh tính user:<id> để xoá hàng đợi/mốc đồng bộ.
+      clearReadingDataForLogout()
       endLocalSession()
       navigate('/', { replace: true })
     } catch (err) {

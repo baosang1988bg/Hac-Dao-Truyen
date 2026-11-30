@@ -9,6 +9,7 @@
 import userApi, { isLoggedIn, getIdentityNamespace, getUserInfo } from '../userApi'
 import {
   createHistorySync, clearAccountLocalData, applySyncPayload, notePushed, recentCacheKey, PUSH_INTERVAL_MS,
+  needsOwnerDecision, resolveOwnerDecision, claimReadOwner, purgeSlugLocalData,
 } from './historySync.js'
 import { parseRanges } from './chapterRanges.js'
 import { normalizeEditionCode } from './chapters.js'
@@ -78,6 +79,11 @@ export function flushAllReadChapters(opts) {
   return historySync.flushAll(opts).catch(() => [])
 }
 
+/** pagehide / tab ẩn: ≤ 5 PUT keepalive song song (tổng < 60 KB), không chờ. */
+export function flushReadChaptersBurst(opts) {
+  return historySync.flushBurst(opts).catch(() => [])
+}
+
 /** Khoảng chương chưa đẩy (dùng cho authMerge lần đầu đăng nhập). */
 export const pendingReadRanges = (slug) => historySync.pendingFor(slug)
 
@@ -97,13 +103,38 @@ export async function startHistorySync() {
     listenersInstalled = true
     document.addEventListener('visibilitychange', () => {
       if (!isLoggedIn()) return
-      if (document.visibilityState === 'hidden') flushAllReadChapters()
+      // Tab ẩn có thể bị huỷ bất cứ lúc nào (điện thoại) → bắn song song, không tuần tự.
+      if (document.visibilityState === 'hidden') flushReadChaptersBurst()
       else pullHistory()
     })
-    window.addEventListener('pagehide', () => { if (isLoggedIn()) flushAllReadChapters() })
+    window.addEventListener('pagehide', () => { if (isLoggedIn()) flushReadChaptersBurst({ force: true }) })
   }
   await pullHistory()
   await flushAllReadChapters()
+}
+
+// ── Chủ dữ liệu đọc trên máy dùng chung ───────────────────────────────────
+/**
+ * Đăng nhập userId trên máy còn lịch sử đọc của TÀI KHOẢN KHÁC (hd:readOwner) →
+ * true: AuthContext phải hỏi "Xoá / Gộp" TRƯỚC authMerge. false → đã nhận chủ
+ * (nếu máy trống hoặc dữ liệu là của khách / của chính user này).
+ */
+export function readOwnerDecisionNeeded(userId) {
+  if (userId == null) return false
+  const identity = `user:${userId}`
+  try {
+    if (needsOwnerDecision(localStorage, identity)) return true
+    claimReadOwner(localStorage, identity)
+  } catch { /* storage bị chặn → không có gì để gộp */ }
+  return false
+}
+
+/** Áp lựa chọn 'clear' | 'merge' cho dữ liệu đọc của tài khoản khác. */
+export function applyReadOwnerChoice(userId, choice) {
+  try {
+    resolveOwnerDecision(localStorage, { identity: `user:${userId}`, userId, choice, cookies })
+  } catch { /* bỏ qua */ }
+  if (choice === 'clear') emit({ changedSlugs: [], removedSlugs: [], readSlugs: [], cleared: true })
 }
 
 /**
@@ -139,7 +170,7 @@ export function applyHistoryItemsLocally(items) {
   if (!isLoggedIn() || !Array.isArray(items) || !items.length) return
   try {
     const info = applySyncPayload(localStorage, { progress: items }, { identity: getIdentityNamespace(), cookies })
-    if (info.changedSlugs.length) emit(info)
+    if (info.changedSlugs.length || info.removedSlugs.length) emit(info)
   } catch { /* bỏ qua */ }
 }
 
@@ -165,6 +196,19 @@ export async function setHistoryFinished(slug, finished) {
 /** DELETE /user/history/:slug (ẩn; purge = xoá hẳn). Ném lỗi. */
 export async function removeHistoryOnServer(slug, { purge = false } = {}) {
   const { data } = await userApi.delete(`/user/history/${encodeURIComponent(slug)}`, { params: purge ? { purge: 1 } : {} })
+  return data
+}
+
+/**
+ * "Xoá hẳn khỏi tài khoản": DELETE ?purge=1 (server để lại bia mộ cho máy khác)
+ * rồi xoá sạch dữ liệu đọc truyện này ở máy (✓, vị trí, đã đẩy/bẩn). Ném lỗi.
+ */
+export async function purgeHistoryEverywhere(slug) {
+  const data = await removeHistoryOnServer(slug, { purge: true })
+  try {
+    purgeSlugLocalData(localStorage, slug, { identity: getIdentityNamespace(), cookies })
+  } catch { /* bỏ qua */ }
+  emit({ changedSlugs: [], removedSlugs: [slug], readSlugs: [], purgedSlugs: [slug] })
   return data
 }
 

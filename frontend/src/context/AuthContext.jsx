@@ -10,6 +10,7 @@ import { fetchMe, logoutServer, logoutAllSessions, revokeSession } from '../util
 import { getAllHistory, getReadParagraph, getReadChapters, READ_SET_PREFIX } from '../utils/readingHistory'
 import {
   startHistorySync, flushAllReadChapters, clearReadingDataForLogout, markRangesPushed,
+  readOwnerDecisionNeeded, applyReadOwnerChoice,
 } from '../utils/historySyncClient'
 import { startPrefsSync } from '../utils/prefsSyncClient'
 import { trackEvent } from '../utils/analytics'
@@ -19,6 +20,7 @@ import { lazyWithReload } from '../utils/lazyWithReload'
 // Hộp đăng nhập chỉ tải khi cần (đa số khách không mở) — giữ bundle trang chủ nhẹ.
 const LoginDialog = lazyWithReload(() => import('../components/LoginDialog'))
 const LogoutDialog = lazyWithReload(() => import('../components/LogoutDialog'))
+const ReadOwnerDialog = lazyWithReload(() => import('../components/ReadOwnerDialog'))
 
 function readUser() {
   return isLoggedIn() ? getUserInfo() : null
@@ -91,11 +93,15 @@ function withTimeout(promise, ms) {
  * - requestLogout({ scope }): mở LogoutDialog hỏi "Giữ lịch sử đọc trên máy này"
  *   (mặc định KHÔNG giữ → xoá dữ liệu đọc ở máy). Phiên bị thu hồi từ máy khác
  *   (401) chỉ xoá phiên, KHÔNG xoá lịch sử — chỉ xoá khi người dùng chủ động.
+ * - Máy dùng chung: đăng nhập trên máy còn lịch sử đọc của TÀI KHOẢN KHÁC
+ *   (hd:readOwner) → hỏi ReadOwnerDialog "Xoá / Gộp" (mặc định Xoá) TRƯỚC
+ *   authMerge; đóng hộp = để sau (không gộp, không đồng bộ lịch sử phiên này).
  */
 export default function AuthProvider({ children }) {
   const [user, setUser] = useState(readUser)
   const [dialog, setDialog] = useState({ open: false, reason: null })
   const [logoutReq, setLogoutReq] = useState(null) // { scope, sessionId, resolve } | null
+  const [ownerReq, setOwnerReq] = useState(null) // { userId, resolve } | null — hộp Xoá/Gộp lịch sử tài khoản khác
   const gateRef = useRef(null)
   if (!gateRef.current) gateRef.current = createLoginGate(setDialog)
 
@@ -136,16 +142,39 @@ export default function AuthProvider({ children }) {
   // Có user (mới đăng nhập hoặc phiên cũ từ lần trước) → việc nền khi rảnh.
   const userId = user?.id ?? null
   const needsMe = Boolean(user) && !Object.prototype.hasOwnProperty.call(user, 'has_password')
+  // Máy còn dữ liệu đọc của tài khoản khác → hỏi trước. → Promise<boolean>
+  // (true = được phép gộp + đồng bộ; false = người dùng để sau).
+  const ensureReadOwner = useCallback((uid) => {
+    if (!readOwnerDecisionNeeded(uid)) return Promise.resolve(true)
+    return new Promise(resolve => {
+      setOwnerReq(prev => {
+        prev?.resolve(false)
+        return { userId: uid, resolve }
+      })
+    })
+  }, [])
+
+  // Đăng xuất / đổi tài khoản khi hộp Xoá/Gộp đang mở → đóng hộp, coi như để sau.
+  useEffect(() => {
+    setOwnerReq(prev => {
+      if (prev && prev.userId !== userId) { prev.resolve(false); return null }
+      return prev
+    })
+  }, [userId])
+
   useEffect(() => {
     if (userId == null) return undefined
     return runWhenIdle(() => {
       startPrefsSync()
-      // Gộp lần đầu (đẩy local lên) XONG mới kéo về — tránh kéo bản cũ đè bản local mới hơn.
-      mergeLocalHistory(userId).then(() => startHistorySync()).catch(() => {})
+      // Hỏi chủ dữ liệu (máy dùng chung) → gộp lần đầu (đẩy local lên) XONG mới kéo
+      // về — tránh kéo bản cũ đè bản local mới hơn.
+      ensureReadOwner(userId)
+        .then(ok => (ok ? mergeLocalHistory(userId).then(() => startHistorySync()) : null))
+        .catch(() => {})
       // Phiên đăng nhập từ bản cũ chưa có avatar/has_password → hỏi /user/me 1 lần.
       if (needsMe) refreshMe()
     }, { timeout: 4000 })
-  }, [userId, needsMe, refreshMe])
+  }, [userId, needsMe, refreshMe, ensureReadOwner])
 
   const completeLogin = useCallback((loggedInUser) => {
     const current = syncFromStorage() || loggedInUser || null
@@ -214,6 +243,18 @@ export default function AuthProvider({ children }) {
       {dialog.open && (
         <Suspense fallback={null}>
           <LoginDialog reason={dialog.reason} onClose={cancelLogin} onSuccess={completeLogin} />
+        </Suspense>
+      )}
+      {ownerReq && (
+        <Suspense fallback={null}>
+          <ReadOwnerDialog
+            onChoose={(choice) => {
+              if (choice === 'clear' || choice === 'merge') applyReadOwnerChoice(ownerReq.userId, choice)
+              trackEvent('read_owner_choice', { choice })
+              ownerReq.resolve(choice === 'clear' || choice === 'merge')
+              setOwnerReq(null)
+            }}
+          />
         </Suspense>
       )}
       {logoutReq && (

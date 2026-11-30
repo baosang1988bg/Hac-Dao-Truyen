@@ -19,6 +19,13 @@ Kịch bản:
   5. Phiên A bị thu hồi từ nơi khác (401) → phiên mất nhưng lịch sử local CÒN.
      A đăng nhập lại (TC) → Đăng xuất KHÔNG tick "Giữ lịch sử" → localStorage + cookie sạch.
   6. B Đăng xuất CÓ tick → lịch sử local còn.
+  8. Máy dùng chung: sau bước 6 máy B còn lịch sử (✓) của tài khoản 7 → tài khoản KHÁC (8)
+     đăng nhập → hộp "Máy này còn lịch sử đọc của tài khoản khác" → chọn Xoá → local sạch,
+     D1 của 8 KHÔNG có ✓/tiến độ của 7. Đối chứng: máy G (chủ user:7) đăng nhập tài khoản 9 →
+     chọn Gộp → D1 của 9 có ✓ đã gộp.
+  9. "Xoá hẳn khỏi tài khoản" (tài khoản 7, phiên TE) → DELETE ?purge=1 → D1 bia mộ (hidden=1,
+     position NULL, không còn ranges); máy F (localStorage còn ✓/lịch sử truyện đó) kéo sync
+     → xoá sạch dữ liệu local của truyện, không đẩy ✓ cũ lên lại.
 
 Chạy (sandbox Linux):
   export LD_LIBRARY_PATH=$HOME/stublib
@@ -51,7 +58,12 @@ S1, S2 = NOVELS[0][0], NOVELS[1][0]
 N_CH = 3
 UID = 7
 TA, TB, TC = 'u_' + 'a1' * 32, 'u_' + 'b2' * 32, 'u_' + 'c3' * 32
+TE, TF = 'u_' + 'e5' * 32, 'u_' + 'f6' * 32  # thêm 2 phiên của tài khoản 7 (bước 9)
+UID_B, UID_G = 8, 9                          # 2 tài khoản KHÁC dùng chung máy (bước 8)
+TD, TG = 'u_' + 'd4' * 32, 'u_' + '9a' * 32
 USER_INFO = {'id': UID, 'email': 'lichsu.e2e@example.com', 'name': 'Người Đọc Lịch Sử'}
+USER_B = {'id': UID_B, 'email': 'nguoikhac.e2e@example.com', 'name': 'Người Khác'}
+USER_G = {'id': UID_G, 'email': 'nguoigop.e2e@example.com', 'name': 'Người Gộp'}
 RESULTS = []
 
 
@@ -86,8 +98,10 @@ def seed(persist):
     sql = [
         f"INSERT INTO users (id, email, name, password_hash) VALUES ({UID}, '{USER_INFO['email']}', '{USER_INFO['name']}', '');",
     ]
-    for tok in (TA, TB, TC):
-        sql.append(f"INSERT INTO user_sessions (token, user_id, expires_at) VALUES ('{tok}', {UID}, '2099-01-01 00:00:00');")
+    for u in (USER_B, USER_G):
+        sql.append(f"INSERT INTO users (id, email, name, password_hash) VALUES ({u['id']}, '{u['email']}', '{u['name']}', '');")
+    for tok, uid in ((TA, UID), (TB, UID), (TC, UID), (TE, UID), (TF, UID), (TD, UID_B), (TG, UID_G)):
+        sql.append(f"INSERT INTO user_sessions (token, user_id, expires_at) VALUES ('{tok}', {uid}, '2099-01-01 00:00:00');")
     for slug, title in NOVELS:
         sql.append(
             f"INSERT INTO novels (slug, title, original_title, author, genre, status, synopsis, published, total_chapters, "
@@ -108,8 +122,8 @@ def seed(persist):
     shutil.rmtree(tmp, ignore_errors=True)
 
 
-def session_storage(token):
-    return {'userToken': token, 'userInfo': json.dumps(USER_INFO)}
+def session_storage(token, info=None):
+    return {'userToken': token, 'userInfo': json.dumps(info or USER_INFO)}
 
 
 def ls(page, key):
@@ -390,7 +404,8 @@ def scenario(base, persist):
             bad = [k for k in keys if k in ('reading_history_v2', 'last_read_novel', f'authMerged:{UID}')
                    or k.startswith(('read_chapters_', 'last_read_chapter_', 'last_read_time_', 'readerPos_', 'hd:readBan:',
                                     'hd:ban:', f'progressQueue_user:{UID}_', f'historySyncAt:user:{UID}',
-                                    f'hd:rcPushed:user:{UID}', f'hd:recentCache:user:{UID}', 'userToken'))]
+                                    f'hd:rcPushed:user:{UID}', f'hd:rcDirty:user:{UID}', f'hd:recentCache:user:{UID}',
+                                    'hd:readOwner', 'userToken'))]
             expect(not bad, f'còn khoá sau khi đăng xuất không giữ: {bad}')
             cookies = [c['name'] for c in ctx_a.cookies() if c['name'].startswith('last_read')]
             expect(not cookies, f'còn cookie lịch sử: {cookies}')
@@ -426,6 +441,127 @@ def scenario(base, persist):
             record('6. Đăng xuất có tick → lịch sử còn; khách thấy lời mời đồng bộ', True,
                    f'({len(hist_before)} mục lịch sử giữ lại)')
         check('6. Đăng xuất có tick → lịch sử còn; khách thấy lời mời đồng bộ', t6, pb)
+
+        # ── 8. Máy dùng chung: tài khoản khác đăng nhập → hỏi Xoá/Gộp ──
+        def t8():
+            # Máy B (sau bước 6): đã đăng xuất, CÒN lịch sử + ✓ của tài khoản 7.
+            rc_before = ls_json(pb, f'read_chapters_{S2}', [])
+            expect(rc_before and ls(pb, 'hd:readOwner') == f'user:{UID}',
+                   f'tiền đề: máy B phải còn ✓ của user {UID} (rc={rc_before}, owner={ls(pb, "hd:readOwner")})')
+            pb.evaluate(f"localStorage.setItem('userToken', {json.dumps(TD)}); localStorage.setItem('userInfo', {json.dumps(json.dumps(USER_B))})")
+            n0 = len(wb.api)
+            pb.goto('/', wait_until='networkidle')
+            dlg = pb.locator('.read-owner-dialog')
+            dlg.wait_for(timeout=10000)
+            expect('tài khoản khác' in dlg.inner_text(), f'nội dung hộp: {dlg.inner_text()[:200]!r}')
+            focused = pb.evaluate("document.activeElement && document.activeElement.dataset.choice")
+            expect(focused == 'clear', f'mặc định phải là Xoá (focus: {focused})')
+            pb.wait_for_timeout(1500)
+            early = wb.find('PUT', '/api/user/read-chapters/', n0) + wb.find('PUT', '/api/user/progress/', n0)
+            expect(not early, f'chưa chọn mà đã đẩy dữ liệu: {early}')
+            shot(pb, 'read_owner_dialog')
+            dlg.get_by_role('button', name='Xoá').click()
+            dlg.wait_for(state='detached', timeout=8000)
+            ok = wait_for(pb, lambda: ls(pb, 'hd:readOwner') == f'user:{UID_B}', 8)
+            expect(ok, f'chủ mới: {ls(pb, "hd:readOwner")}')
+            pb.wait_for_timeout(2500)  # authMerge + đồng bộ nền của tài khoản 8
+            left = [k for k in ls_keys(pb) if k.startswith(('read_chapters_', 'last_read_chapter_', 'readerPos_'))
+                    or k == 'reading_history_v2' and ls_json(pb, k, [])]
+            expect(not left, f'chọn Xoá mà còn dữ liệu đọc của tài khoản {UID}: {left}')
+            puts = wb.find('PUT', '/api/user/read-chapters/', n0) + wb.find('PUT', '/api/user/progress/', n0)
+            expect(not puts, f'tài khoản {UID_B} đã đẩy: {puts}')
+            rc = d1_query(persist, f"SELECT slug, ranges FROM user_read_chapters WHERE user_id = {UID_B}")
+            rp = d1_query(persist, f"SELECT slug FROM reading_progress WHERE user_id = {UID_B}")
+            expect(not rc and not rp, f'D1 của {UID_B} có dữ liệu của {UID}: ranges={rc} progress={rp}')
+            expect(not wb.errors, 'lỗi JS B: ' + ' | '.join(wb.errors[:3]))
+            record(f'8a. Máy dùng chung: user {UID_B} đăng nhập → hỏi Xoá/Gộp (mặc định Xoá) → Xoá: D1 {UID_B} không có ✓ của {UID}',
+                   True, f'(✓ trước đó {rc_before})')
+        check(f'8a. Máy dùng chung: user {UID_B} đăng nhập → hỏi Xoá/Gộp (mặc định Xoá) → Xoá: D1 {UID_B} không có ✓ của {UID}', t8, pb)
+
+        def t8b():
+            hist = [{'slug': S1, 'chapter': '2', 'title': NOVELS[0][1], 'timestamp': int(time.time() * 1000) - 60000}]
+            seedls = dict(session_storage(TG, USER_G), **{
+                'hd:readOwner': f'user:{UID}', f'read_chapters_{S1}': json.dumps(['1', '2']),
+                'reading_history_v2': json.dumps(hist), f'last_read_chapter_{S1}': '2',
+                f'last_read_time_{S1}': str(hist[0]['timestamp']),
+            })
+            c = new_context(browser, base, storage=seedls)
+            p = c.new_page()
+            w = PageWatch(p, 'G')
+            try:
+                p.goto('/', wait_until='networkidle')
+                dlg = p.locator('.read-owner-dialog')
+                dlg.wait_for(timeout=10000)
+                dlg.get_by_role('button', name='Gộp vào tài khoản này').click()
+                put = wait_for(p, lambda: [a for a in w.find('PUT', f'/api/user/read-chapters/{S1}') if a[2] == 200], 12)
+                expect(put, f'Gộp mà không đẩy ✓: {w.api[-5:]}')
+                rc = d1_query(persist, f"SELECT ranges FROM user_read_chapters WHERE user_id = {UID_G} AND slug = '{S1}'")
+                expect(rc and rc[0]['ranges'] == '1-2', f'D1 {UID_G}: {rc}')
+                expect(ls(p, 'hd:readOwner') == f'user:{UID_G}', 'chủ mới sau Gộp')
+                expect(not w.errors, 'lỗi JS G: ' + ' | '.join(w.errors[:3]))
+                record(f'8b. Đối chứng: chọn Gộp → D1 của {UID_G} nhận ✓ "1-2"', True)
+            finally:
+                c.close()
+        check(f'8b. Đối chứng: chọn Gộp → D1 của {UID_G} nhận ✓ "1-2"', t8b)
+
+        # ── 9. Xoá hẳn khỏi tài khoản → bia mộ → máy khác xoá theo ──
+        def t9():
+            c = new_context(browser, base, storage=session_storage(TE))
+            p = c.new_page()
+            w = PageWatch(p, 'E')
+            try:
+                p.goto('/lich-su', wait_until='networkidle')
+                p.get_by_role('tab', name='Đã đọc xong').click()
+                ok = wait_for(p, lambda: card(p, S2).count() == 1, 10)
+                expect(ok, 'tab Đã đọc xong không có truyện 2')
+                n0 = len(w.api)
+                menu_click(p, S2, 'Xoá hẳn khỏi tài khoản')
+                dlg = p.locator('.history-purge-dialog')
+                dlg.wait_for(timeout=5000)
+                expect(not w.find('DELETE', '/api/user/history/', n0), 'chưa xác nhận đã DELETE')
+                dlg.get_by_role('button', name='Xoá hẳn').click()
+                dele = wait_for(p, lambda: w.find('DELETE', f'/api/user/history/{S2}', n0), 10)
+                expect(dele and dele[0][2] == 200 and 'purge=1' in dele[0][1], f'DELETE purge: {dele}')
+                wait_for(p, lambda: card(p, S2).count() == 0, 5)
+                expect(card(p, S2).count() == 0, 'thẻ còn sau khi xoá hẳn')
+                row = d1_query(persist, f"SELECT hidden, position, chapters_read FROM reading_progress WHERE user_id = {UID} AND slug = '{S2}'")
+                rc = d1_query(persist, f"SELECT ranges FROM user_read_chapters WHERE user_id = {UID} AND slug = '{S2}'")
+                expect(row and row[0]['hidden'] == 1 and row[0]['position'] is None and not rc, f'D1 bia mộ: {row} ranges={rc}')
+                expect(not ls(p, f'read_chapters_{S2}'), 'máy E còn ✓ truyện 2')
+            finally:
+                c.close()
+            # Máy F: còn ✓ + lịch sử truyện 2 từ trước (đã gộp — cờ authMerged) → kéo sync gặp bia mộ.
+            ts = int(time.time() * 1000) - 3600_000
+            seedls = dict(session_storage(TF), **{
+                'hd:readOwner': f'user:{UID}', f'authMerged:{UID}': str(ts), f'read_chapters_{S2}': json.dumps(['1', '2']),
+                'reading_history_v2': json.dumps([{'slug': S2, 'chapter': '2', 'title': NOVELS[1][1], 'timestamp': ts, 'paragraph': 3}]),
+                f'last_read_chapter_{S2}': '2', f'last_read_time_{S2}': str(ts),
+                f'readerPos_{S2}': json.dumps({'chapter': '2', 'pct': 0.4, 'ts': ts}),
+                f'hd:rcDirty:user:{UID}': json.dumps({S2: '2'}),
+            })
+            c = new_context(browser, base, storage=seedls)
+            p = c.new_page()
+            w = PageWatch(p, 'F')
+            try:
+                p.goto('/', wait_until='networkidle')
+                ok = wait_for(p, lambda: not ls(p, f'read_chapters_{S2}') and not ls(p, f'readerPos_{S2}'), 12)
+                expect(ok, f'bia mộ chưa xoá dữ liệu local: rc={ls(p, "read_chapters_" + S2)} pos={ls(p, "readerPos_" + S2)}')
+                expect(S2 not in json.dumps(ls_json(p, 'reading_history_v2', [])), 'lịch sử local còn truyện 2')
+                expect(S2 not in (ls(p, f'hd:rcDirty:user:{UID}') or ''), 'tập bẩn còn truyện 2')
+                sync = w.find('GET', '/api/user/history/sync')
+                expect(sync and sync[0][2] == 200, f'GET sync: {sync[:1]}')
+                p.wait_for_timeout(1500)
+                set_hidden(p, True)  # pagehide/tab ẩn → không được đẩy ✓ cũ lên lại
+                p.wait_for_timeout(1500)
+                puts = w.find('PUT', f'/api/user/read-chapters/{S2}')
+                expect(not puts, f'đã đẩy lại ✓ cũ: {puts}')
+                rc = d1_query(persist, f"SELECT ranges FROM user_read_chapters WHERE user_id = {UID} AND slug = '{S2}'")
+                expect(not rc, f'D1 có lại ranges: {rc}')
+                expect(not w.errors, 'lỗi JS F: ' + ' | '.join(w.errors[:3]))
+                record('9. Xoá hẳn → DELETE ?purge=1, D1 bia mộ; máy F kéo sync → xoá sạch local, không đẩy lại', True)
+            finally:
+                c.close()
+        check('9. Xoá hẳn → DELETE ?purge=1, D1 bia mộ; máy F kéo sync → xoá sạch local, không đẩy lại', t9)
 
         # ── 7. Mobile: /lich-su không tràn ngang, nút ≥ 44px ──
         def t7():

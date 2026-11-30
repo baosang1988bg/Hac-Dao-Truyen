@@ -9,8 +9,10 @@
 -- user_read_chapters             : chương đã đọc dạng khoảng nén "1-120,125,130-142",
 --                                  1 dòng / user / truyện (mỗi lần đồng bộ = 1 dòng ghi).
 --
--- Chi phí: ADD COLUMN (metadata) + 1 bảng rỗng + 1 index trên reading_progress (ghi ~1 mục / dòng
--- tiến độ hiện có — bảng này nhỏ). Worker tự dò cột/bảng nên chạy được trước/sau migration.
+-- Chi phí: ADD COLUMN (metadata) + 1 bảng rỗng → vài dòng ghi. CỐ Ý KHÔNG tạo index theo
+-- updated_at: cột đổi mỗi lần lưu tiến độ → mỗi index là +1 dòng ghi trên đường ghi nhiều nhất;
+-- mọi truy vấn đã lọc theo khoá chính (user_id, ...) và mỗi user chỉ vài trăm dòng.
+-- Worker tự dò cột/bảng nên chạy được trước/sau migration.
 -- Chạy (người dùng tự chạy, TRƯỚC npm run deploy):
 --   npx wrangler d1 execute hacdao-db --file=migrations/018_reading_history.sql --remote
 -- ALTER không có IF NOT EXISTS: chạy lại báo "duplicate column" — bỏ qua được.
@@ -29,5 +31,3 @@ CREATE TABLE IF NOT EXISTS user_read_chapters (
   PRIMARY KEY (user_id, slug)
 ) WITHOUT ROWID;
 
-CREATE INDEX IF NOT EXISTS idx_user_read_chapters_updated ON user_read_chapters(user_id, updated_at);
-CREATE INDEX IF NOT EXISTS idx_reading_progress_user_updated ON reading_progress(user_id, updated_at DESC);

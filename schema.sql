@@ -269,5 +269,3 @@ CREATE TABLE IF NOT EXISTS user_read_chapters (
   client_updated_at INTEGER,
   PRIMARY KEY (user_id, slug)
 ) WITHOUT ROWID;
-CREATE INDEX IF NOT EXISTS idx_user_read_chapters_updated ON user_read_chapters(user_id, updated_at);
-CREATE INDEX IF NOT EXISTS idx_reading_progress_user_updated ON reading_progress(user_id, updated_at DESC);

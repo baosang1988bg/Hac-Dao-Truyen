@@ -3,8 +3,10 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
   History, BookOpen, BookMarked, Search, MoreVertical, CheckCircle2, Undo2, Trash2, Heart, LogIn, Loader2, RefreshCw, Home,
+  Eraser, X,
 } from 'lucide-react'
 import NovelCover from '../components/NovelCover'
+import Modal from '../components/ui/Modal'
 import api from '../api'
 import userApi from '../userApi'
 import { useAuth } from '../context/useAuth'
@@ -15,7 +17,7 @@ import { getAllHistory, fmtChapterLabel, removeHistoryEntry, getReadChapters } f
 import { continueReadingUrl } from '../utils/chapters'
 import { fmtTimeAgo, novelDisplayTitle } from '../utils/format'
 import {
-  fetchHistory, applyHistoryItemsLocally, setHistoryFinished, removeHistoryOnServer,
+  fetchHistory, applyHistoryItemsLocally, setHistoryFinished, removeHistoryOnServer, purgeHistoryEverywhere,
 } from '../utils/historySyncClient'
 import { serverItemToCard, readProgress, filterCards, chapterLabel } from '../utils/historyView'
 import { trackEvent } from '../utils/analytics'
@@ -29,7 +31,7 @@ const TABS = [
   { key: 'finished', label: 'Đã đọc xong' },
   { key: 'following', label: 'Đang theo dõi' },
 ]
-const EMPTY_LIST = { items: null, nextBefore: null, loading: false, error: null, unavailable: false }
+const EMPTY_LIST = { items: null, nextBefore: null, loading: false, error: null, unavailable: false, authRequired: false }
 
 // Lịch sử máy này → thẻ (khách, hoặc dự phòng). title/cover có thể thiếu ở dữ liệu cũ.
 function localCards() {
@@ -52,7 +54,10 @@ function localCards() {
  * - Đã đăng nhập: tab Đang đọc / Đã đọc xong (GET /user/history?status=…,
  *   "Tải thêm" theo next_before) / Đang theo dõi (bookmark). Menu từng thẻ:
  *   Đọc tiếp, Đánh dấu đã đọc xong / Bỏ đánh dấu, Xoá khỏi lịch sử (hoàn tác
- *   trong 6 giây — chỉ gửi DELETE khi hết hạn hoàn tác).
+ *   trong 6 giây — chỉ gửi DELETE khi hết hạn hoàn tác), Xoá hẳn khỏi tài khoản
+ *   (hộp xác nhận → DELETE ?purge=1: xoá tiến độ + dấu ✓, máy khác nhận "bia mộ"
+ *   khi đồng bộ và xoá theo).
+ * - 401 (phiên hết hạn/bị thu hồi) → thôi quay, hiện lời mời đăng nhập lại.
  * - Khách: lịch sử trên máy này + lời mời đăng nhập để đồng bộ.
  * Ô tìm kiếm lọc trong danh sách ĐÃ TẢI (không gọi thêm API).
  */
@@ -89,7 +94,8 @@ export default function HistoryPage() {
         loading: false,
       }))
     } catch (err) {
-      if (err?.response?.status === 401) return // phiên hết hạn → AuthContext đưa về chế độ khách
+      // Phiên hết hạn → thôi quay + mời đăng nhập (AuthContext thường cũng đưa về chế độ khách).
+      if (err?.response?.status === 401) { patchList(key, { loading: false, authRequired: true }); return }
       patchList(key, { loading: false, error: 'Không tải được lịch sử đọc. Kiểm tra kết nối rồi thử lại.' })
     }
   }, [patchList])
@@ -120,7 +126,7 @@ export default function HistoryPage() {
       }).filter(Boolean)
       patchList('following', { items: cards, nextBefore: null, loading: false })
     } catch (err) {
-      if (err?.response?.status === 401) return
+      if (err?.response?.status === 401) { patchList('following', { loading: false, authRequired: true }); return }
       patchList('following', { loading: false, error: 'Không tải được danh sách theo dõi. Vui lòng thử lại.' })
     }
   }, [patchList])
@@ -133,7 +139,7 @@ export default function HistoryPage() {
   useEffect(() => {
     if (!loggedIn) return
     const cur = lists[tab]
-    if (cur.items !== null || cur.loading || cur.error) return
+    if (cur.items !== null || cur.loading || cur.error || cur.authRequired) return
     if (tab === 'following') loadFollowing()
     else loadHistory(tab)
   }, [loggedIn, tab, lists, loadHistory, loadFollowing])
@@ -231,6 +237,33 @@ export default function HistoryPage() {
     }
   }
 
+  // ── Xoá hẳn khỏi tài khoản (đã xác nhận trong hộp — không hoàn tác) ────────
+  const [purgeCard, setPurgeCard] = useState(null)
+  const [purging, setPurging] = useState(false)
+  const confirmPurge = async () => {
+    const card = purgeCard
+    if (!card || purging) return
+    setPurging(true)
+    try {
+      await purgeHistoryEverywhere(card.slug)
+      trackEvent('history_purge', { novel_slug: card.slug })
+      for (const key of ['reading', 'finished']) {
+        patchList(key, prev => ({ items: prev.items ? prev.items.filter(c => c.slug !== card.slug) : prev.items }))
+      }
+      setToast({ text: `Đã xoá hẳn "${novelDisplayTitle(card.novel)}" khỏi tài khoản.` })
+      setPurgeCard(null)
+    } catch (err) {
+      setToast({
+        text: err?.response?.status === 401
+          ? 'Phiên đăng nhập đã hết hạn — đăng nhập lại để xoá.'
+          : 'Không xoá được khỏi tài khoản. Vui lòng thử lại.',
+      })
+      setPurgeCard(null)
+    } finally {
+      setPurging(false)
+    }
+  }
+
   // ── Hiển thị ────────────────────────────────────────────────────────────
   const current = loggedIn ? lists[tab] : null
   const shown = useMemo(() => {
@@ -303,6 +336,21 @@ export default function HistoryPage() {
               </button>
             )}
           />
+        ) : current?.authRequired ? (
+          <EmptyState
+            icon={LogIn}
+            title="Phiên đăng nhập đã hết hạn"
+            text="Đăng nhập lại để xem lịch sử đọc đồng bộ theo tài khoản."
+            action={(
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => { patchList(tab, EMPTY_LIST); openLogin('Đăng nhập để xem lịch sử đọc') }}
+              >
+                <LogIn size={16} aria-hidden="true" /> Đăng nhập
+              </button>
+            )}
+          />
         ) : current?.error ? (
           <div className="glass-panel hd-error-block" role="alert" style={{ padding: '2rem 1rem' }}>
             <div className="hd-error-block__desc">{current.error}</div>
@@ -334,6 +382,7 @@ export default function HistoryPage() {
                     loggedIn={loggedIn}
                     unavailable={Boolean(current?.unavailable)}
                     onRemove={removeCard}
+                    onPurge={setPurgeCard}
                     onToggleFinished={toggleFinished}
                   />
                 </li>
@@ -352,6 +401,15 @@ export default function HistoryPage() {
           </>
         )}
       </div>
+
+      {purgeCard && (
+        <PurgeDialog
+          title={novelDisplayTitle(purgeCard.novel)}
+          busy={purging}
+          onCancel={() => { if (!purging) setPurgeCard(null) }}
+          onConfirm={confirmPurge}
+        />
+      )}
 
       {toast && (
         <div className="history-toast glass-panel" role="status" aria-live="polite">
@@ -372,6 +430,48 @@ function insertAt(list, index, item) {
   const i = index >= 0 && index <= next.length ? index : 0
   next.splice(i, 0, item)
   return next
+}
+
+function PurgeDialog({ title, busy, onCancel, onConfirm }) {
+  return (
+    <Modal
+      onClose={onCancel}
+      ariaLabel="Xoá hẳn khỏi tài khoản"
+      variant="sheet"
+      panelClassName="glass-panel request-novel-modal logout-dialog history-purge-dialog"
+    >
+      {({ requestClose }) => (
+        <div>
+          <button type="button" className="request-novel-modal__close" onClick={requestClose} disabled={busy} aria-label="Đóng">
+            <X size={20} aria-hidden="true" />
+          </button>
+          <div className="request-novel-modal__header">
+            <span className="request-novel-modal__badge" aria-hidden="true">
+              <Eraser size={17} color="white" />
+            </span>
+            <h2 className="request-novel-modal__title">Xoá hẳn khỏi tài khoản?</h2>
+          </div>
+          <p className="request-novel-modal__text">
+            Tiến độ đọc và các dấu ✓ chương đã đọc của “{title}” sẽ bị xoá khỏi tài khoản và mọi thiết bị
+            đang đăng nhập. Không thể hoàn tác.
+          </p>
+          <div className="logout-dialog__actions">
+            <button type="button" className="btn btn-secondary" onClick={requestClose} disabled={busy}>Huỷ</button>
+            <button type="button" className="btn btn-danger" onClick={onConfirm} disabled={busy} data-action="confirm-purge">
+              {busy ? <Loader2 size={15} className="spin" aria-hidden="true" /> : <Eraser size={15} aria-hidden="true" />}
+              Xoá hẳn
+            </button>
+          </div>
+        </div>
+      )}
+    </Modal>
+  )
+}
+PurgeDialog.propTypes = {
+  title: PropTypes.string.isRequired,
+  busy: PropTypes.bool,
+  onCancel: PropTypes.func.isRequired,
+  onConfirm: PropTypes.func.isRequired,
 }
 
 function EmptyState({ icon: Icon, title, text, action }) {
@@ -427,7 +527,7 @@ EmptyForTab.propTypes = {
   loggedIn: PropTypes.bool,
 }
 
-function HistoryCard({ card, tab, loggedIn, unavailable, onRemove, onToggleFinished }) {
+function HistoryCard({ card, tab, loggedIn, unavailable, onRemove, onPurge, onToggleFinished }) {
   const [menuOpen, setMenuOpen] = useState(false)
   const rootRef = useRef(null)
   const btnRef = useRef(null)
@@ -444,6 +544,8 @@ function HistoryCard({ card, tab, loggedIn, unavailable, onRemove, onToggleFinis
   // Đọc xong TỰ ĐỘNG (truyện hoàn thành + đọc đủ chương) không bỏ đánh dấu được.
   const canToggleFinish = loggedIn && !unavailable && !card.following && !(card.finished && !card.finishedAt)
   const canRemove = !card.following
+  // Xoá hẳn chỉ có nghĩa với tiến độ trên tài khoản (thẻ từ server).
+  const canPurge = loggedIn && !card.following && !card.local
 
   useEffect(() => {
     if (!menuOpen) return undefined
@@ -526,6 +628,11 @@ function HistoryCard({ card, tab, loggedIn, unavailable, onRemove, onToggleFinis
                     <Trash2 size={16} aria-hidden="true" /> Xoá khỏi lịch sử
                   </button>
                 )}
+                {canPurge && (
+                  <button type="button" className="user-menu__item history-card__danger" onClick={() => { setMenuOpen(false); onPurge(card) }}>
+                    <Eraser size={16} aria-hidden="true" /> Xoá hẳn khỏi tài khoản
+                  </button>
+                )}
               </div>
             )}
           </div>
@@ -543,5 +650,6 @@ HistoryCard.propTypes = {
   loggedIn: PropTypes.bool,
   unavailable: PropTypes.bool,
   onRemove: PropTypes.func.isRequired,
+  onPurge: PropTypes.func.isRequired,
   onToggleFinished: PropTypes.func.isRequired,
 }

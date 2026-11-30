@@ -74,3 +74,21 @@ Quy tắc "đọc xong": chương cuối đã đọc và truyện `status=comple
 ## 9. Việc người dùng làm
 1. Chạy `migrations/018_reading_history.sql --remote` trước khi deploy.
 2. Merge PR như các đợt trước.
+
+## 10. Kết quả triển khai (30/11/2026)
+
+Đã làm đủ mục 3–6 trên nhánh `feature/reading-history-sync`. Người dùng chốt: đăng xuất thì **hỏi** (mặc định xoá lịch sử khỏi máy, tick "Giữ lịch sử trên máy này"); **có** đồng bộ dấu ✓ chương đã đọc, gom ghi tối đa 1 lần / 2 phút / truyện.
+
+Đã có:
+- Worker: `GET /api/user/history` (tab Đang đọc / Đã đọc xong, con trỏ trang `updated_at|slug`), `GET /api/user/history/sync` (kéo theo mốc, phân trang `has_more`), `GET/PUT /api/user/read-chapters/:slug` (hợp khoảng có điều kiện + thử lại, chặn khoảng vượt số chương), `POST …/finish`, `DELETE /api/user/history/:slug` (ẩn; `?purge=1` để lại "bia mộ" cho máy khác biết). Cột `sync_at` để ẩn/đọc xong lan sang máy khác mà không xáo thứ tự "đọc gần đây".
+- Frontend: trang chủ "Truyện Vừa Đọc" lấy từ tài khoản (thanh "Đã đọc X/Y chương"), trang **`/lich-su`** (Đang đọc / Đã đọc xong / Đang theo dõi, tìm, tải thêm, đánh dấu đọc xong, xoá có hoàn tác, xoá hẳn), mục lục tô ✓ theo local ∪ server, "Đọc tiếp" đúng đoạn; ✓ chỉ ghi khi đọc thật (≥ 30 giây + cuộn) hoặc chạm cuối chương; hộp hỏi khi đăng xuất; hộp hỏi khi tài khoản khác đăng nhập trên máy còn lịch sử của người trước (mặc định Xoá); chính sách bảo mật cập nhật.
+
+Sửa theo review độc lập (2 Cao, 4 Trung bình, 5 Thấp):
+- Bỏ 2 index theo `updated_at` (mỗi index +1 dòng ghi trên đường lưu tiến độ).
+- Dấu ✓ chỉ đẩy từ "tập bẩn" theo đúng tài khoản → không rò dữ liệu tài khoản A sang B; xoá tài khoản xoá luôn dữ liệu đọc trên máy.
+- "Hiện lại khi đọc lại" gộp vào lệnh upsert tiến độ (không thêm round-trip/dòng ghi); pagehide gửi tối đa 5 PUT keepalive song song; so đoạn bằng `client_updated_at` để lệch giờ máy không làm lùi đoạn; HistoryPage không kẹt khi 401.
+- Còn lại: `chapters_read` có thể lệch nếu dấu ✓ được đẩy trước khi có dòng tiến độ (tự đúng ở lần đồng bộ ✓ kế tiếp).
+
+Kiểm chứng: Worker 163/163, frontend 207/207, eslint + build OK, smoke CI PASS, E2E thật `e2e_history.py` 13/13 (2 trình duyệt cùng tài khoản + máy dùng chung 2 tài khoản), `e2e_auth.py` 10/10, `e2e_engagement.py` 14/14 (lần chạy đầu 9/14 — chưa rõ nguyên nhân, nghi giới hạn tốc độ request trong môi trường test; lần sau xanh).
+
+Việc người dùng: `npx wrangler d1 execute hacdao-db --file=migrations/018_reading_history.sql --remote` TRƯỚC khi merge vào `prod`.

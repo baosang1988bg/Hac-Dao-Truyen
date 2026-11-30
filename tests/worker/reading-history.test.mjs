@@ -123,8 +123,14 @@ test('finish / ẩn khỏi lịch sử / đọc lại thì hiện lại / purge'
   assert.equal((await (await call('user/history')).json()).items.length, 1, 'đọc lại → hiện lại');
 
   assert.equal((await call('user/history/a?purge=1', { method: 'DELETE' })).status, 200);
-  assert.equal(await db.prepare(`SELECT 1 FROM reading_progress WHERE slug = 'a'`).first(), null);
+  // Xoá hẳn = "bia mộ": dòng còn (để máy khác biết qua sync) nhưng ẩn, không còn vị trí/đếm.
+  const tomb = await db.prepare(`SELECT hidden, position, chapters_read, sync_at FROM reading_progress WHERE slug = 'a'`).first();
+  assert.equal(tomb.hidden, 1);
+  assert.equal(tomb.position, null);
+  assert.equal(tomb.chapters_read, 0);
+  assert.ok(tomb.sync_at);
   assert.equal(await db.prepare(`SELECT 1 FROM user_read_chapters WHERE slug = 'a'`).first(), null);
+  assert.equal((await (await call('user/history')).json()).items.length, 0);
 });
 
 test('sync?since: trả tiến độ + khoảng chương thay đổi sau mốc, kèm server_time', async t => {
@@ -197,4 +203,39 @@ test('history: con trỏ trang không bỏ sót truyện trùng đúng giây', a
   const p1 = await (await call('user/history?limit=2')).json();
   const p2 = await (await call(`user/history?limit=2&before=${encodeURIComponent(p1.next_before)}`)).json();
   assert.deepEqual([...p1.items, ...p2.items].map(i => i.slug).sort(), ['x1', 'x2', 'x3']);
+});
+
+test('sync: quá 1 trang (500) → has_more + mốc kéo tiếp, không bỏ sót', async t => {
+  const { call, db } = await setup(t);
+  const stmts = [];
+  for (let i = 0; i < 503; i++) {
+    stmts.push(db.prepare(`INSERT INTO novels (slug, title, published) VALUES (?, ?, 1)`).bind(`s${i}`, `S${i}`));
+    const ts = `2026-0${1 + Math.floor(i / 100)}-01 00:00:${String(i % 60).padStart(2, '0')}`;
+    stmts.push(db.prepare(`INSERT INTO reading_progress (user_id, slug, chapter, position, type, updated_at) VALUES (1, ?, 1, '1', 'chapter', ?)`)
+      .bind(`s${i}`, ts));
+  }
+  await db.batch(stmts);
+  const seen = new Set();
+  let since = '';
+  for (let round = 0; round < 5; round++) {
+    const r = await (await call(`user/history/sync${since ? `?since=${encodeURIComponent(since)}` : ''}`)).json();
+    r.progress.forEach(p => seen.add(p.slug));
+    if (!r.has_more) break;
+    since = r.server_time;
+  }
+  assert.equal(seen.size, 503);
+});
+
+test('read-chapters: chặn khoảng vượt xa số chương của truyện', async t => {
+  const { call } = await setup(t);
+  assert.equal((await call('user/read-chapters/a', { method: 'PUT', body: { add: '1-1000' } })).status, 400);
+  assert.equal((await call('user/read-chapters/a', { method: 'PUT', body: { add: '1-140' } })).status, 200, 'cho phép dư 50 (chương mới chưa đồng bộ)');
+});
+
+test('history: trả client_updated_at để client so tiến độ đoạn không phụ thuộc lệch giờ', async t => {
+  const { call } = await setup(t);
+  await call('user/progress/a', { method: 'PUT', body: { chapter: 3, paragraph: 12, client_updated_at: 1795000000000 } });
+  const item = (await (await call('user/history')).json()).items[0];
+  assert.equal(item.client_updated_at, 1795000000000);
+  assert.equal(item.position, '3#p12');
 });

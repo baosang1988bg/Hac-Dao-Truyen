@@ -9,7 +9,8 @@ import {
 import {
   mergeServerProgress, applySyncPayload, computePending, shouldPush, shouldPull, parsePosition, serverTimeMs,
   createHistorySync, clearAccountLocalData, unionLocalIds, readPushedMap, syncAtKey, pushedKey, recentCacheKey,
-  SYNC_INTERVAL_MS, PUSH_INTERVAL_MS,
+  SYNC_INTERVAL_MS, PUSH_INTERVAL_MS, readDirtyMap, dirtyKey, getReadOwner, claimReadOwner, needsOwnerDecision,
+  resolveOwnerDecision, purgeSlugLocalData, isTombstone, PULL_MAX_ROUNDS,
 } from '../src/utils/historySync.js'
 import { serverItemToCard, readProgress, filterCards, foldVietnamese, chapterLabel } from '../src/utils/historyView.js'
 import { selectReadChaptersToPush, runAuthMerge, mergeFlagKey } from '../src/utils/authMerge.js'
@@ -121,9 +122,11 @@ test('mergeServerProgress: cùng chương → giữ ban + đoạn local nếu se
   r = mergeServerProgress(local, [{ slug: 'a', chapter: 5, position: '5', updated_at: '2026-11-30 10:05:00' }])
   assert.equal(r.list[0].paragraph, 40)
   assert.equal(r.list[0].ban, 'nhom')
-  // client_updated_at (ms) ưu tiên hơn updated_at
-  r = mergeServerProgress([{ slug: 'x', chapter: '1', timestamp: T }], [{ slug: 'x', chapter: 2, updated_at: '2030-01-01 00:00:00', client_updated_at: T - 1 }])
-  assert.equal(r.changed.length, 0, 'client_updated_at cũ hơn local → giữ local')
+  // Khác chương: so GIỜ SERVER (updated_at), không tin client_updated_at của máy khác (có thể lệch giờ).
+  r = mergeServerProgress([{ slug: 'x', chapter: '1', timestamp: T }], [{ slug: 'x', chapter: 2, updated_at: '2026-11-30 10:05:00', client_updated_at: T - 1 }])
+  assert.equal(r.changed.length, 1, 'updated_at server mới hơn → server thắng dù đồng hồ máy kia chậm')
+  r = mergeServerProgress([{ slug: 'x', chapter: '1', timestamp: T }], [{ slug: 'x', chapter: 2, updated_at: '2026-11-30 09:00:00', client_updated_at: T + 3600_000 }])
+  assert.equal(r.changed.length, 0, 'updated_at server cũ hơn → giữ local dù đồng hồ máy kia chạy nhanh')
 })
 
 test('applySyncPayload ghi lịch sử + khoá per-slug, ẩn → xoá khoá + cookie, hợp ranges + đánh dấu đã đẩy', () => {
@@ -386,4 +389,264 @@ test('filterCards tìm không dấu theo tên/slug/tác giả; chapterLabel', ()
   assert.equal(chapterLabel('12'), 'Chương 12')
   assert.equal(chapterLabel('EPUB'), 'File EPUB')
   assert.equal(chapterLabel('loi-tac-gia.md', x => x.replace('.md', '')), 'loi-tac-gia')
+})
+
+// ══ Sửa theo review 2026-11-30 ═════════════════════════════════════════════
+
+// ── [1] Tập bẩn theo danh tính + chủ dữ liệu đọc ─────────────────────────────
+test('markRead ghi tập bẩn hd:rcDirty:<identity> (chỉ khi đăng nhập, chỉ bản mặc định, chỉ chương số)', () => {
+  const { sync, storage } = makeSync()
+  sync.markRead('a', '3')
+  sync.markRead('a', '4')
+  sync.markRead('a', '0005_VI.md')
+  sync.markRead('a', '9', { ban: 'nhom' })
+  assert.equal(dirtyKey('user:1'), 'hd:rcDirty:user:1')
+  assert.deepEqual(readDirtyMap(storage, 'user:1'), { a: '3-4' })
+  assert.equal(storage.getItem('hd:readOwner'), 'user:1')
+  const guest = makeSync({ deps: { isLoggedIn: () => false, getIdentity: () => 'guest' } })
+  guest.sync.markRead('b', '1')
+  assert.equal(guest.storage.getItem(dirtyKey('guest')), null, 'khách không có tập bẩn — gộp chỉ do authMerge')
+  assert.equal(guest.storage.getItem('hd:readOwner'), 'guest')
+})
+
+test('flush/flushAll CHỈ đẩy tập bẩn của đúng danh tính: ✓ của A / của khách trên máy dùng chung không lọt sang B', async () => {
+  const storage = memoryStorage()
+  let who = 'user:A'
+  const { sync, puts } = makeSync({ storage, deps: { getIdentity: () => who } })
+  sync.markRead('a', '1')
+  sync.markRead('a', '2')
+  sync.markRead('shared', '7')
+  // Dữ liệu khách cũ (không qua markRead khi đăng nhập) → không bao giờ bị flush đẩy.
+  storage.setItem('read_chapters_guestonly', JSON.stringify(['1', '2', '3']))
+  // A đăng xuất (giữ lịch sử, chưa kịp đẩy) → B đăng nhập cùng máy.
+  who = 'user:B'
+  assert.deepEqual(sync.pendingSlugs(), [], 'B chưa đánh dấu gì')
+  assert.deepEqual(await sync.flushAll({ force: true }), [])
+  assert.deepEqual(await sync.flush('a', { force: true }), { skipped: 'nothing' })
+  // B đọc chương 8 của truyện chung → chỉ đẩy "8", không kèm "7" của A.
+  sync.markRead('shared', '8')
+  await sync.flushAll({ force: true })
+  assert.deepEqual(puts, [['shared', '8']])
+  assert.deepEqual(readDirtyMap(storage, 'user:B'), {}, 'đẩy xong → gỡ khỏi tập bẩn')
+  assert.deepEqual(readDirtyMap(storage, 'user:A'), { a: '1-2', shared: '7' }, 'phần của A còn nguyên cho A')
+  // A đăng nhập lại → đẩy đúng phần của A.
+  who = 'user:A'
+  await sync.flushAll({ force: true })
+  assert.deepEqual(puts.slice(1).sort(), [['a', '1-2'], ['shared', '7']])
+  assert.equal(puts.some(([slug]) => slug === 'guestonly'), false)
+})
+
+test('chủ dữ liệu đọc: claim không cướp của tài khoản khác; needsOwnerDecision; suy từ authMerged cũ', () => {
+  const s = memoryStorage()
+  assert.equal(getReadOwner(s), null)
+  assert.equal(needsOwnerDecision(s, 'user:B'), false, 'máy trống')
+  s.setItem('read_chapters_a', '["1"]')
+  assert.equal(claimReadOwner(s, 'guest'), true)
+  assert.equal(needsOwnerDecision(s, 'user:B'), false, 'dữ liệu khách → authMerge gộp như cũ')
+  assert.equal(claimReadOwner(s, 'user:A'), true, 'tài khoản nhận dữ liệu khách')
+  assert.equal(claimReadOwner(s, 'guest'), false)
+  assert.equal(claimReadOwner(s, 'user:B'), false, 'không cướp của A')
+  assert.equal(getReadOwner(s), 'user:A')
+  assert.equal(needsOwnerDecision(s, 'user:B'), true)
+  assert.equal(needsOwnerDecision(s, 'user:A'), false)
+  // Dữ liệu cũ chưa có hd:readOwner: suy từ cờ authMerged mới nhất.
+  const legacy = memoryStorage({ reading_history_v2: JSON.stringify([{ slug: 'x', chapter: '1' }]), 'authMerged:7': String(T), 'authMerged:3': String(T - 1) })
+  assert.equal(getReadOwner(legacy), 'user:7')
+  assert.equal(needsOwnerDecision(legacy, 'user:3'), true)
+  assert.equal(needsOwnerDecision(memoryStorage({ 'authMerged:7': '1' }), 'user:3'), false, 'không còn dữ liệu đọc → không hỏi')
+})
+
+test('resolveOwnerDecision: Xoá → sạch dữ liệu đọc + hàng đợi của chủ cũ; Gộp → gỡ cờ authMerged để authMerge chạy lại', () => {
+  const base = () => memoryStorage({
+    'hd:readOwner': 'user:A', reading_history_v2: '[{"slug":"a","chapter":"2"}]', last_read_chapter_a: '2',
+    read_chapters_a: '["1","2"]', readerPos_a: '{}', 'hd:rcDirty:user:A': '{"a":"2"}', 'progressQueue_user:A_a': '{}',
+    'authMerged:A': '1', 'authMerged:B': '1', readerSettings: '{}',
+  })
+  const s = base()
+  resolveOwnerDecision(s, { identity: 'user:B', userId: 'B', choice: 'clear' })
+  assert.deepEqual([...s._map.keys()].sort(), ['authMerged:B', 'hd:readOwner', 'readerSettings'])
+  assert.equal(s.getItem('hd:readOwner'), 'user:B')
+  const m = base()
+  resolveOwnerDecision(m, { identity: 'user:B', userId: 'B', choice: 'merge' })
+  assert.equal(m.getItem('authMerged:B'), null)
+  assert.equal(m.getItem('read_chapters_a'), '["1","2"]')
+  assert.equal(m.getItem('hd:readOwner'), 'user:B')
+  assert.equal(resolveOwnerDecision(base(), { identity: 'user:B', choice: 'later' }), false)
+})
+
+test('Owner khác + Xoá → runAuthMerge của B không đẩy ✓/lịch sử của A', async () => {
+  const s = memoryStorage({ 'hd:readOwner': 'user:A', read_chapters_a: '["1","2"]', reading_history_v2: '[{"slug":"a","chapter":"2","timestamp":1}]' })
+  assert.equal(needsOwnerDecision(s, 'user:B'), true)
+  resolveOwnerDecision(s, { identity: 'user:B', userId: 'B', choice: 'clear' })
+  const puts = []
+  await runAuthMerge('B', {
+    storage: s,
+    getLocalHistory: () => JSON.parse(s.getItem('reading_history_v2') || '[]'),
+    fetchProgress: async () => [],
+    putProgress: async (slug) => puts.push(['p', slug]),
+    getLocalReadChapters: () => (s.getItem('read_chapters_a') ? [{ slug: 'a', ids: JSON.parse(s.getItem('read_chapters_a')) }] : []),
+    putReadChapters: async (slug, add) => { puts.push(['rc', slug, add]); return {} },
+  })
+  assert.deepEqual(puts, [])
+})
+
+// ── [2] pagehide: bắn song song ───────────────────────────────────────────
+test('flushBurst: phát ĐỒNG THỜI ≤ 5 PUT (không chờ nhau), tổng body < giới hạn, phần còn lại để sau', async () => {
+  const pending = []
+  const puts = []
+  const { sync, storage } = makeSync({
+    deps: {
+      putReadChapters: (slug, add) => {
+        puts.push([slug, add])
+        return new Promise(resolve => pending.push(() => resolve({ ok: true })))
+      },
+    },
+  })
+  for (let i = 0; i < 7; i++) sync.markRead(`s${i}`, '1')
+  const done = sync.flushBurst({ force: true })
+  assert.equal(puts.length, 5, '5 PUT phát ngay trong lời gọi, chưa cái nào xong')
+  pending.forEach(f => f())
+  const res = await done
+  assert.equal(res.length, 5)
+  assert.equal(Object.keys(readDirtyMap(storage, 'user:1')).length, 2, '2 truyện còn lại để lần sau')
+  // Giới hạn byte: mỗi body ~"1" + 16 → 40 byte chỉ đủ 2 PUT.
+  const b = makeSync()
+  for (let i = 0; i < 4; i++) b.sync.markRead(`t${i}`, '1')
+  await b.sync.flushBurst({ force: true, maxBytes: 40 })
+  assert.equal(b.puts.length, 2)
+})
+
+// ── [3] Quy tắc đoạn khi lệch giờ máy ─────────────────────────────────────
+test('mergeServerProgress cùng chương: server chỉ thắng ĐOẠN khi client_updated_at > paragraph_at local', () => {
+  const local = [{ slug: 'a', chapter: '5', title: 'A', timestamp: T - 60_000, paragraph: 40, paragraph_at: T, ban: 'nhom' }]
+  // updated_at server rất mới (máy kia gửi trễ) nhưng client_updated_at cũ hơn đoạn local → giữ 40.
+  let r = mergeServerProgress(local, [{ slug: 'a', chapter: 5, position: '5#p10', updated_at: '2026-11-30 12:00:00', client_updated_at: T - 1 }])
+  assert.equal(r.changed.length, 0)
+  assert.equal(r.list[0].paragraph, 40)
+  // client_updated_at mới hơn → nhận đoạn server, giữ ban, paragraph_at = client_updated_at.
+  r = mergeServerProgress(local, [{ slug: 'a', chapter: 5, position: '5#p55', updated_at: '2026-11-30 09:00:00', client_updated_at: T + 5 }])
+  assert.equal(r.changed.length, 1)
+  assert.equal(r.list[0].paragraph, 55)
+  assert.equal(r.list[0].paragraph_at, T + 5)
+  assert.equal(r.list[0].ban, 'nhom')
+  assert.equal(r.list[0].timestamp, T - 60_000, 'không đẩy mốc local lùi/tiến theo updated_at cũ')
+  // Local chưa có đoạn → nhận đoạn server.
+  r = mergeServerProgress([{ slug: 'a', chapter: '5', timestamp: T }], [{ slug: 'a', chapter: 5, position: '5#p3', updated_at: '2026-11-30 09:00:00' }])
+  assert.equal(r.list[0].paragraph, 3)
+  // Không có client_updated_at (client cũ) mà local đã có đoạn → giữ local.
+  r = mergeServerProgress(local, [{ slug: 'a', chapter: 5, position: '5#p1', updated_at: '2030-01-01 00:00:00' }])
+  assert.equal(r.changed.length, 0)
+})
+
+test('applySyncPayload (kéo sync / danh sách /user/history) cũng không lùi đoạn', () => {
+  const s = memoryStorage({
+    reading_history_v2: JSON.stringify([{ slug: 'a', chapter: '5', timestamp: T - 1000, paragraph: 40, paragraph_at: T }]),
+    last_read_chapter_a: '5',
+  })
+  const info = applySyncPayload(s, { progress: [{ slug: 'a', chapter: 5, position: '5#p2', type: 'chapter', updated_at: '2026-11-30 11:00:00', client_updated_at: T - 30_000 }] }, { identity: 'user:1' })
+  assert.deepEqual(info.changedSlugs, [])
+  assert.equal(json(s, 'reading_history_v2')[0].paragraph, 40)
+})
+
+// ── [4] Bia mộ purge + has_more ───────────────────────────────────────────
+test('bia mộ (hidden + position null) → xoá lịch sử, ✓, ✓ bản dịch phụ, vị trí cuộn, đã đẩy/bẩn; hidden thường chỉ bỏ khỏi lịch sử', () => {
+  assert.equal(isTombstone({ hidden: true, position: null }), true)
+  assert.equal(isTombstone({ hidden: true, position: '3#p1' }), false)
+  assert.equal(isTombstone({ hidden: false, position: null }), false)
+  const s = memoryStorage({
+    reading_history_v2: JSON.stringify([{ slug: 'p', chapter: '3', timestamp: 1 }, { slug: 'h', chapter: '2', timestamp: 1 }, { slug: 'k', chapter: '1', timestamp: 1 }]),
+    last_read_chapter_p: '3', last_read_chapter_h: '2', last_read_novel: 'p',
+    read_chapters_p: '["1","2","3"]', read_chapters_h: '["1","2"]', 'hd:readBan:nhom:p': '["1"]', 'hd:readBan:nhom:pp': '["1"]',
+    readerPos_p: '{}', readerPos_h: '{}', 'hd:ban:p': 'nhom',
+    'hd:rcPushed:user:1': JSON.stringify({ p: { r: '1-3', at: 1 }, h: { r: '1-2', at: 1 } }),
+    'hd:rcDirty:user:1': JSON.stringify({ p: '3', h: '2' }),
+  })
+  const info = applySyncPayload(s, {
+    progress: [
+      { slug: 'p', chapter: 3, position: null, type: 'chapter', updated_at: '2026-11-30 10:00:00', hidden: true },
+      { slug: 'h', chapter: 2, position: '2#p4', type: 'chapter', updated_at: '2026-11-30 10:00:00', hidden: true },
+    ],
+  }, { identity: 'user:1' })
+  assert.deepEqual(info.purgedSlugs, ['p'])
+  assert.deepEqual(info.removedSlugs.sort(), ['h', 'p'])
+  assert.deepEqual(json(s, 'reading_history_v2').map(e => e.slug), ['k'])
+  for (const k of ['read_chapters_p', 'hd:readBan:nhom:p', 'readerPos_p', 'hd:ban:p', 'last_read_chapter_p', 'last_read_novel']) {
+    assert.equal(s.getItem(k), null, k)
+  }
+  assert.equal(s.getItem('hd:readBan:nhom:pp'), '["1"]', 'truyện khác có slug trùng tiền tố còn nguyên')
+  assert.equal(s.getItem('read_chapters_h'), '["1","2"]', 'ẩn thường: giữ ✓')
+  assert.equal(s.getItem('readerPos_h'), '{}')
+  assert.deepEqual(Object.keys(readPushedMap(s, 'user:1')), ['h'])
+  assert.deepEqual(readDirtyMap(s, 'user:1'), { h: '2' })
+})
+
+test('bia mộ rồi đẩy: ✓ cũ không bị đẩy lên lại', async () => {
+  const payload = { server_time: '2026-11-30 10:00:00', has_more: false, progress: [{ slug: 'p', chapter: 3, position: null, hidden: true, updated_at: '2026-11-30 10:00:00' }], read_chapters: [] }
+  const { sync, storage, puts } = makeSync({ payload })
+  sync.markRead('p', '1')
+  sync.markRead('p', '2')
+  await sync.pull({ force: true })
+  assert.equal(storage.getItem('read_chapters_p'), null)
+  assert.deepEqual(await sync.flushAll({ force: true }), [])
+  assert.equal(puts.length, 0)
+})
+
+test('purgeSlugLocalData dùng cho nút "Xoá hẳn khỏi tài khoản"', () => {
+  const s = memoryStorage({ reading_history_v2: '[{"slug":"a"}]', read_chapters_a: '["1"]', readerPos_a: '{}', 'hd:rcDirty:user:1': '{"a":"1"}' })
+  purgeSlugLocalData(s, 'a', { identity: 'user:1' })
+  assert.deepEqual([...s._map.keys()], ['reading_history_v2'])
+  assert.equal(s.getItem('reading_history_v2'), '[]')
+})
+
+test('pull: has_more → kéo tiếp với since = server_time; chỉ lưu historySyncAt khi has_more=false', async () => {
+  const pages = [
+    { server_time: '2026-11-30 09:00:00', has_more: true, progress: [{ slug: 'a', chapter: 1, position: '1', updated_at: '2026-11-30 08:00:00' }], read_chapters: [] },
+    { server_time: '2026-11-30 09:30:00', has_more: true, progress: [{ slug: 'b', chapter: 1, position: '1', updated_at: '2026-11-30 09:00:00' }], read_chapters: [] },
+    { server_time: '2026-11-30 10:00:00', has_more: false, progress: [], read_chapters: [{ slug: 'b', ranges: '1-2' }] },
+  ]
+  const fetches = []
+  const { sync, storage } = makeSync({
+    deps: {
+      fetchSync: async (since) => {
+        fetches.push(since)
+        // Trước vòng cuối, mốc chưa được lưu.
+        if (fetches.length === 3) assert.equal(storage.getItem(syncAtKey('user:1')), null)
+        return pages[fetches.length - 1]
+      },
+    },
+  })
+  const info = await sync.pull()
+  assert.deepEqual(fetches, [null, '2026-11-30 09:00:00', '2026-11-30 09:30:00'])
+  assert.equal(info.complete, true)
+  assert.deepEqual(info.changedSlugs.sort(), ['a', 'b'])
+  assert.deepEqual(info.readSlugs, ['b'])
+  assert.equal(json(storage, syncAtKey('user:1')).server_time, '2026-11-30 10:00:00')
+})
+
+test('pull: quá PULL_MAX_ROUNDS vòng → không lưu mốc, lần sau đi tiếp từ con trỏ; mốc không tiến → dừng', async () => {
+  let n = 0
+  const fetches = []
+  const { sync, storage } = makeSync({
+    deps: {
+      fetchSync: async (since) => {
+        fetches.push(since)
+        n += 1
+        return { server_time: `2026-11-30 10:${String(n).padStart(2, '0')}:00`, has_more: n < 13, progress: [], read_chapters: [] }
+      },
+    },
+  })
+  const first = await sync.pull()
+  assert.equal(PULL_MAX_ROUNDS, 10)
+  assert.equal(first.rounds, 10)
+  assert.equal(first.complete, false)
+  assert.equal(storage.getItem(syncAtKey('user:1')), null, 'chưa kéo hết → chưa lưu mốc')
+  const second = await sync.pull() // không bị nhịp 10 phút chặn vì còn dở
+  assert.equal(second.complete, true)
+  assert.equal(fetches[10], '2026-11-30 10:10:00', 'đi tiếp từ con trỏ vòng trước')
+  assert.equal(json(storage, syncAtKey('user:1')).server_time, '2026-11-30 10:13:00')
+
+  const stuck = makeSync({ deps: { fetchSync: async () => ({ server_time: '2026-11-30 10:00:00', has_more: true, progress: [] }) } })
+  stuck.storage.setItem(syncAtKey('user:1'), JSON.stringify({ server_time: '2026-11-30 10:00:00', at: 0 }))
+  const r = await stuck.sync.pull()
+  assert.equal(r.rounds, 1, 'server_time == since → dừng ngay')
 })

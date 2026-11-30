@@ -4323,10 +4323,16 @@ async function userProgressUpdate(request, env, slug) {
   // thì ghi như thường. So sánh nằm trong CASE của DO UPDATE → vẫn MỘT statement
   // nguyên tử (không SELECT rồi UPDATE). Chỉ áp dụng cho type 'chapter'.
   const keepParagraph = type === 'chapter' && body && body.keep_paragraph === true ? 1 : 0;
+  // Migration 018: đọc lại truyện đã "xoá khỏi lịch sử" → hiện lại NGAY trong cùng
+  // lệnh upsert (dòng đằng nào cũng được ghi → không tốn thêm dòng ghi/round-trip).
+  const unhideSql = (await historyColumns(env)).progressMeta
+    ? `hidden = 0, sync_at = CASE WHEN reading_progress.hidden = 1 THEN datetime('now') ELSE reading_progress.sync_at END,`
+    : '';
   const { meta } = await env.DB.prepare(`
     INSERT INTO reading_progress (user_id, slug, chapter, position, type, updated_at, client_updated_at)
     VALUES (?, ?, ?, ?, ?, datetime('now'), ?)
     ON CONFLICT(user_id, slug) DO UPDATE SET
+      ${unhideSql}
       chapter = excluded.chapter,
       position = CASE
         WHEN ? = 1 AND reading_progress.type = 'chapter' AND reading_progress.chapter = excluded.chapter
@@ -4342,11 +4348,6 @@ async function userProgressUpdate(request, env, slug) {
   if (!meta.changes) {
     return jsonResponse({ ok: false, error: 'Đã có tiến độ mới hơn được lưu, bỏ qua request cũ này' }, 409);
   }
-  // Đọc lại truyện đã "xoá khỏi lịch sử" → hiện lại. UPDATE khớp 0 dòng không tính lượt ghi.
-  if ((await historyColumns(env)).progressMeta) {
-    await env.DB.prepare(`UPDATE reading_progress SET hidden = 0, sync_at = datetime('now') WHERE user_id = ? AND slug = ? AND hidden = 1`)
-      .bind(user.id, slug).run();
-  }
   return jsonResponse({ ok: true });
 }
 
@@ -4358,6 +4359,7 @@ const READ_RANGES_MAX_CHARS = 8 * 1024;
 const READ_RANGES_MAX_SEGMENTS = 2000;
 const READ_CHAPTER_MAX = 1_000_000;
 const HISTORY_COLS_RECHECK_MS = 10 * 60 * 1000;
+const HISTORY_SYNC_PAGE = 500;
 let _historyCols = null; // { progressMeta, readTable, checkedAt }
 
 async function historyColumns(env) {
@@ -4433,7 +4435,7 @@ async function userHistoryList(request, env, url) {
   const finishedExpr = cols.progressMeta
     ? `(p.finished_at IS NOT NULL OR (n.status = 'completed' AND ${chapterCountExpr} > 0 AND p.chapters_read >= ${chapterCountExpr}))`
     : '0';
-  const where = ['p.user_id = ?', 'n.published = 1'];
+  const where = ['p.user_id = ?', 'n.published = 1', 'p.updated_at IS NOT NULL'];
   const binds = [user.id];
   if (cols.progressMeta) where.push('p.hidden = 0');
   if (status === 'finished') where.push(`${finishedExpr} = 1`);
@@ -4444,7 +4446,7 @@ async function userHistoryList(request, env, url) {
     else { where.push('p.updated_at < ?'); binds.push(ts); }
   }
   const { results } = await env.DB.prepare(`
-    SELECT p.slug, p.chapter, p.position, p.type, p.updated_at,
+    SELECT p.slug, p.chapter, p.position, p.type, p.updated_at, p.client_updated_at,
            ${cols.progressMeta ? 'p.chapters_read, p.finished_at' : '0 AS chapters_read, NULL AS finished_at'},
            ${finishedExpr} AS finished,
            n.title, n.cover_url, n.author, n.status AS novel_status, ${chapterCountExpr} AS chapter_count
@@ -4472,24 +4474,42 @@ async function userHistorySync(request, env, url) {
   const sinceRaw = url.searchParams.get('since') || '';
   const since = /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}/.test(sinceRaw) ? sinceRaw.replace('T', ' ').slice(0, 19) : '1970-01-01 00:00:00';
   const serverTime = sqliteDatetime(new Date());
-  const { results: progress } = await env.DB.prepare(`
+  let { results: progress } = await env.DB.prepare(`
     SELECT slug, chapter, position, type, updated_at, client_updated_at
            ${cols.progressMeta ? ', chapters_read, finished_at, hidden, sync_at' : ''}
     FROM reading_progress
     WHERE user_id = ? AND (updated_at >= ?${cols.progressMeta ? ' OR sync_at >= ?' : ''})
-    ORDER BY updated_at DESC LIMIT 500
+    ORDER BY ${cols.progressMeta ? "MAX(COALESCE(updated_at, ''), COALESCE(sync_at, ''))" : 'updated_at'} ASC
+    LIMIT ${HISTORY_SYNC_PAGE + 1}
   `).bind(...(cols.progressMeta ? [user.id, since, since] : [user.id, since])).all();
   let readChapters = [];
   if (cols.readTable) {
     const r = await env.DB.prepare(`
       SELECT slug, ranges, updated_at FROM user_read_chapters
-      WHERE user_id = ? AND updated_at >= ? ORDER BY updated_at DESC LIMIT 500
+      WHERE user_id = ? AND updated_at >= ? ORDER BY updated_at ASC LIMIT ${HISTORY_SYNC_PAGE + 1}
     `).bind(user.id, since).all();
     readChapters = r.results || [];
   }
+  // Quá 1 trang: KHÔNG trả server_time mới — trả mốc lớn nhất đã gửi để client kéo
+  // tiếp từ đó (sắp tăng dần), không bỏ sót khi tài khoản có > 500 truyện.
+  const progressRows = progress || [];
+  const hasMore = progressRows.length > HISTORY_SYNC_PAGE || readChapters.length > HISTORY_SYNC_PAGE;
+  let nextSince = serverTime;
+  if (hasMore) {
+    const marks = [];
+    if (progressRows.length > HISTORY_SYNC_PAGE) {
+      const lastP = progressRows[HISTORY_SYNC_PAGE - 1];
+      marks.push([lastP.updated_at || '', lastP.sync_at || ''].sort().pop());
+    }
+    if (readChapters.length > HISTORY_SYNC_PAGE) marks.push(readChapters[HISTORY_SYNC_PAGE - 1].updated_at);
+    nextSince = marks.sort()[0];
+  }
+  progress = progressRows.slice(0, HISTORY_SYNC_PAGE);
+  readChapters = readChapters.slice(0, HISTORY_SYNC_PAGE);
   return jsonResponse({
-    server_time: serverTime,
-    progress: (progress || []).map(p => ({ ...p, hidden: Boolean(p.hidden) })),
+    server_time: nextSince,
+    has_more: hasMore,
+    progress: progress.map(p => ({ ...p, hidden: Boolean(p.hidden) })),
     read_chapters: readChapters,
     unavailable: !cols.readTable,
   }, 200, { 'Cache-Control': 'no-store' });
@@ -4520,6 +4540,14 @@ async function userReadChaptersPut(request, env, slug) {
   if (!cols.readTable) return jsonResponse({ error: 'Tính năng đồng bộ chương đã đọc chưa sẵn sàng' }, 503);
   if (!add.length) return jsonResponse({ ok: true, unchanged: true });
   if (!(await isPublishedNovel(env, slug))) return jsonResponse({ error: 'Novel not found' }, 404);
+  // Chặn khoảng vô lý (vd "1-1000000" từ client lỗi) theo số chương thật của truyện.
+  if (await hasChapterCountColumn(env)) {
+    const nv = await env.DB.prepare(`SELECT chapter_count, total_chapters FROM novels WHERE slug = ?`).bind(slug).first();
+    const cap = Math.max(Number(nv?.chapter_count) || 0, Number(nv?.total_chapters) || 0);
+    if (cap > 0 && add[add.length - 1][1] > cap + 50) {
+      return jsonResponse({ error: 'Số chương vượt quá số chương của truyện' }, 400);
+    }
+  }
 
   // Đọc - hợp - ghi có điều kiện (ranges cũ không đổi) + thử lại: 2 máy cùng đẩy
   // không làm mất khoảng của nhau.
@@ -4578,9 +4606,19 @@ async function userHistoryRemove(request, env, slug, url) {
   if (!user) return jsonResponse({ error: 'Unauthorized' }, 401);
   if (!SLUG_RE.test(slug)) return jsonResponse({ error: 'Slug không hợp lệ' }, 400);
   const cols = await historyColumns(env);
-  const purge = url.searchParams.get('purge') === '1' || !cols.progressMeta;
+  const purge = url.searchParams.get('purge') === '1';
+  if (!cols.progressMeta) {
+    // Chưa có cột hidden (migration 018 chưa chạy) → chỉ còn cách xoá hẳn.
+    await env.DB.prepare(`DELETE FROM reading_progress WHERE user_id = ? AND slug = ?`).bind(user.id, slug).run();
+    return jsonResponse({ ok: true, purged: true });
+  }
   if (purge) {
-    const stmts = [env.DB.prepare(`DELETE FROM reading_progress WHERE user_id = ? AND slug = ?`).bind(user.id, slug)];
+    // Xoá hẳn nhưng GIỮ dòng tiến độ dạng "bia mộ" (hidden + sync_at, xoá vị trí/đếm)
+    // để /history/sync báo được cho máy khác; dấu ✓ chương xoá luôn.
+    const stmts = [env.DB.prepare(`
+      UPDATE reading_progress SET hidden = 1, position = NULL, chapters_read = 0, finished_at = NULL, sync_at = datetime('now')
+      WHERE user_id = ? AND slug = ?
+    `).bind(user.id, slug)];
     if (cols.readTable) stmts.push(env.DB.prepare(`DELETE FROM user_read_chapters WHERE user_id = ? AND slug = ?`).bind(user.id, slug));
     await env.DB.batch(stmts);
     return jsonResponse({ ok: true, purged: true });
