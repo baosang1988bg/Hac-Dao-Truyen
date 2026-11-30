@@ -34,6 +34,50 @@ def test_fetch_latest_chapters_parses_links(monkeypatch):
     assert chapters[0]["url"] == "https://www.novel543.com/0606657941/8096_1512.html"
 
 
+def test_fetch_latest_chapters_retries_without_nocache_on_401(monkeypatch):
+    calls = []
+
+    def fake_urlopen(request, timeout):
+        calls.append(request)
+        if len(calls) == 1:
+            import urllib.error
+            raise urllib.error.HTTPError(
+                request.full_url, 401, "Unauthorized", {}, None
+            )
+        assert request.get_header("X-no-cache") is None
+        assert request.get_header("X-cache-tolerance") is None
+        return _FakeResponse(
+            "* [第1512章 跨界征軍](https://www.novel543.com/0606657941/8096_1512.html)"
+        )
+
+    monkeypatch.setattr(auto_check_novel.urllib.request, "urlopen", fake_urlopen)
+
+    chapters = auto_check_novel.fetch_latest_chapters("https://r.jina.ai/https://example.com/novel/")
+
+    assert len(calls) == 2
+    assert [c["number"] for c in chapters] == [1512]
+
+
+def test_fetch_latest_chapters_uses_jina_api_key_when_configured(monkeypatch):
+    seen = {}
+
+    def fake_urlopen(request, timeout):
+        seen["auth"] = request.get_header("Authorization")
+        seen["nocache"] = request.get_header("X-no-cache")
+        return _FakeResponse(
+            "* [第1512章 跨界征軍](https://www.novel543.com/0606657941/8096_1512.html)"
+        )
+
+    monkeypatch.setenv("JINA_API_KEY", "jina_test_key_123")
+    monkeypatch.setattr(auto_check_novel.urllib.request, "urlopen", fake_urlopen)
+
+    chapters = auto_check_novel.fetch_latest_chapters("https://r.jina.ai/https://example.com/novel/")
+
+    assert seen["auth"] == "Bearer jina_test_key_123"
+    assert seen["nocache"] == "true"
+    assert len(chapters) == 1
+
+
 def test_discover_auto_check_slugs_reads_novel_json_flag(tmp_path, monkeypatch):
     novels_dir = tmp_path / "novels"
     (novels_dir / "truyen-bat").mkdir(parents=True)

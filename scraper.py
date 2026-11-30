@@ -455,9 +455,13 @@ class NovelScraper:
             try:
                 import urllib.request
                 jina_url = f"https://r.jina.ai/{url}"
+                headers = {"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36"}
+                jina_key = os.environ.get("JINA_API_KEY") or os.environ.get("JINA_READER_KEY")
+                if jina_key and jina_key.strip():
+                    headers["Authorization"] = f"Bearer {jina_key.strip()}"
                 req = urllib.request.Request(
                     jina_url, 
-                    headers={"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36"}
+                    headers=headers
                 )
                 with urllib.request.urlopen(req, timeout=30) as resp:
                     jina_md = resp.read().decode("utf-8")

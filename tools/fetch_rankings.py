@@ -239,8 +239,12 @@ def translate_entries_vi(entries, make_backend=_make_gemini_backend):
 
 
 def fetch_markdown(url):
+    headers = {'User-Agent': 'Mozilla/5.0'}
+    jina_key = os.environ.get("JINA_API_KEY") or os.environ.get("JINA_READER_KEY")
+    if jina_key and jina_key.strip():
+        headers["Authorization"] = f"Bearer {jina_key.strip()}"
     request = urllib.request.Request('https://r.jina.ai/' + url,
-                                     headers={'User-Agent': 'Mozilla/5.0'})
+                                     headers=headers)
     with urllib.request.urlopen(request, timeout=30) as response:
         text = response.read().decode('utf-8')
     if re.search(r'Warning: Target URL returned error|captcha|Just a moment', text, re.I):
