@@ -261,7 +261,11 @@ test('novel detail: title_is_slug + synopsis bỏ dòng ghi công; /synopsis cũ
   // Khối thông tin đầu sách (nhãn đứng riêng / nhãn: giá trị ngắn) bị bỏ, câu văn thường giữ nguyên.
   await bucket.put('tu-a/synopsis.md', 'Tác giả\nTác giả: Kỳ Khai\nThể loại: Huyền Huyễn\nTác giả của bộ truyện này viết rất hay.\nNội dung thật');
   // /synopsis giờ có edge cache cho khách → gọi lại với Authorization để BYPASS, đọc bản R2 mới.
-  const fresh = await call('novels/tu-a/synopsis', { headers: { Authorization: 'Bearer reader' } });
+  // Chỉ session thật mới được BYPASS (token giả giờ vẫn dùng cache).
+  const readerToken = `u_${'ef'.repeat(32)}`;
+  await db.prepare(`INSERT INTO users (id, email, password_hash) VALUES (7, 'r@test.invalid', 'x')`).run();
+  await db.prepare(`INSERT INTO user_sessions (token, user_id, expires_at) VALUES (?, 7, '2999-01-01 00:00:00')`).bind(readerToken).run();
+  const fresh = await call('novels/tu-a/synopsis', { headers: { Authorization: `Bearer ${readerToken}` } });
   assert.equal(fresh.headers.get('X-Worker-Cache'), 'BYPASS');
   assert.equal((await fresh.json()).synopsis, 'Tác giả của bộ truyện này viết rất hay.\nNội dung thật');
 });

@@ -408,6 +408,17 @@ async function handleApi(request, url, env, ctx) {
   }
   if (!permitted) return jsonResponse({error:'Quá nhiều yêu cầu. Thử lại sau 1 phút.'},429,{'Retry-After':'60'});
 
+  // Chống bypass edge cache bằng header Authorization giả (2026-11-30, sự cố
+  // rows_read D1 chạm 87%): trước đây CHỈ CẦN có header là cachedJsonResponse
+  // đọc thẳng D1 — ai cũng gửi được "Authorization: x" để ép mục lục chương
+  // (hàng nghìn dòng), /api/stats, /api/novels/genres… quét D1 mỗi lượt. Giờ
+  // GET công khai chỉ được bỏ qua cache khi token là session độc giả còn hạn
+  // hoặc token admin thật; token sai → gỡ header, xử lý như khách (dùng cache).
+  if (method === 'GET' && request.headers.has('Authorization') && !isPrivateGetPath(path)
+      && !(await isTrustedAuthorization(request, env))) {
+    request = withoutAuthorization(request);
+  }
+
   const authMethods = {
     '/api/auth/login': 'POST',
     '/api/auth/logout': 'POST',
@@ -433,8 +444,23 @@ async function handleApi(request, url, env, ctx) {
 
   // GET /api/novels?q=&sort=&order=&genre=&status=&has_epub=&page=&limit=
   if (path === '/api/novels' && method === 'GET') {
-    const { ttl, sMaxAge } = novelsCacheTtl(url.searchParams);
-    return cachedJsonResponse(request, ctx, ttl, () => getNovels(env, url.searchParams, ctx), { sMaxAge });
+    const params = normalizeNovelsParams(url.searchParams);
+    const trusted = request.headers.has('Authorization'); // token giả đã bị gỡ ở trên
+    // Trang quá sâu: OFFSET buộc D1 đọc qua mọi dòng bị bỏ → khách bị chặn,
+    // admin (token thật) vẫn xuất được toàn bộ catalog.
+    if (!trusted && novelsOffset(params) > NOVELS_PUBLIC_MAX_OFFSET) {
+      return jsonResponse({ error: 'Trang quá sâu. Hãy lọc hoặc tìm kiếm để thu hẹp kết quả.' }, 400, { 'Cache-Control': 'no-store' });
+    }
+    const { ttl, sMaxAge } = novelsCacheTtl(params);
+    return cachedJsonResponse(request, ctx, ttl, async () => {
+      // Chỉ chạy khi MISS edge cache. Tìm kiếm/lọc thể loại = LIKE quét toàn
+      // bảng novels (+ COUNT) ≈ hàng chục nghìn rows_read mỗi lượt → giới hạn
+      // riêng chặt hơn lớp 'public' để bot đổi từ khoá liên tục không đốt quota.
+      if (!trusted && isExpensiveNovelsQuery(params) && !(await allowExpensiveQuery(request, env))) {
+        return jsonResponse({ error: 'Bạn tìm kiếm quá nhanh. Thử lại sau 1 phút.' }, 429, { 'Retry-After': '60' });
+      }
+      return getNovels(env, params, ctx);
+    }, { sMaxAge, cacheSearch: params });
   }
 
   // GET /api/novels/genres — danh sách thể loại distinct
@@ -968,6 +994,101 @@ async function proxyCover(request, url, env, ctx) {
 // - có q/genre/status/has_epub: lọc LIKE/không index → edge 10 phút.
 // - mặc định (updated_at/views, có index): edge 5 phút.
 const NOVELS_EXPENSIVE_SORTS = new Set(['rating', 'title']);
+// ── Chống lạm dụng rows_read ở /api/novels (2026-11-30) ─────────────────────
+const NOVELS_QUERY_MAX_LEN = 60;
+const NOVELS_GENRE_MAX_LEN = 40;
+// 4.800 dòng ≈ 100 trang × 48: đủ cho cuộn vô hạn ở trang chủ/Kho EPUB.
+const NOVELS_PUBLIC_MAX_OFFSET = 4800;
+const EXPENSIVE_QUERY_PER_MIN = 20;
+
+function normalizeSearchText(value, max) {
+  return String(value || '').normalize('NFC').trim().replace(/\s+/g, ' ').toLowerCase().slice(0, max).trim();
+}
+
+// Trả URLSearchParams mới: chỉ giữ tham số getNovels đọc, giá trị đã chuẩn hoá.
+// getNovels và cache key dùng CHUNG bộ này nên hai nơi không thể lệch nhau.
+function normalizeNovelsParams(raw) {
+  const out = new URLSearchParams();
+  const q = normalizeSearchText(raw.get('q'), NOVELS_QUERY_MAX_LEN);
+  if (q) out.set('q', q);
+  const genre = String(raw.get('genre') || '').trim().replace(/\s+/g, ' ').slice(0, NOVELS_GENRE_MAX_LEN).trim();
+  if (genre) out.set('genre', genre);
+  const status = raw.get('status');
+  if (status === 'ongoing' || status === 'completed') out.set('status', status);
+  const hasEpub = raw.get('has_epub');
+  if (hasEpub === '1' || hasEpub === 'true') out.set('has_epub', '1');
+  const sort = raw.get('sort');
+  if (sort && ['updated_at', 'chapter_count', 'views', 'rating', 'title'].includes(sort)) out.set('sort', sort);
+  if (raw.get('order') === 'asc') out.set('order', 'asc');
+  const page = Math.max(1, parseInt(raw.get('page') || '1', 10) || 1);
+  if (page > 1) out.set('page', String(page));
+  if (raw.has('limit')) {
+    out.set('limit', String(Math.min(200, Math.max(1, parseInt(raw.get('limit') || '48', 10) || 48))));
+  }
+  if (raw.has('slugs')) out.set('slugs', String(raw.get('slugs') || '').slice(0, 2600));
+  return out;
+}
+
+function novelsOffset(params) {
+  const page = parseInt(params.get('page') || '1', 10) || 1;
+  const limit = parseInt(params.get('limit') || '48', 10) || 48;
+  return (page - 1) * limit;
+}
+
+function isExpensiveNovelsQuery(params) {
+  return Boolean(params.get('q') || params.get('genre'));
+}
+
+// Lớp rate limit riêng cho truy vấn quét toàn bảng (chỉ tính lượt MISS cache).
+// Binding SEARCH_RATE_LIMITER (wrangler.jsonc) + Map in-memory dự phòng — Map
+// luôn được kiểm thêm vì binding của Cloudflare "permissive" (xem handleApi).
+async function allowExpensiveQuery(request, env) {
+  const key = `search:${clientIp(request)}`;
+  let ok = true;
+  try {
+    if (env.SEARCH_RATE_LIMITER) ok = (await env.SEARCH_RATE_LIMITER.limit({ key })).success;
+  } catch { /* binding lỗi → chỉ dựa vào Map */ }
+  return ok && checkRateLimit(key, 60_000, EXPENSIVE_QUERY_PER_MIN);
+}
+
+// GET thuộc nhóm này tự xác thực (401/403) hoặc chuyển sang backend → giữ
+// nguyên header Authorization, không cần kiểm trước.
+function isPrivateGetPath(path) {
+  return path.startsWith('/api/user/') || path.startsWith('/api/admin/') || path.startsWith('/api/auth/')
+    || path.startsWith('/api/debug/') || isBackendProxyPath(path);
+}
+
+function withoutAuthorization(request) {
+  const headers = new Headers(request.headers);
+  headers.delete('Authorization');
+  return new Request(request.url, { method: request.method, headers });
+}
+
+// Token admin do backend sinh bằng secrets.token_urlsafe(32) (43 ký tự). Chuỗi
+// không giống định dạng này không bao giờ được hỏi backend → header rác không
+// thể biến Worker thành máy khuếch đại request sang backend.
+const ADMIN_TOKEN_SHAPE_RE = /^[A-Za-z0-9_-]{32,128}$/;
+const TRUSTED_AUTH_MEMO_MS = 60_000;
+const _trustedAuthMemo = new Map(); // header -> { ok, expiresAt }
+
+async function isTrustedAuthorization(request, env) {
+  const auth = request.headers.get('Authorization') || '';
+  if (!auth.startsWith('Bearer ')) return false;
+  const token = auth.slice('Bearer '.length);
+  const now = Date.now();
+  const memo = _trustedAuthMemo.get(auth);
+  if (memo && memo.expiresAt > now) return memo.ok;
+  let ok = false;
+  try {
+    // Cùng tiêu chí với getUserFromRequest (prefix u_): tra 1 dòng theo khoá chính.
+    if (token.startsWith('u_')) ok = token.length <= 200 && Boolean(await getUserFromRequest(request, env));
+    else if (ADMIN_TOKEN_SHAPE_RE.test(token)) ok = await isAdminRequest(request, env);
+  } catch { ok = false; }
+  if (_trustedAuthMemo.size >= 1000) _trustedAuthMemo.clear();
+  _trustedAuthMemo.set(auth, { ok, expiresAt: now + TRUSTED_AUTH_MEMO_MS });
+  return ok;
+}
+
 function novelsCacheTtl(params) {
   if (params.has('slugs')) return { ttl: 120, sMaxAge: 120 };
   if (params.get('sort') === 'chapter_count') return { ttl: 300, sMaxAge: 3600 };
@@ -4970,10 +5091,13 @@ async function cachedJsonResponse(request, ctx, ttlSeconds, loadResponse, option
   // lại gọi helper này đều không đọc query string.
   const cacheUrl = new URL(request.url);
   if (cacheUrl.pathname === '/api/novels') {
+    // Dùng bộ tham số ĐÃ CHUẨN HOÁ (normalizeNovelsParams): "Abc", " abc ",
+    // page=01, limit=48x… cùng chung 1 cache key thay vì mỗi biến thể 1 MISS.
+    const source = options.cacheSearch instanceof URLSearchParams ? options.cacheSearch : cacheUrl.searchParams;
     const allowed = ['genre', 'has_epub', 'limit', 'order', 'page', 'q', 'slugs', 'sort', 'status'];
     const normalized = new URLSearchParams();
     for (const name of allowed) {
-      if (cacheUrl.searchParams.has(name)) normalized.set(name, cacheUrl.searchParams.get(name));
+      if (source.has(name)) normalized.set(name, source.get(name));
     }
     cacheUrl.search = normalized.toString();
   } else if (Array.isArray(options.cacheParams) && options.cacheParams.length) {

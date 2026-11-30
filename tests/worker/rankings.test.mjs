@@ -10,9 +10,12 @@ async function setup(t) {
     script: await readFile(new URL('../../src/index.js', import.meta.url), 'utf8'),
     compatibilityDate: '2026-05-07',
     compatibilityFlags: ['nodejs_compat'],
-    bindings: { SYNC_KEY: 'test-key' },
+    // BACKEND_URL + mock /api/auth/verify: chỉ token admin THẬT mới bỏ qua edge cache.
+    bindings: { SYNC_KEY: 'test-key', BACKEND_URL: 'https://backend.invalid' },
     d1Databases: ['DB'],
-    outboundService: () => new Response('Network disabled', { status: 503 }),
+    outboundService: req => (new URL(req.url).pathname === '/api/auth/verify'
+      ? new Response(null, { status: 200 })
+      : new Response('Network disabled', { status: 503 })),
   });
   t.after(() => mf.dispose());
   const db = await mf.getD1Database('DB');
@@ -22,7 +25,7 @@ async function setup(t) {
     method: 'POST', headers: { 'Content-Type': 'application/json', 'x-sync-key': key }, body: JSON.stringify(body),
   });
   const get = (fresh = false) => mf.dispatchFetch('http://test.invalid/api/rankings', fresh ? {
-    headers: { Authorization: 'Bearer test-admin' },
+    headers: { Authorization: 'Bearer test-admin-0123456789abcdefghijklmnopqrstuv' },
   } : undefined);
   return { post, get, db };
 }

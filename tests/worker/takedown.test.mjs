@@ -28,7 +28,7 @@ async function setup(t) {
   await bucket.put('demo/content/x.md', '# One\n\ncontent');
   await bucket.put('demo/synopsis.md', 'tóm tắt');
   const call = (path, init) => mf.dispatchFetch(`http://test.invalid/api/${path}`, init);
-  const adminCall = (path, init = {}) => call(path, { ...init, headers: { Authorization: 'Bearer admintoken', 'Content-Type': 'application/json', ...(init.headers || {}) } });
+  const adminCall = (path, init = {}) => call(path, { ...init, headers: { Authorization: 'Bearer admintoken-0123456789abcdefghijklmnopqrstuv', 'Content-Type': 'application/json', ...(init.headers || {}) } });
   return { db, call, adminCall };
 }
 
