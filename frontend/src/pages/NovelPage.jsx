@@ -28,6 +28,8 @@ import ScrollToTopButton from '../components/ui/ScrollToTopButton'
 import { withViewTransition } from '../utils/motion'
 import { trackEvent } from '../utils/analytics'
 import { useAuth } from '../context/useAuth'
+import { pullHistory, fetchReadChaptersFromServer } from '../utils/historySyncClient'
+import useHistorySyncVersion from '../hooks/useHistorySyncVersion'
 import '../styles/reading.css'
 import '../styles/novel-reader.css'
 
@@ -103,6 +105,17 @@ function NovelPageContent({ slug }) {
 
   // Người đọc thường bấm "Đọc" ngay sau đó → tải sẵn chunk Reader khi rảnh.
   useEffect(() => runWhenIdle(() => { import('./Reader').catch(() => {}) }, { timeout: 3000 }), [])
+
+  // Đã đăng nhập: kéo thay đổi lịch sử (≤ 1 lần / 2 phút, chỉ phần đổi từ lần
+  // trước) → "Đọc tiếp chương X" theo tiến độ MỚI NHẤT giữa máy này và tài khoản.
+  // Gộp xong bắn HISTORY_SYNC_EVENT → useHistorySyncVersion vẽ lại nút.
+  const { user } = useAuth()
+  const userId = user?.id ?? null
+  useHistorySyncVersion(slug)
+  useEffect(() => {
+    if (userId == null) return undefined
+    return runWhenIdle(() => { pullHistory({ minIntervalMs: 2 * 60_000 }) }, { timeout: 3000 })
+  }, [slug, userId])
 
   // Thanh CTA dính đáy (mobile): hiện khi thanh hành động đã cuộn KHUẤT phía
   // trên (không hiện khi thanh hành động vẫn đang nằm dưới màn hình).
@@ -448,8 +461,27 @@ function ChapterList({ slug, chapters, epubOnly, ban = null }) {
   // Đổi bộ lọc / đổi bản dịch → reset phân trang
   useEffect(() => { setVisibleCount(PAGE_SIZE) }, [searchTerm, sortDesc, slug, ban])
 
-  // Set các chương đã đọc (helper dùng chung với Reader — key read_chapters_<slug>)
-  const readChapters = useMemo(() => getReadChapters(slug), [slug])
+  // Set các chương đã đọc = máy này ∪ tài khoản: đã đăng nhập thì tải lười
+  // GET /user/read-chapters/:slug (hợp vào read_chapters_<slug> ở máy), cộng các
+  // lần đồng bộ nền (useHistorySyncVersion). Bản dịch phụ: khoá riêng, chỉ local.
+  const { user } = useAuth()
+  const userId = user?.id ?? null
+  const syncVersion = useHistorySyncVersion(slug)
+  const [serverVersion, setServerVersion] = useState(0)
+  useEffect(() => {
+    if (userId == null || ban) return undefined
+    let alive = true
+    const cancel = runWhenIdle(() => {
+      fetchReadChaptersFromServer(slug).then(r => { if (alive && r.length) setServerVersion(v => v + 1) })
+    }, { timeout: 3000 })
+    return () => { alive = false; cancel() }
+  }, [slug, userId, ban])
+  const readChapters = useMemo(
+    () => getReadChapters(slug, ban),
+    // syncVersion/serverVersion: đọc lại localStorage sau khi đồng bộ.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [slug, ban, syncVersion, serverVersion],
+  )
   const currentChapter = getLastReadForSlug(slug)
 
   const filtered = useMemo(() => {

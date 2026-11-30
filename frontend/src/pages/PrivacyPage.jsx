@@ -5,7 +5,7 @@ import { cachedGet } from '../utils/apiCache'
 import useDocumentTitle from '../hooks/useDocumentTitle'
 import '../styles/library-epub.css'
 
-const UPDATED_AT = '27/11/2026'
+const UPDATED_AT = '30/11/2026'
 
 /**
  * Trang /chinh-sach-bao-mat — chính sách bảo mật ngắn gọn bằng tiếng Việt.
@@ -17,6 +17,9 @@ const UPDATED_AT = '27/11/2026'
  *   xoá yêu cầu truyện + góp ý name đang chờ, xoá trắng ghi chú; giữ bình luận,
  *   góp ý đã duyệt, URL yêu cầu đã xử lý dưới tên "Người dùng đã xoá").
  * - Gộp lịch sử đọc local vào tài khoản khi đăng nhập lần đầu: utils/authMerge.js.
+ * - Lịch sử đọc theo tài khoản (truyện, chương đã đọc, tiến độ): utils/historySync*.js,
+ *   trang /lich-su (xoá từng truyện: DELETE /api/user/history/:slug); đăng xuất hỏi
+ *   giữ/xoá lịch sử trên máy (LogoutDialog).
  * Email liên hệ lấy từ GET /api/config (contact_email, Worker đọc env
  * CONTACT_EMAIL) — không hardcode email cá nhân trong mã nguồn.
  */
@@ -53,6 +56,11 @@ export default function PrivacyPage() {
         <ul>
           <li><strong>Thông tin tài khoản:</strong> email, tên hiển thị; nếu đăng nhập bằng Google thì thêm ảnh đại diện và mã định danh tài khoản Google. Mật khẩu (nếu bạn đặt) chỉ được lưu dưới dạng băm, không ai đọc được.</li>
           <li><strong>Tiến độ đọc:</strong> truyện, chương và vị trí đoạn bạn đang đọc; danh sách truyện đang theo dõi.</li>
+          <li><strong>Lịch sử đọc:</strong> các truyện bạn đã đọc, những chương đã đọc (dấu ✓ trong mục lục), tiến độ và
+            truyện bạn đánh dấu đã đọc xong được lưu theo tài khoản để đồng bộ giữa các thiết bị. Bạn có thể xoá từng truyện
+            khỏi danh sách trong <Link to="/lich-su">Lịch sử đọc</Link> (menu ⋮ → <em>Xoá khỏi lịch sử</em>; truyện được ẩn khỏi
+            lịch sử, tiến độ được giữ để nếu bạn đọc lại thì không phải tìm lại chương) hoặc xoá toàn bộ dữ liệu đọc bằng cách
+            xoá tài khoản. Khi đăng xuất, bạn chọn giữ hay xoá lịch sử đọc trên máy đang dùng (mặc định: xoá).</li>
           <li><strong>Cài đặt đọc:</strong> cỡ chữ, giao diện, các quy tắc sửa tên bạn tự đặt — để dùng lại trên máy khác.</li>
           <li><strong>Nội dung bạn gửi:</strong> bình luận, đánh giá sao, góp ý sửa tên (name), yêu cầu truyện mới.</li>
           <li><strong>Phiên đăng nhập:</strong> thời điểm đăng nhập và loại trình duyệt/thiết bị, để bạn xem và đăng xuất từ xa trong trang Tài khoản.</li>
@@ -92,7 +100,7 @@ export default function PrivacyPage() {
           Thao tác này không hoàn tác được. Khi xoá, chúng tôi:
         </p>
         <ul>
-          <li>xoá phiên đăng nhập, danh sách theo dõi, tiến độ đọc, cài đặt đọc và đánh giá sao của bạn;</li>
+          <li>xoá phiên đăng nhập, danh sách theo dõi, tiến độ đọc, lịch sử đọc (kể cả các chương đã đọc), cài đặt đọc và đánh giá sao của bạn;</li>
           <li>gỡ email, tên, ảnh đại diện, mật khẩu và liên kết Google khỏi tài khoản;</li>
           <li>xoá các yêu cầu truyện và góp ý sửa tên (name) đang chờ duyệt, và xoá trắng ghi chú bạn đã viết kèm các yêu cầu/góp ý cũ.</li>
         </ul>

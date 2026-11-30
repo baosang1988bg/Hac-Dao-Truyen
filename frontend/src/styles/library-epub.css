@@ -862,3 +862,4 @@
 @media (max-width: 600px) {
   .epub-reader__back-label { display: none; }
 }
+.library-history-link { margin-top: var(--space-3, 12px); min-height: 44px; }

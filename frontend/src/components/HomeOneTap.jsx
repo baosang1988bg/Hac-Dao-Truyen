@@ -10,7 +10,10 @@ function readEligibility(loggedIn) {
   try { dismissed = localStorage.getItem(ONE_TAP_DISMISSED_KEY) === '1' } catch { /* storage bị chặn */ }
   // Chỉ đếm khi các điều kiện rẻ đã qua (tránh duyệt localStorage vô ích).
   if (!GOOGLE_CLIENT_ID || loggedIn || dismissed) return false
-  const chaptersRead = countReadChapters(getAllHistory().map(h => [...getReadChapters(h.slug)]))
+  // Dấu ✓ nay chỉ ghi khi đọc thật/chạm cuối chương → tính thêm số truyện đã
+  // mở (mỗi mục lịch sử = ít nhất 1 chương đã mở) để giữ ngưỡng "≥ 2 chương" như cũ.
+  const history = getAllHistory()
+  const chaptersRead = Math.max(countReadChapters(history.map(h => [...getReadChapters(h.slug)])), history.length)
   return shouldShowOneTap({ clientId: GOOGLE_CLIENT_ID, loggedIn, chaptersRead, dismissed })
 }
 

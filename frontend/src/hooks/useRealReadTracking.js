@@ -34,13 +34,16 @@ function isTabVisible() {
  * @param {boolean} p.enabled            chỉ true khi nội dung chương ĐÃ hiển thị (không lỗi, không rỗng)
  * @param {boolean} [p.requireScroll=true]
  * @param {() => number} [p.getScrollRatio] trả tỉ lệ nội dung đã đọc (0..1)
+ * @param {() => void} [p.onRealRead]     gọi khi đủ điều kiện "đọc thật" (vd đánh dấu ✓ chương)
  */
 export default function useRealReadTracking({
-  slug, chapterKey, chapterNumber = 0, enabled, requireScroll = true, getScrollRatio,
+  slug, chapterKey, chapterNumber = 0, enabled, requireScroll = true, getScrollRatio, onRealRead,
 }) {
   // Giữ callback mới nhất mà không phải khởi động lại lượt đếm mỗi lần render.
   const ratioRef = useRef(getScrollRatio)
   useEffect(() => { ratioRef.current = getScrollRatio }, [getScrollRatio])
+  const onReadRef = useRef(onRealRead)
+  useEffect(() => { onReadRef.current = onRealRead }, [onRealRead])
 
   useEffect(() => {
     if (!enabled || !slug) return undefined
@@ -63,6 +66,7 @@ export default function useRealReadTracking({
       tracker.markReported()
       markCounted(key)
       reportRealRead(slug, tokenInfo.token) // fire-and-forget, hàm tự nuốt lỗi
+      try { onReadRef.current?.() } catch { /* không để lỗi nơi gọi chặn đồng hồ */ }
       clearInterval(tickId)
     }
 

@@ -10,7 +10,11 @@
  * - PUT /user/progress/:slug {chapter, paragraph?, client_updated_at} TUẦN TỰ
  *   (mỗi PUT = 1 lượt ghi D1 — không bắn song song), lỗi từng truyện thì bỏ qua.
  * - Tiến độ EPUB trên server (type 'epub') không bị lịch sử chương ghi đè.
+ * - (2026-11-30) Đẩy cả CHƯƠNG ĐÃ ĐỌC local (read_chapters_<slug> → khoảng nén
+ *   "1-12,15") cho tối đa 50 truyện: PUT /user/read-chapters/:slug {add}, server
+ *   HỢP với tập đã có. 503 (migration 018 chưa chạy) → thôi đẩy phần này.
  */
+import { idsToRanges, formatRanges, capRanges } from './chapterRanges.js'
 
 export const MERGE_LIMIT = 50
 export const MERGE_FLAG_PREFIX = 'authMerged:'
@@ -88,14 +92,37 @@ export function selectProgressToPush(localHistory, serverProgress, { limit = MER
 }
 
 /**
+ * Chọn truyện cần đẩy chương đã đọc.
+ * entries: [{ slug, ids: string[] }] theo thứ tự ưu tiên (lịch sử mới nhất trước).
+ * → [{ slug, add: "1-3,5" }] — bỏ truyện không có chương dạng số, tối đa `limit`.
+ */
+export function selectReadChaptersToPush(entries, { limit = MERGE_LIMIT } = {}) {
+  const out = []
+  const seen = new Set()
+  for (const e of Array.isArray(entries) ? entries : []) {
+    if (out.length >= limit) break
+    if (!e || typeof e.slug !== 'string' || !e.slug || seen.has(e.slug)) continue
+    seen.add(e.slug)
+    const ranges = capRanges(idsToRanges(e.ids))
+    if (!ranges.length) continue
+    out.push({ slug: e.slug, add: formatRanges(ranges) })
+  }
+  return out
+}
+
+/**
  * Chạy gộp 1 lần cho user (nối dây ở AuthContext).
  * deps: {
  *   storage: { getItem, setItem },
  *   getLocalHistory: () => [{slug, chapter, timestamp, paragraph?}],
  *   fetchProgress: () => Promise<array>,
  *   putProgress: (slug, body) => Promise,
+ *   // tuỳ chọn — chương đã đọc:
+ *   getLocalReadChapters?: () => [{ slug, ids }],
+ *   putReadChapters?: (slug, add) => Promise<{ ranges? }>,
+ *   onReadChaptersPushed?: (slug, add, res) => void,
  * }
- * Trả { skipped: true } nếu đã gộp trước đó, hoặc { pushed, failed }.
+ * Trả { skipped: true } nếu đã gộp trước đó, hoặc { pushed, failed } (+ readPushed, readFailed khi có deps chương đã đọc).
  * fetchProgress lỗi → KHÔNG đặt cờ (lần sau thử lại) và ném lỗi ra ngoài.
  */
 export async function runAuthMerge(userId, deps) {
@@ -116,6 +143,25 @@ export async function runAuthMerge(userId, deps) {
       failed += 1 // 409 (server có bản mới hơn) / lỗi mạng — bỏ qua truyện này
     }
   }
+  const result = { pushed, failed }
+  if (typeof deps.getLocalReadChapters === 'function' && typeof deps.putReadChapters === 'function') {
+    let readPushed = 0
+    let readFailed = 0
+    let entries = []
+    try { entries = deps.getLocalReadChapters() || [] } catch { entries = [] }
+    for (const { slug, add } of selectReadChaptersToPush(entries)) {
+      try {
+        const res = await deps.putReadChapters(slug, add)
+        readPushed += 1
+        try { deps.onReadChaptersPushed?.(slug, add, res) } catch { /* bỏ qua */ }
+      } catch (err) {
+        readFailed += 1
+        // Worker chưa có bảng user_read_chapters → các truyện sau cũng 503, dừng luôn.
+        if ((err?.response?.status ?? err?.status) === 503) break
+      }
+    }
+    Object.assign(result, { readPushed, readFailed })
+  }
   try { deps.storage.setItem(key, String(Date.now())) } catch { /* bỏ qua */ }
-  return { pushed, failed }
+  return result
 }
