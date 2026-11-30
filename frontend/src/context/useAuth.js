@@ -11,7 +11,8 @@ import { createContext, useContext } from 'react'
  *   openLogin(reason),          // mở hộp đăng nhập, không cần chờ kết quả
  *   completeLogin(user),        // gọi sau khi đăng nhập thành công ở bất kỳ đâu
  *   refreshMe(),                // GET /user/me → cập nhật user
- *   logout(),                   // đăng xuất máy này
+ *   logout(),                   // đăng xuất máy này NGAY (không hỏi, giữ lịch sử)
+ *   requestLogout({scope, sessionId}), // hộp xác nhận + tuỳ chọn giữ lịch sử → Promise<boolean>
  *   endLocalSession(),          // chỉ xoá phiên local (sau logout-all / xoá tài khoản)
  * }
  */
@@ -24,6 +25,7 @@ const NOOP_AUTH = {
   completeLogin: () => {},
   refreshMe: () => Promise.resolve(null),
   logout: () => Promise.resolve(),
+  requestLogout: () => Promise.resolve(false),
   endLocalSession: () => {},
 }
 

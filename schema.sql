@@ -121,6 +121,10 @@ CREATE TABLE IF NOT EXISTS reading_progress (
   type       TEXT DEFAULT 'chapter' CHECK (type IN ('chapter', 'epub')), -- 'chapter' | 'epub'
   updated_at TEXT,
   client_updated_at INTEGER, -- C03: epoch ms client gửi, chặn request cũ đến muộn ghi đè bản mới
+  chapters_read INTEGER DEFAULT 0, -- Migration 018
+  finished_at   TEXT,              -- Migration 018
+  hidden        INTEGER DEFAULT 0, -- Migration 018
+  sync_at       TEXT,              -- Migration 018
   PRIMARY KEY (user_id, slug),
   FOREIGN KEY (user_id) REFERENCES users(id),
   FOREIGN KEY (slug) REFERENCES novels(slug)
@@ -255,3 +259,13 @@ CREATE TABLE IF NOT EXISTS edition_chapters (
 );
 
 CREATE INDEX IF NOT EXISTS idx_edition_chapters_number ON edition_chapters(edition_id, chapter_number);
+
+-- HacDaoTruyen — Migration 018: chương đã đọc theo tài khoản (khoảng nén).
+CREATE TABLE IF NOT EXISTS user_read_chapters (
+  user_id           INTEGER NOT NULL,
+  slug              TEXT NOT NULL,
+  ranges            TEXT NOT NULL DEFAULT '',
+  updated_at        TEXT NOT NULL DEFAULT (datetime('now')),
+  client_updated_at INTEGER,
+  PRIMARY KEY (user_id, slug)
+) WITHOUT ROWID;

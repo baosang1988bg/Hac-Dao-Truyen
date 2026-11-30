@@ -20,11 +20,18 @@
 
 import { normalizeEditionCode } from './chapters.js'
 
-const CHAPTER_PREFIX = 'last_read_chapter_'
+export const CHAPTER_PREFIX = 'last_read_chapter_'
+export const TIME_PREFIX = 'last_read_time_'
+export const LAST_NOVEL_KEY = 'last_read_novel'
 // Khóa cũ do Reader.jsx ghi từ trước — DÙNG LẠI, không tạo khóa mới trùng lặp:
-//   read_chapters_<slug> → JSON array các chương (số hoặc filename) đã mở
-const READ_SET_PREFIX = 'read_chapters_'
-const HISTORY_KEY = 'reading_history_v2'
+//   read_chapters_<slug> → JSON array các chương (số hoặc filename) đã đọc
+//   (trước 2026-11-30: ghi ngay khi MỞ chương; nay chỉ ghi khi đọc thật/chạm
+//   cuối chương — dữ liệu cũ giữ nguyên, vẫn hiện ✓ và được đồng bộ lên tài khoản).
+export const READ_SET_PREFIX = 'read_chapters_'
+//   hd:readBan:<mã bản dịch>:<slug> → như trên nhưng cho bản dịch phụ (?ban=):
+//   số chương có thể lệch bản mặc định nên tách riêng và KHÔNG đồng bộ server.
+export const READ_BAN_PREFIX = 'hd:readBan:'
+export const HISTORY_KEY = 'reading_history_v2'
 export const HISTORY_LIMIT = 50
 
 /**
@@ -51,6 +58,11 @@ export function mergeHistoryEntry(list, entry, limit = HISTORY_LIMIT) {
     timestamp: Number.isFinite(entry.timestamp) ? entry.timestamp : Date.now(),
   }
   if (paragraph !== null) merged.paragraph = paragraph
+  // paragraph_at: lúc ghi đoạn gần nhất (ms) — đồng bộ tài khoản so mốc này
+  // với tiến độ server để không lấy đoạn CŨ của server đè đoạn mới ở máy.
+  if (paragraph !== null && paragraph === prev?.paragraph && Number.isFinite(prev?.paragraph_at) && !isValidParagraph(entry.paragraph)) {
+    merged.paragraph_at = prev.paragraph_at
+  }
   // ban: mục mới có khoá `ban` (Reader luôn gửi, null = mặc định) → dùng nó;
   // không có khoá (caller cũ) → giữ bản dịch đã lưu. Mặc định thì KHÔNG ghi
   // field (giữ đúng dạng dữ liệu cũ).
@@ -68,9 +80,9 @@ function isValidParagraph(value) {
 /**
  * Hàm thuần: ghi index đoạn văn cho mục lịch sử của slug — CHỈ khi mục đó đang
  * ở đúng `chapter` (không tạo mục mới, không đè chương khác). Trả list mới, hoặc
- * chính `list` nếu không có gì thay đổi.
+ * chính `list` nếu không có gì thay đổi. at (ms, tuỳ chọn) → ghi paragraph_at.
  */
-export function setHistoryParagraph(list, slug, chapter, paragraph) {
+export function setHistoryParagraph(list, slug, chapter, paragraph, at) {
   if (!Array.isArray(list) || !slug || !isValidParagraph(paragraph)) return list
   const idx = list.findIndex(e => e && e.slug === slug)
   if (idx === -1) return list
@@ -79,6 +91,7 @@ export function setHistoryParagraph(list, slug, chapter, paragraph) {
   if (cur.paragraph === paragraph) return list
   const next = [...list]
   next[idx] = { ...cur, paragraph }
+  if (Number.isFinite(at)) next[idx].paragraph_at = at
   return next
 }
 
@@ -123,15 +136,15 @@ export function saveReadProgress(slug, chapId, meta = {}) {
     const now = Date.now()
     localStorage.setItem('last_read_novel', slug)
     localStorage.setItem(`${CHAPTER_PREFIX}${slug}`, String(chapId))
-    localStorage.setItem(`last_read_time_${slug}`, String(now))
+    localStorage.setItem(`${TIME_PREFIX}${slug}`, String(now))
     // 3. Danh sách có meta (tên + bìa)
     const entry = { slug, chapter: chapId, title: meta?.title, cover_url: meta?.cover_url, timestamp: now }
     if (meta && Object.prototype.hasOwnProperty.call(meta, 'ban')) entry.ban = meta.ban
     const next = mergeHistoryEntry(readHistoryList(), entry)
     localStorage.setItem(HISTORY_KEY, JSON.stringify(next))
   } catch { /* localStorage bị chặn/đầy — bỏ qua */ }
-  // 4. Đánh dấu chương đã đọc (helper dùng chung với mục lục NovelPage)
-  markChapterRead(slug, chapId)
+  // Dấu ✓ "đã đọc" KHÔNG còn ghi ở đây (mở chương ≠ đọc xong) — Reader gọi
+  // markChapterRead qua utils/historySyncClient.js khi đọc thật/chạm cuối chương.
 }
 
 /**
@@ -142,7 +155,7 @@ export function saveReadParagraph(slug, chapId, paragraph) {
   if (!slug || chapId === null || chapId === undefined) return
   try {
     const list = readHistoryList()
-    const next = setHistoryParagraph(list, slug, chapId, paragraph)
+    const next = setHistoryParagraph(list, slug, chapId, paragraph, Date.now())
     if (next !== list) localStorage.setItem(HISTORY_KEY, JSON.stringify(next))
   } catch { /* localStorage bị chặn/đầy — bỏ qua */ }
 }
@@ -243,7 +256,7 @@ export function getAllHistory() {
       if (key && key.startsWith(CHAPTER_PREFIX)) {
         const slug = key.slice(CHAPTER_PREFIX.length)
         const chapter = localStorage.getItem(key)
-        const timestamp = parseInt(localStorage.getItem(`last_read_time_${slug}`) || '0', 10)
+        const timestamp = parseInt(localStorage.getItem(`${TIME_PREFIX}${slug}`) || '0', 10)
         if (slug && chapter) map.set(slug, { chapter, timestamp })
       }
     }
@@ -290,33 +303,80 @@ export function getAllHistory() {
 
 // ── Đánh dấu chương đã đọc ────────────────────────────────────────────────────
 
+function readSetKey(slug, ban) {
+  const code = normalizeEditionCode(ban)
+  return code ? `${READ_BAN_PREFIX}${code}:${slug}` : `${READ_SET_PREFIX}${slug}`
+}
+
 /**
- * Ghi nhận một chương đã đọc (Reader gọi mỗi khi mở chương).
- * chapterId: số chương (string/number) hoặc filename — giữ nguyên định dạng
- * tham số URL của Reader để mục lục so khớp được cả hai.
+ * Ghi nhận một chương đã đọc. chapterId: số chương (string/number) hoặc
+ * filename — giữ nguyên định dạng tham số URL của Reader để mục lục so khớp
+ * được cả hai. ban: mã bản dịch phụ (null = mặc định) → lưu ở khoá riêng.
+ * Trả true nếu vừa thêm mới (chưa có trước đó).
  */
-export function markChapterRead(slug, chapterId) {
-  if (!slug || chapterId === null || chapterId === undefined) return
+export function markChapterRead(slug, chapterId, ban = null) {
+  if (!slug || chapterId === null || chapterId === undefined) return false
   try {
-    const key = `${READ_SET_PREFIX}${slug}`
+    const key = readSetKey(slug, ban)
     const list = JSON.parse(localStorage.getItem(key) || '[]')
     const id = String(chapterId)
     if (Array.isArray(list) && !list.includes(id)) {
       list.push(id)
       localStorage.setItem(key, JSON.stringify(list))
+      return true
     }
   } catch { /* localStorage bị chặn / dữ liệu hỏng — bỏ qua */ }
+  return false
 }
 
-/** Tập các chương đã đọc của một truyện → Set<string> (rỗng nếu chưa có). */
-export function getReadChapters(slug) {
+/** Tập các chương đã đọc của một truyện (theo bản dịch) → Set<string> (rỗng nếu chưa có). */
+export function getReadChapters(slug, ban = null) {
   if (!slug) return new Set()
   try {
-    const list = JSON.parse(localStorage.getItem(`${READ_SET_PREFIX}${slug}`) || '[]')
+    const list = JSON.parse(localStorage.getItem(readSetKey(slug, ban)) || '[]')
     return new Set(Array.isArray(list) ? list.map(String) : [])
   } catch {
     return new Set()
   }
+}
+
+/**
+ * Bỏ một truyện khỏi lịch sử đọc TRÊN MÁY NÀY (trang Lịch sử đọc → "Xoá khỏi
+ * lịch sử"): mục reading_history_v2 + khoá per-slug + cookie. Giữ dấu ✓ chương
+ * đã đọc (đọc lại vẫn thấy) — giống server "ẩn" chứ không xoá hẳn.
+ */
+export function removeHistoryEntry(slug) {
+  if (!slug) return
+  try {
+    const list = readHistoryList()
+    const next = list.filter(e => e && e.slug !== slug)
+    if (next.length !== list.length) localStorage.setItem(HISTORY_KEY, JSON.stringify(next))
+    localStorage.removeItem(`${CHAPTER_PREFIX}${slug}`)
+    localStorage.removeItem(`${TIME_PREFIX}${slug}`)
+    if (localStorage.getItem(LAST_NOVEL_KEY) === slug) localStorage.removeItem(LAST_NOVEL_KEY)
+  } catch { /* bỏ qua */ }
+  expireCookie(`${CHAPTER_PREFIX}${slug}`)
+  try {
+    if (getCookie(LAST_NOVEL_KEY) === slug) expireCookie(LAST_NOVEL_KEY)
+  } catch { /* bỏ qua */ }
+}
+
+/** Xoá cookie (path=/) — dùng khi bỏ lịch sử / đăng xuất không giữ lịch sử. */
+export function expireCookie(name) {
+  try {
+    if (typeof document !== 'undefined') document.cookie = `${name}=; path=/; max-age=0; SameSite=Lax`
+  } catch { /* bỏ qua */ }
+}
+
+/** Tên các cookie lịch sử đọc đang có (last_read_novel, last_read_chapter_*). */
+export function listHistoryCookieNames() {
+  if (typeof document === 'undefined') return []
+  const out = []
+  for (const part of String(document.cookie || '').split(';')) {
+    const name = part.split('=')[0].trim()
+    if (name === LAST_NOVEL_KEY || name.startsWith(CHAPTER_PREFIX)) out.push(name)
+  }
+  return out
 }
 
 /** Nhãn hiển thị đẹp cho tham số chương (bỏ .md / _VI, decode URI). */

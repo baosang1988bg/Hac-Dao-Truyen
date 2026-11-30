@@ -3,12 +3,13 @@ import { useEffect, useId, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom'
 import {
   User, LogOut, BookOpen, Heart, HeartOff, Loader2, Languages, ArrowRight,
-  KeyRound, MonitorSmartphone, Trash2, CheckCircle2, ShieldCheck,
+  KeyRound, MonitorSmartphone, Trash2, CheckCircle2, ShieldCheck, History,
 } from 'lucide-react'
 import userApi from '../userApi'
 import { useAuth } from '../context/useAuth'
 import { fetchNovelsBySlugsBatch } from '../utils/novelsApi'
 import { getAllHistory } from '../utils/readingHistory'
+import { clearReadingDataForLogout } from '../utils/historySyncClient'
 import { continueReadingUrl } from '../utils/chapters'
 import { novelDisplayTitle, fmtDate } from '../utils/format'
 import { fetchMyGlossarySuggestions } from '../engagementApi'
@@ -20,7 +21,7 @@ import { staggerIndex } from '../utils/motion'
 import { trackEvent } from '../utils/analytics'
 import useDocumentTitle from '../hooks/useDocumentTitle'
 import {
-  changePassword, fetchSessions, revokeSession, logoutAllSessions, deleteAccount, linkGoogle,
+  changePassword, fetchSessions, revokeSession, deleteAccount, linkGoogle,
 } from '../utils/authApi'
 import {
   passwordErrorMessage, describeUserAgent, normalizeSessions, fmtServerDateTime,
@@ -65,7 +66,7 @@ export default function AccountPage() {
 /* ── Dashboard sau đăng nhập ──────────────────────────────────────────────── */
 
 function AccountDashboard({ user }) {
-  const { logout, refreshMe } = useAuth()
+  const { requestLogout, refreshMe } = useAuth()
   const [items, setItems] = useState(null) // null = đang tải
   const [error, setError] = useState(null)
 
@@ -132,7 +133,16 @@ function AccountDashboard({ user }) {
 
   return (
     <div className="container animate-fade-in account-page">
-      <ProfileCard user={user} onLogout={logout} />
+      <ProfileCard user={user} onLogout={() => requestLogout({ scope: 'this' })} />
+
+      <Link to="/lich-su" className="glass-panel account-history-link hd-press">
+        <History size={18} aria-hidden="true" />
+        <span>
+          <strong>Lịch sử đọc</strong>
+          <span className="account-history-link__sub">Truyện đang đọc, đã đọc xong — đồng bộ giữa các thiết bị</span>
+        </span>
+        <ArrowRight size={16} aria-hidden="true" />
+      </Link>
 
       {/* Đang theo dõi */}
       <h2 className="account-section-title">Đang theo dõi</h2>
@@ -226,7 +236,9 @@ function ProfileCard({ user, onLogout }) {
   const [busy, setBusy] = useState(false)
   const handleLogout = async () => {
     setBusy(true)
-    await onLogout()
+    // Hộp xác nhận (giữ/xoá lịch sử đọc trên máy) — huỷ thì bật lại nút.
+    const done = await onLogout()
+    if (!done) setBusy(false)
   }
   // Server cũ chưa trả has_google/has_password → không hiện nhãn (không đoán).
   const badges = []
@@ -439,7 +451,7 @@ PasswordSection.propTypes = {
 /* ── Thiết bị đang đăng nhập ──────────────────────────────────────────────── */
 
 function SessionsSection() {
-  const { endLocalSession } = useAuth()
+  const { requestLogout } = useAuth()
   const [sessions, setSessions] = useState(null) // null = chưa tải
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
@@ -467,9 +479,10 @@ function SessionsSection() {
     setBusyId(s.id)
     setError(null)
     try {
+      // Máy này → cùng hộp xác nhận như "Đăng xuất" (hỏi giữ lịch sử đọc).
+      if (s.current) { await requestLogout({ scope: 'session', sessionId: s.id }); return }
       await revokeSession(s.id)
       trackEvent('session_revoke', { current: s.current })
-      if (s.current) { endLocalSession(); return }
       setSessions(list => list.filter(x => x.id !== s.id))
     } catch (err) {
       if (err.response?.status !== 401) setError('Không đăng xuất được thiết bị này. Vui lòng thử lại.')
@@ -478,19 +491,11 @@ function SessionsSection() {
     }
   }
 
+  // Hộp xác nhận chung (AuthContext) lo gọi API, báo lỗi, và tuỳ chọn giữ lịch sử đọc.
   const revokeAll = async () => {
     if (busyId) return
-    if (!window.confirm('Đăng xuất khỏi TẤT CẢ thiết bị, kể cả máy này?')) return
-    setBusyId('*')
     setError(null)
-    try {
-      await logoutAllSessions()
-      trackEvent('logout_all')
-      endLocalSession()
-    } catch (err) {
-      if (err.response?.status !== 401) setError('Không đăng xuất được. Vui lòng thử lại.')
-      setBusyId(null)
-    }
+    await requestLogout({ scope: 'all' })
   }
 
   return (
@@ -575,6 +580,10 @@ function DeleteAccountSection({ user }) {
         credential: hasPassword ? undefined : credential,
       })
       trackEvent('account_delete')
+      // Tài khoản đã xoá → dữ liệu đọc của nó cũng không được ở lại máy (và
+      // không được gộp nhầm vào tài khoản đăng nhập sau). Gọi TRƯỚC khi xoá phiên
+      // vì cần danh tính user:<id> để xoá hàng đợi/mốc đồng bộ.
+      clearReadingDataForLogout()
       endLocalSession()
       navigate('/', { replace: true })
     } catch (err) {

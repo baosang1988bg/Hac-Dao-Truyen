@@ -23,6 +23,7 @@ const NovelPage = lazyWithReload(() => import('./pages/NovelPage'))
 const Reader = lazyWithReload(() => import('./pages/Reader'))
 const LibraryPage = lazyWithReload(() => import('./pages/LibraryPage'))
 const UpdatesPage = lazyWithReload(() => import('./pages/UpdatesPage'))
+const HistoryPage = lazyWithReload(() => import('./pages/HistoryPage'))
 
 // Trang phụ / ít dùng (admin, epub, tài khoản, đăng nhập, logs) → tách chunk riêng, tải khi cần
 const AccountPage = lazyWithReload(() => import('./pages/AccountPage'))
@@ -95,6 +96,7 @@ function lazyPage(element) {
  *     /                        → HomePage
  *     /cap-nhat                → UpdatesPage (nhật ký chương mới, GET /api/updates)
  *     /library                 → LibraryPage
+ *     /lich-su                 → HistoryPage (lịch sử đọc: Đang đọc / Đã đọc xong / Đang theo dõi)
  *     /account                 → AccountPage (đăng nhập/đăng ký USER + theo dõi + quản lý tài khoản)
  *     /chinh-sach-bao-mat      → PrivacyPage (chính sách bảo mật, link ở footer + hộp đăng nhập)
  *     /novel/:slug             → NovelPage
@@ -169,6 +171,7 @@ function App() {
         <Route path="/" element={<HomePage />} />
         <Route path="/cap-nhat" element={lazyPage(<UpdatesPage />)} />
         <Route path="/library" element={lazyPage(<LibraryPage />)} />
+        <Route path="/lich-su" element={lazyPage(<HistoryPage />)} />
         <Route path="/account" element={<AccountPage />} />
         <Route path="/novel/:slug" element={lazyPage(<NovelPage />)} />
         <Route path="/novel/:slug/read/:chapter" element={lazyPage(<Reader />)} />

@@ -317,6 +317,11 @@ def scenario(base, persist):
             page.goto('/', wait_until='networkidle')
             page.locator('.user-menu__trigger').click()
             page.locator('.user-menu__panel').get_by_role('button', name='Đăng xuất').click()
+            # Hộp xác nhận (2026-11-30): tick "Giữ lịch sử đọc" → cờ authMerged còn, đăng nhập lại không gộp lại.
+            ldlg = page.locator('.logout-dialog')
+            ldlg.wait_for(timeout=8000)
+            ldlg.get_by_role('checkbox', name=re.compile('Giữ lịch sử đọc trên máy này')).check()
+            ldlg.get_by_role('button', name='Đăng xuất', exact=True).click()
             page.locator('button.user-menu__login').wait_for(timeout=8000)
             expect(not logged_in(page), 'đăng xuất xong vẫn còn userToken')
             n0 = len(w.api)
@@ -408,8 +413,11 @@ def scenario(base, persist):
             finally:
                 ctx2.close()
             # Đăng xuất tất cả
-            page.once('dialog', lambda d: d.accept())
             devs.get_by_role('button', name='Đăng xuất tất cả thiết bị').click()
+            # Hộp xác nhận chung (LogoutDialog) thay window.confirm.
+            ldlg = page.locator('.logout-dialog')
+            ldlg.wait_for(timeout=8000)
+            ldlg.get_by_role('button', name='Đăng xuất', exact=True).click()
             ok3 = wait_for(page, lambda: not logged_in(page) and page.locator('.auth-box').count() > 0, 8)
             expect(ok3, 'đăng xuất tất cả xong vẫn ở trạng thái đăng nhập')
             n_sess = d1_query(persist, f"SELECT COUNT(*) AS n FROM user_sessions WHERE user_id = {state['u1']}")[0]['n']
