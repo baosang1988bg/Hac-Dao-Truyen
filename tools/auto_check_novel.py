@@ -22,6 +22,7 @@ import os
 import re
 import subprocess
 import sys
+import urllib.error
 import urllib.request
 from datetime import datetime
 from pathlib import Path
@@ -48,18 +49,42 @@ def fetch_latest_chapters(reader_url: str):
     """Lấy danh sách chương mới nhất từ 1 URL (đã qua Jina Reader để vượt
     chặn bot). Trả list [{number, original_title, raw_title, url}]."""
     print(f"🔍 Đang truy cập trang nguồn qua Jina Reader: {reader_url}...")
-    req = urllib.request.Request(
-        reader_url,
-        headers={
-            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
-            # Trang danh mục thay đổi thường xuyên. Jina Reader có cache URL;
-            # luôn buộc lấy bản mới để cron không bỏ sót chương vừa đăng.
-            "X-No-Cache": "true",
-            "X-Cache-Tolerance": "0",
-        }
-    )
-    with urllib.request.urlopen(req, timeout=30) as resp:
-        content = resp.read().decode("utf-8", errors="ignore")
+    jina_key = os.environ.get("JINA_API_KEY") or os.environ.get("JINA_READER_KEY")
+    headers = {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
+        # Trang danh mục thay đổi thường xuyên. Jina Reader có cache URL;
+        # luôn buộc lấy bản mới để cron không bỏ sót chương vừa đăng.
+        "X-No-Cache": "true",
+        "X-Cache-Tolerance": "0",
+    }
+    if jina_key and jina_key.strip():
+        headers["Authorization"] = f"Bearer {jina_key.strip()}"
+
+    content = None
+    try:
+        req = urllib.request.Request(reader_url, headers=headers)
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            content = resp.read().decode("utf-8", errors="ignore")
+    except urllib.error.HTTPError as e:
+        # Khi không có key hoặc trên dải IP cloud/datacenter, Jina Reader thường
+        # trả 401/403 nếu gửi header bypass cache (X-No-Cache, X-Cache-Tolerance).
+        # Fallback thử lại ngay không kèm các header này.
+        if e.code in (401, 403, 429) and ("X-No-Cache" in headers or "X-Cache-Tolerance" in headers):
+            print(f"⚠️ [Jina Reader] HTTP {e.code} ({e.reason}) khi dùng cache bypass. Đang thử lại không kèm X-No-Cache...")
+            fallback_headers = {
+                "User-Agent": headers["User-Agent"],
+                "Accept": "text/markdown,text/plain;q=0.9,*/*;q=0.1",
+            }
+            if "Authorization" in headers:
+                fallback_headers["Authorization"] = headers["Authorization"]
+            req = urllib.request.Request(reader_url, headers=fallback_headers)
+            with urllib.request.urlopen(req, timeout=30) as resp:
+                content = resp.read().decode("utf-8", errors="ignore")
+        else:
+            raise
+
+    if not content:
+        raise ValueError("Phản hồi rỗng từ Jina Reader")
 
     matches = _CHAPTER_LINK_RE.findall(content)
     chapters = []

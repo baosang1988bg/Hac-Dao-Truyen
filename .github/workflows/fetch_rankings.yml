@@ -29,4 +29,5 @@ jobs:
         env:
           HACDAO_SYNC_KEY: ${{ secrets.HACDAO_SYNC_KEY }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          JINA_API_KEY: ${{ secrets.JINA_API_KEY }}
         run: python tools/fetch_rankings.py
