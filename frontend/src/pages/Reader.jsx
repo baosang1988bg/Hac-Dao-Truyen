@@ -15,6 +15,7 @@ import useRealReadTracking from '../hooks/useRealReadTracking'
 import { clearBootTheme } from '../utils/bootTheme'
 import { contentScrollRatio } from '../utils/readTracking'
 import { fetchPublicReplacements } from '../engagementApi'
+import { markChapterReadSynced, flushReadChapters } from '../utils/historySyncClient'
 import { schedulePrefsPush, subscribePrefsSync } from '../utils/prefsSyncClient'
 import useTextToSpeech from '../hooks/useTextToSpeech'
 import {
@@ -49,6 +50,9 @@ const SCROLL_KEY_PREFIX = 'readerPos_'
 const PARAGRAPH_LOCAL_THROTTLE_MS = 1000
 const PARAGRAPH_SERVER_MIN_INTERVAL_MS = 60_000
 const PARAGRAPH_SERVER_MIN_DELTA = 10
+// Dấu ✓ "đã đọc": đọc thật (useRealReadTracking: ≥ 30 giây + cuộn ≥ 80%) HOẶC
+// người đọc tự cuộn chạm cuối chương (đáy nội dung lọt vào màn hình).
+const END_OF_CHAPTER_RATIO = 0.98
 // Khoảng chừa phía trên khi cuộn tới đoạn đã lưu (thanh điều hướng trên cùng).
 const PARAGRAPH_RESTORE_OFFSET_PX = 72
 // Vùng chạm lật chương (mobile cảm ứng): mép trái/phải, tối đa 12% bề rộng
@@ -751,6 +755,23 @@ export default function Reader() {
     return () => cancelAnimationFrame(raf)
   }, [ready, contentUrl, slug, chapter])
 
+  // ── Dấu ✓ chương đã đọc (đồng bộ tài khoản qua utils/historySyncClient.js) ──
+  // Ghi local ngay; đẩy server khi rời chương (dưới) / ẩn tab / pagehide
+  // (AuthContext → startHistorySync), tối đa 1 lần / 2 phút / truyện. Bản dịch
+  // phụ (?ban=) lưu khoá riêng và không đồng bộ (số chương có thể lệch).
+  const markedKeyRef = useRef(null)
+  const markCurrentRead = useCallback(() => {
+    if (!readyRef.current || !slug || !chapter) return
+    const key = `${slug}/${chapter}/${banRef.current || ''}`
+    if (markedKeyRef.current === key) return
+    markedKeyRef.current = key
+    markChapterReadSynced(slug, chapter, banRef.current)
+  }, [slug, chapter])
+  const markReadRef = useRef(markCurrentRead)
+  markReadRef.current = markCurrentRead
+  // Rời chương (đổi chương / rời truyện / unmount) → gom đẩy chương đã đọc.
+  useEffect(() => () => { flushReadChapters(slug) }, [slug, chapter])
+
   // ── Theo dõi cuộn: progress bar (ref + rAF) + FAB + auto-hide nav + lưu vị trí
   useEffect(() => {
     let rafId = 0
@@ -768,6 +789,12 @@ export default function Reader() {
       setShowScrollTop(top > 400)
       // GA4: độ sâu đọc (chỉ do người dùng cuộn — không tính lần khôi phục vị trí).
       if (byUser) readTrackerRef.current?.progress(ratio)
+
+      // Người đọc tự cuộn tới đáy chương → tính là đã đọc (dấu ✓).
+      if (byUser && readyRef.current && contentRef.current) {
+        const r = contentRef.current.getBoundingClientRect()
+        if (contentScrollRatio(r.top, r.height, window.innerHeight) >= END_OF_CHAPTER_RATIO) markReadRef.current()
+      }
 
       // Auto-hide top nav: cuộn xuống thì ẩn, cuộn lên thì hiện
       const last = lastScrollRef.current
@@ -856,6 +883,7 @@ export default function Reader() {
     chapterNumber: isNumberParam ? Number(chapter) : 0,
     enabled: ready && content.trim().length > 0,
     getScrollRatio: getContentRatio,
+    onRealRead: markCurrentRead,
   })
 
   // Tiêu đề tab: "<tên chương> – <tên truyện> – Hắc Đạo Truyện"

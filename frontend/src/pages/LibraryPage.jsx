@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom'
-import { BookOpen, BookHeart, BookMarked, Home, LibraryBig } from 'lucide-react'
+import { BookOpen, BookHeart, BookMarked, Home, LibraryBig, History } from 'lucide-react'
 import NovelCover from '../components/NovelCover'
 import { getAllHistory, fmtChapterLabel } from '../utils/readingHistory'
 import { continueReadingUrl } from '../utils/chapters'
@@ -8,6 +8,7 @@ import api from '../api'
 import { fetchNovelsBySlugsBatch } from '../utils/novelsApi'
 import { fmtNovelTitle } from '../utils/format'
 import useDocumentTitle from '../hooks/useDocumentTitle'
+import useHistorySyncVersion from '../hooks/useHistorySyncVersion'
 import '../styles/reading.css'
 import '../styles/library-epub.css'
 import { staggerIndex } from '../utils/motion'
@@ -26,7 +27,10 @@ import { staggerIndex } from '../utils/motion'
 export default function LibraryPage() {
   useDocumentTitle('Tủ truyện')
   const [novelsBySlug, setNovelsBySlug] = useState(null) // null = đang tải
-  const [history] = useState(getAllHistory)
+  // Đọc lại khi lịch sử máy này vừa được đồng bộ từ tài khoản (đọc ở máy khác).
+  const syncVersion = useHistorySyncVersion()
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const history = useMemo(() => getAllHistory(), [syncVersion])
 
   useEffect(() => {
     let alive = true
@@ -78,6 +82,9 @@ export default function LibraryPage() {
             ? `${items.length} truyện đang đọc dở trên thiết bị này.`
             : 'Những truyện bạn đang đọc dở trên thiết bị này.'}
         </p>
+        <Link to="/lich-su" className="btn btn-secondary library-history-link">
+          <History size={16} aria-hidden="true" /> Lịch sử đọc (đồng bộ theo tài khoản)
+        </Link>
       </div>
 
       {items.length === 0 ? (

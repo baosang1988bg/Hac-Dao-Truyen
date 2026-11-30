@@ -692,6 +692,19 @@ async function handleApi(request, url, env, ctx) {
   }
 
   // GET /api/user/progress
+  // Lịch sử đọc đồng bộ theo tài khoản (plans/KE_HOACH_DONG_BO_LICH_SU_DOC_2026-11-27.md)
+  if (path === '/api/user/history' && method === 'GET') return userHistoryList(request, env, url);
+  if (path === '/api/user/history/sync' && method === 'GET') return userHistorySync(request, env, url);
+  const historyFinishMatch = path.match(/^\/api\/user\/history\/([^/]+)\/finish$/);
+  if (historyFinishMatch && method === 'POST') return userHistoryFinish(request, env, historyFinishMatch[1]);
+  const historyItemMatch = path.match(/^\/api\/user\/history\/([^/]+)$/);
+  if (historyItemMatch && method === 'DELETE' && historyItemMatch[1] !== 'sync') {
+    return userHistoryRemove(request, env, historyItemMatch[1], url);
+  }
+  const readChaptersMatch = path.match(/^\/api\/user\/read-chapters\/([^/]+)$/);
+  if (readChaptersMatch && method === 'GET') return userReadChaptersGet(request, env, readChaptersMatch[1]);
+  if (readChaptersMatch && method === 'PUT') return userReadChaptersPut(request, env, readChaptersMatch[1]);
+
   if (path === '/api/user/progress' && method === 'GET') {
     return userProgressList(request, env);
   }
@@ -4206,6 +4219,7 @@ async function userDeleteAccount(request, env) {
   // Bảng của migration 015 có thể chưa tồn tại → xoá riêng, bỏ qua lỗi "no such table".
   for (const sql of [
     `DELETE FROM user_prefs WHERE user_id = ?`,
+    `DELETE FROM user_read_chapters WHERE user_id = ?`,
     `DELETE FROM glossary_suggestions WHERE user_id = ? AND status = 'pending'`,
     `UPDATE glossary_suggestions SET note = NULL WHERE user_id = ?`,
   ]) {
@@ -4328,7 +4342,255 @@ async function userProgressUpdate(request, env, slug) {
   if (!meta.changes) {
     return jsonResponse({ ok: false, error: 'Đã có tiến độ mới hơn được lưu, bỏ qua request cũ này' }, 409);
   }
+  // Đọc lại truyện đã "xoá khỏi lịch sử" → hiện lại. UPDATE khớp 0 dòng không tính lượt ghi.
+  if ((await historyColumns(env)).progressMeta) {
+    await env.DB.prepare(`UPDATE reading_progress SET hidden = 0, sync_at = datetime('now') WHERE user_id = ? AND slug = ? AND hidden = 1`)
+      .bind(user.id, slug).run();
+  }
   return jsonResponse({ ok: true });
+}
+
+// ── Lịch sử đọc + chương đã đọc (migration 018) ──────────────────────────────
+// Chương đã đọc lưu dạng khoảng nén "1-120,125,130-142" — 1 dòng / user / truyện,
+// mỗi lần đồng bộ = 1 dòng ghi. Server HỢP khoảng (không ghi đè) nên 2 máy đọc
+// song song không làm mất dấu ✓ của nhau.
+const READ_RANGES_MAX_CHARS = 8 * 1024;
+const READ_RANGES_MAX_SEGMENTS = 2000;
+const READ_CHAPTER_MAX = 1_000_000;
+const HISTORY_COLS_RECHECK_MS = 10 * 60 * 1000;
+let _historyCols = null; // { progressMeta, readTable, checkedAt }
+
+async function historyColumns(env) {
+  const now = Date.now();
+  if (_historyCols && now - _historyCols.checkedAt < HISTORY_COLS_RECHECK_MS) return _historyCols;
+  let progressMeta = false, readTable = false;
+  try {
+    const r = await env.DB.prepare(`PRAGMA table_info(reading_progress)`).all();
+    const c = new Set((r.results || []).map(x => x.name));
+    progressMeta = c.has('chapters_read') && c.has('finished_at') && c.has('hidden') && c.has('sync_at');
+    const t = await env.DB.prepare(`SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'user_read_chapters'`).first();
+    readTable = Boolean(t);
+  } catch { /* coi như chưa migration */ }
+  _historyCols = { progressMeta, readTable, checkedAt: now };
+  return _historyCols;
+}
+
+// "1-3,5,7-9" → [[1,3],[5,5],[7,9]] đã sắp + gộp (kề nhau cũng gộp). null nếu sai định dạng.
+function parseChapterRanges(str) {
+  if (str === '' || str === null || str === undefined) return [];
+  if (typeof str !== 'string' || str.length > READ_RANGES_MAX_CHARS) return null;
+  const out = [];
+  for (const part of str.split(',')) {
+    const m = part.trim().match(/^(\d{1,7})(?:-(\d{1,7}))?$/);
+    if (!m) return null;
+    const a = Number(m[1]);
+    const b = m[2] === undefined ? a : Number(m[2]);
+    if (a < 1 || b < a || b > READ_CHAPTER_MAX) return null;
+    out.push([a, b]);
+    if (out.length > READ_RANGES_MAX_SEGMENTS * 2) return null;
+  }
+  return mergeChapterRanges(out);
+}
+
+function mergeChapterRanges(list) {
+  const sorted = [...list].sort((x, y) => x[0] - y[0] || x[1] - y[1]);
+  const out = [];
+  for (const [a, b] of sorted) {
+    const last = out[out.length - 1];
+    if (last && a <= last[1] + 1) last[1] = Math.max(last[1], b);
+    else out.push([a, b]);
+  }
+  return out;
+}
+
+function formatChapterRanges(list) {
+  return list.map(([a, b]) => (a === b ? String(a) : `${a}-${b}`)).join(',');
+}
+
+function countChapterRanges(list) {
+  return list.reduce((n, [a, b]) => n + (b - a + 1), 0);
+}
+
+function historyUnavailable() {
+  return jsonResponse({ items: [], next_before: null, unavailable: true }, 200, { 'Cache-Control': 'no-store' });
+}
+
+async function userHistoryList(request, env, url) {
+  const user = await getUserFromRequest(request, env);
+  if (!user) return jsonResponse({ error: 'Unauthorized' }, 401);
+  const cols = await historyColumns(env);
+  const status = url.searchParams.get('status') || 'all';
+  if (!['all', 'reading', 'finished'].includes(status)) return jsonResponse({ error: 'status không hợp lệ' }, 400);
+  const limit = Math.min(50, Math.max(1, parseInt(url.searchParams.get('limit') || '24', 10) || 24));
+  // Con trỏ trang "<updated_at>|<slug>" (slug phá thế hoà khi nhiều truyện trùng
+  // đúng giây). Chấp nhận cả dạng cũ chỉ có thời gian.
+  const before = url.searchParams.get('before');
+  const cursor = before === null ? null : before.match(/^(\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2})(?:\|([a-z0-9-]{1,100}))?$/);
+  if (before !== null && !cursor) return jsonResponse({ error: 'before không hợp lệ' }, 400);
+  const hasCount = await hasChapterCountColumn(env);
+  const chapterCountExpr = hasCount ? 'COALESCE(n.chapter_count, 0)' : '0';
+  // "Đọc xong": người dùng tự đánh dấu, HOẶC truyện đã hoàn thành và đã đọc đủ số chương.
+  const finishedExpr = cols.progressMeta
+    ? `(p.finished_at IS NOT NULL OR (n.status = 'completed' AND ${chapterCountExpr} > 0 AND p.chapters_read >= ${chapterCountExpr}))`
+    : '0';
+  const where = ['p.user_id = ?', 'n.published = 1'];
+  const binds = [user.id];
+  if (cols.progressMeta) where.push('p.hidden = 0');
+  if (status === 'finished') where.push(`${finishedExpr} = 1`);
+  if (status === 'reading') where.push(`${finishedExpr} = 0`);
+  if (cursor) {
+    const ts = cursor[1].replace('T', ' ');
+    if (cursor[2]) { where.push('(p.updated_at < ? OR (p.updated_at = ? AND p.slug < ?))'); binds.push(ts, ts, cursor[2]); }
+    else { where.push('p.updated_at < ?'); binds.push(ts); }
+  }
+  const { results } = await env.DB.prepare(`
+    SELECT p.slug, p.chapter, p.position, p.type, p.updated_at,
+           ${cols.progressMeta ? 'p.chapters_read, p.finished_at' : '0 AS chapters_read, NULL AS finished_at'},
+           ${finishedExpr} AS finished,
+           n.title, n.cover_url, n.author, n.status AS novel_status, ${chapterCountExpr} AS chapter_count
+    FROM reading_progress p JOIN novels n ON n.slug = p.slug
+    WHERE ${where.join(' AND ')}
+    ORDER BY p.updated_at DESC, p.slug DESC
+    LIMIT ?
+  `).bind(...binds, limit + 1).all();
+  const rows = results || [];
+  const items = rows.slice(0, limit).map(r => ({
+    ...r,
+    finished: Boolean(r.finished),
+    title_is_slug: !String(r.title || '').trim() || String(r.title).trim() === r.slug,
+  }));
+  const last = items[items.length - 1];
+  const nextBefore = rows.length > limit ? `${last.updated_at}|${last.slug}` : null;
+  return jsonResponse({ items, next_before: nextBefore, unavailable: !cols.progressMeta }, 200, { 'Cache-Control': 'no-store' });
+}
+
+// Máy mới / quay lại sau một lúc: kéo mọi thay đổi sau mốc `since` (giờ server).
+async function userHistorySync(request, env, url) {
+  const user = await getUserFromRequest(request, env);
+  if (!user) return jsonResponse({ error: 'Unauthorized' }, 401);
+  const cols = await historyColumns(env);
+  const sinceRaw = url.searchParams.get('since') || '';
+  const since = /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}/.test(sinceRaw) ? sinceRaw.replace('T', ' ').slice(0, 19) : '1970-01-01 00:00:00';
+  const serverTime = sqliteDatetime(new Date());
+  const { results: progress } = await env.DB.prepare(`
+    SELECT slug, chapter, position, type, updated_at, client_updated_at
+           ${cols.progressMeta ? ', chapters_read, finished_at, hidden, sync_at' : ''}
+    FROM reading_progress
+    WHERE user_id = ? AND (updated_at >= ?${cols.progressMeta ? ' OR sync_at >= ?' : ''})
+    ORDER BY updated_at DESC LIMIT 500
+  `).bind(...(cols.progressMeta ? [user.id, since, since] : [user.id, since])).all();
+  let readChapters = [];
+  if (cols.readTable) {
+    const r = await env.DB.prepare(`
+      SELECT slug, ranges, updated_at FROM user_read_chapters
+      WHERE user_id = ? AND updated_at >= ? ORDER BY updated_at DESC LIMIT 500
+    `).bind(user.id, since).all();
+    readChapters = r.results || [];
+  }
+  return jsonResponse({
+    server_time: serverTime,
+    progress: (progress || []).map(p => ({ ...p, hidden: Boolean(p.hidden) })),
+    read_chapters: readChapters,
+    unavailable: !cols.readTable,
+  }, 200, { 'Cache-Control': 'no-store' });
+}
+
+async function userReadChaptersGet(request, env, slug) {
+  const user = await getUserFromRequest(request, env);
+  if (!user) return jsonResponse({ error: 'Unauthorized' }, 401);
+  if (!SLUG_RE.test(slug)) return jsonResponse({ error: 'Slug không hợp lệ' }, 400);
+  const cols = await historyColumns(env);
+  if (!cols.readTable) return jsonResponse({ slug, ranges: '', count: 0, updated_at: null, unavailable: true });
+  const row = await env.DB.prepare(`SELECT ranges, updated_at FROM user_read_chapters WHERE user_id = ? AND slug = ?`)
+    .bind(user.id, slug).first();
+  const list = parseChapterRanges(row?.ranges || '') || [];
+  return jsonResponse({ slug, ranges: formatChapterRanges(list), count: countChapterRanges(list), updated_at: row?.updated_at || null },
+    200, { 'Cache-Control': 'no-store' });
+}
+
+async function userReadChaptersPut(request, env, slug) {
+  const user = await getUserFromRequest(request, env);
+  if (!user) return jsonResponse({ error: 'Unauthorized' }, 401);
+  if (!SLUG_RE.test(slug)) return jsonResponse({ error: 'Slug không hợp lệ' }, 400);
+  const parsed = await readLimitedJson(request, READ_RANGES_MAX_CHARS + 1024);
+  if (!parsed.ok) return jsonResponse({ error: 'Invalid JSON body or payload too large' }, parsed.status);
+  const add = parseChapterRanges(parsed.body?.add);
+  if (!add) return jsonResponse({ error: 'add phải dạng "1-10,12,15-20"' }, 400);
+  const cols = await historyColumns(env);
+  if (!cols.readTable) return jsonResponse({ error: 'Tính năng đồng bộ chương đã đọc chưa sẵn sàng' }, 503);
+  if (!add.length) return jsonResponse({ ok: true, unchanged: true });
+  if (!(await isPublishedNovel(env, slug))) return jsonResponse({ error: 'Novel not found' }, 404);
+
+  // Đọc - hợp - ghi có điều kiện (ranges cũ không đổi) + thử lại: 2 máy cùng đẩy
+  // không làm mất khoảng của nhau.
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const row = await env.DB.prepare(`SELECT ranges FROM user_read_chapters WHERE user_id = ? AND slug = ?`)
+      .bind(user.id, slug).first();
+    const current = parseChapterRanges(row?.ranges || '') || [];
+    const merged = mergeChapterRanges([...current, ...add]);
+    if (merged.length > READ_RANGES_MAX_SEGMENTS) return jsonResponse({ error: 'Quá nhiều khoảng chương' }, 413);
+    const next = formatChapterRanges(merged);
+    const count = countChapterRanges(merged);
+    if (row && next === row.ranges) return jsonResponse({ ok: true, unchanged: true, ranges: next, count });
+    let changed;
+    if (row) {
+      const { meta } = await env.DB.prepare(`
+        UPDATE user_read_chapters SET ranges = ?, updated_at = datetime('now') WHERE user_id = ? AND slug = ? AND ranges = ?
+      `).bind(next, user.id, slug, row.ranges).run();
+      changed = meta.changes;
+    } else {
+      const { meta } = await env.DB.prepare(`
+        INSERT INTO user_read_chapters (user_id, slug, ranges, updated_at) VALUES (?, ?, ?, datetime('now'))
+        ON CONFLICT(user_id, slug) DO NOTHING
+      `).bind(user.id, slug, next).run();
+      changed = meta.changes;
+    }
+    if (!changed) continue; // máy khác vừa ghi → đọc lại rồi hợp tiếp
+    if (cols.progressMeta) {
+      await env.DB.prepare(`UPDATE reading_progress SET chapters_read = ?, sync_at = datetime('now') WHERE user_id = ? AND slug = ?`)
+        .bind(count, user.id, slug).run();
+    }
+    return jsonResponse({ ok: true, ranges: next, count });
+  }
+  return jsonResponse({ error: 'Đang có cập nhật khác, thử lại sau' }, 409);
+}
+
+async function userHistoryFinish(request, env, slug) {
+  const user = await getUserFromRequest(request, env);
+  if (!user) return jsonResponse({ error: 'Unauthorized' }, 401);
+  if (!SLUG_RE.test(slug)) return jsonResponse({ error: 'Slug không hợp lệ' }, 400);
+  const parsed = await readLimitedJson(request, 1024);
+  if (!parsed.ok) return jsonResponse({ error: 'Invalid JSON body' }, parsed.status);
+  if (typeof parsed.body?.finished !== 'boolean') return jsonResponse({ error: 'finished phải là boolean' }, 400);
+  const cols = await historyColumns(env);
+  if (!cols.progressMeta) return jsonResponse({ error: 'Tính năng chưa sẵn sàng' }, 503);
+  const { meta } = await env.DB.prepare(`
+    UPDATE reading_progress SET finished_at = ${parsed.body.finished ? "COALESCE(finished_at, datetime('now'))" : 'NULL'},
+      sync_at = datetime('now')
+    WHERE user_id = ? AND slug = ?
+  `).bind(user.id, slug).run();
+  if (!meta.changes) return jsonResponse({ error: 'Không có truyện này trong lịch sử' }, 404);
+  return jsonResponse({ ok: true, finished: parsed.body.finished });
+}
+
+async function userHistoryRemove(request, env, slug, url) {
+  const user = await getUserFromRequest(request, env);
+  if (!user) return jsonResponse({ error: 'Unauthorized' }, 401);
+  if (!SLUG_RE.test(slug)) return jsonResponse({ error: 'Slug không hợp lệ' }, 400);
+  const cols = await historyColumns(env);
+  const purge = url.searchParams.get('purge') === '1' || !cols.progressMeta;
+  if (purge) {
+    const stmts = [env.DB.prepare(`DELETE FROM reading_progress WHERE user_id = ? AND slug = ?`).bind(user.id, slug)];
+    if (cols.readTable) stmts.push(env.DB.prepare(`DELETE FROM user_read_chapters WHERE user_id = ? AND slug = ?`).bind(user.id, slug));
+    await env.DB.batch(stmts);
+    return jsonResponse({ ok: true, purged: true });
+  }
+  // sync_at (không phải updated_at) → máy khác nhận được qua /history/sync mà
+  // thứ tự "đọc gần đây" không bị xáo trộn.
+  const { meta } = await env.DB.prepare(`UPDATE reading_progress SET hidden = 1, sync_at = datetime('now') WHERE user_id = ? AND slug = ?`)
+    .bind(user.id, slug).run();
+  if (!meta.changes) return jsonResponse({ error: 'Không có truyện này trong lịch sử' }, 404);
+  return jsonResponse({ ok: true, hidden: true });
 }
 
 // ── Comments ──────────────────────────────────────────────────────────────────
