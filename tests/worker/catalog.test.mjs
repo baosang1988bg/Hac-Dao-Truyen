@@ -133,3 +133,14 @@ test('chưa có catalog / manifest hỏng → giữ đường D1 cũ', async t =
     assert.equal((await worker.fetch(req('/api/catalog/manifest'), env, ctx)).status, 404);
   }
 });
+
+test('/api/novels/genres bỏ qua chuỗi thể loại lỗi do crawler cũ', async t => {
+  const worker = await loadWorker();
+  const manifest = JSON.stringify({
+    ...MANIFEST,
+    genres_raw: ['Tiên Hiệp, Huyền Huyễn, Đô Thị', 'cultivation', 'other'],
+  });
+  const { env, ctx } = setup(t, { manifest });
+  const genres = await (await worker.fetch(req('/api/novels/genres'), env, ctx)).json();
+  assert.deepEqual(genres, ['Tu Tiên', 'Khác']);
+});

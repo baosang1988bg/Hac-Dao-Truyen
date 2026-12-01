@@ -1700,6 +1700,13 @@ async function getGenres(env) {
   return genresResponse((results || []).map(row => row.genre));
 }
 
+// Chuỗi thể loại lỗi do bug crawler cũ (khớp KNOWN_BAD_COMBOS ở frontend/genreLabels.js)
+// — bỏ qua khi dựng chip thể loại để tránh hiện chip rỗng (0 truyện trên catalog).
+const KNOWN_BAD_GENRE_COMBOS = new Set(['tiên hiệp, huyền huyễn, đô thị']);
+function isKnownBadGenreCombo(value) {
+  return typeof value === 'string' && KNOWN_BAD_GENRE_COMBOS.has(value.replace(/\s+/g, ' ').trim().toLowerCase());
+}
+
 // Danh sách chip thể loại từ các chuỗi genre thô (D1 DISTINCT hoặc
 // genres_raw của catalog manifest).
 function genresResponse(rawList) {
@@ -1708,6 +1715,7 @@ function genresResponse(rawList) {
   // ưu tiên dạng Title Case nếu dữ liệu có, không thì giữ dạng gặp đầu tiên.
   const byLower = new Map();
   for (const row of results || []) {
+    if (isKnownBadGenreCombo(row.genre)) continue;
     for (const part of splitGenres(row.genre)) {
       const label = normalizeGenreLabel(part);
       if (!label) continue;
