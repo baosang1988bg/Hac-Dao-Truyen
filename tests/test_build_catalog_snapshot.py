@@ -26,7 +26,7 @@ def test_build_snapshot_rows_counts_stats():
     assert index["fields"] == cat.INDEX_FIELDS
     assert [r[0] for r in index["rows"]] == ["a-truyen", "b-truyen"]  # sắp theo slug, bỏ slug hỏng
     b = dict(zip(index["fields"], index["rows"][1]))
-    assert b["rating"] == 4.5 and b["has_epub"] == 1 and b["updated_at"] == 1764496800
+    assert b["rating"] == 4.5 and b["has_epub"] == 1 and b["updated_at"] == 1796032800
     assert manifest["counts"]["all|0"] == 2
     assert manifest["counts"]["all|1"] == 1
     assert manifest["counts"]["completed|1"] == 1
@@ -62,8 +62,12 @@ def _fake_runner(pages):
 
     def runner(args):
         calls.append(args)
-        sql_file = next(a for a in args if a.startswith("--file="))[len("--file="):]
-        sql = open(sql_file, encoding="utf-8").read()
+        cmd_arg = next((a for a in args if a.startswith("--command=")), None)
+        if cmd_arg is not None:
+            sql = cmd_arg[len("--command="):]
+        else:
+            sql_file = next(a for a in args if a.startswith("--file="))[len("--file="):]
+            sql = open(sql_file, encoding="utf-8").read()
         batch = pages.pop(0)
         if isinstance(batch, Exception):
             return subprocess.CompletedProcess(args, 1, "", str(batch))

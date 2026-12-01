@@ -101,16 +101,10 @@ def rows_from_wrangler(data) -> list[dict]:
 
 
 def d1_select(sql: str, runner=run) -> list[dict]:
-    with tempfile.NamedTemporaryFile("w", suffix=".sql", encoding="utf-8", delete=False) as f:
-        f.write(sql)
-        tmp = f.name
-    try:
-        r = runner(wrangler_cmd() + ["d1", "execute", D1_DB_NAME, "--remote", f"--file={tmp}", "--json"])
-        if r.returncode != 0:
-            raise RuntimeError(f"D1 lỗi: {(r.stderr or r.stdout or '')[-400:].strip()}")
-        return rows_from_wrangler(parse_wrangler_json(r.stdout))
-    finally:
-        os.unlink(tmp)
+    r = runner(wrangler_cmd() + ["d1", "execute", D1_DB_NAME, "--remote", f"--command={sql}", "--json"])
+    if r.returncode != 0:
+        raise RuntimeError(f"D1 lỗi: {(r.stderr or r.stdout or '')[-400:].strip()}")
+    return rows_from_wrangler(parse_wrangler_json(r.stdout))
 
 
 def r2_get_text(key: str, runner=run) -> str | None:
