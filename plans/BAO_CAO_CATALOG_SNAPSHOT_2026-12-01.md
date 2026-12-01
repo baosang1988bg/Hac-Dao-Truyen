@@ -1,7 +1,7 @@
 # Catalog Snapshot — thay truy vấn quét bảng `novels` trên D1 (2026-12-01)
 
 Nhánh: `feature/catalog-snapshot` (dựa trên `fix/d1-rows-read-abuse` đã rebase lên `origin/prod`).
-Trạng thái: **CHƯA deploy, CHƯA push**. Không chạm D1/R2 production.
+Trạng thái: **DỪNG ở bước 5 (`pytest` 9/10, 1 fail)** ngày 2026-12-01 08:33 (giờ VN). **CHƯA tạo snapshot R2, CHƯA deploy**. Không chạm D1/R2 production.
 
 ---
 
@@ -130,6 +130,16 @@ Còn lại trên D1: danh sách sort `updated_at`/`views`/`chapter_count` (có i
 | ESLint `catalog.js`, `apiCache.js` | sạch ✅ |
 | `vite build`, test Miniflare | **chưa chạy** (esbuild/rollup/workerd chỉ có bản Windows) → chạy trên Windows |
 
+### Kết quả trên Windows (2026-12-01 08:33 giờ VN)
+
+| Bộ kiểm tra | Kết quả | Ghi chú |
+|---|---|---|
+| `npm run test:worker` | 174/174 ✅ | Gồm Miniflare (`fail: 0`, `skipped: 0`) |
+| `npm run test:frontend` | 215/215 ✅ | `fail: 0`, `skipped: 0` |
+| `python -m pytest -q -p no:cacheprovider tests/test_build_catalog_snapshot.py` | 9/10 ❌ | Fail `test_build_snapshot_rows_counts_stats`: `updated_at` thực tế `1796032800` (`2026-11-30 10:00:00Z`) != kỳ vọng `1764496800` (`2025-11-30 10:00:00Z`) |
+| `npm run lint` | Chưa chạy ⏸️ | Dừng ở bước 5 theo quy trình |
+| `npm run build --prefix frontend` | Chưa chạy ⏸️ | Dừng ở bước 5 theo quy trình |
+
 ---
 
 ## 6. Hướng dẫn triển khai (theo thứ tự)
@@ -170,3 +180,13 @@ Còn lại trên D1: danh sách sort `updated_at`/`views`/`chapter_count` (có i
 2. **Chặn bot ở tầng Cloudflare** (không cần code): bật Bot Fight Mode; WAF custom rule *Managed Challenge* cho `/api/*` khi không có `Referer`/`Origin` của hacdaotruyen.com và không phải `cf.client.bot` hợp lệ.
 3. **Đối chiếu D1 → Metrics → Queries** sau 24 giờ để tìm truy vấn tốn kém còn sót (vd `chapterStatsForRows` cho truyện dài, mục lục chương).
 4. Cân nhắc dùng `novels.chapter_count` cho hiển thị danh sách (bỏ hẳn đếm từ bảng `chapters`).
+
+---
+
+## 8. Kết quả triển khai
+
+- **Trạng thái**: Dừng ở bước 5 (`pytest` lỗi 1/10) nên chưa chạy bước 6–10 (`lint`, `build`, `--dry-run`, ghi R2, `wrangler deploy`) và chưa chạy kiểm tra sau deploy.
+- **Số truyện / version / kích thước index (thô)**: Chưa tạo (chưa chạy bước 8).
+- **Thời điểm ghi R2**: Chưa ghi (chưa chạy bước 9).
+- **Version ID deploy**: Chưa deploy (chưa chạy bước 10).
+- **Kiểm tra sau deploy**: Chưa thực hiện.
