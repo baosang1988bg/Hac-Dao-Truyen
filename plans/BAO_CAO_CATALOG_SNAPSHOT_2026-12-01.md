@@ -1,7 +1,7 @@
 # Catalog Snapshot — thay truy vấn quét bảng `novels` trên D1 (2026-12-01)
 
 Nhánh: `feature/catalog-snapshot` (dựa trên `fix/d1-rows-read-abuse` đã rebase lên `origin/prod`).
-Trạng thái: **ĐÃ TẠO SNAPSHOT R2 + ĐÃ DEPLOY** ngày 2026-12-01 09:07 (giờ VN), Version ID `dae7d03b-b81b-4ec8-a275-4a6617b75896`.
+Trạng thái: **ĐÃ TẠO SNAPSHOT R2 + ĐÃ DEPLOY** ngày 2026-12-01 09:20 (giờ VN), Version ID `cc232ddf-e3a8-44b4-b0ff-8baf74b5a748` (sau tinh chỉnh chip thể loại & `/epub`).
 
 ---
 
@@ -207,10 +207,10 @@ Còn lại trên D1: danh sách sort `updated_at`/`views`/`chapter_count` (có i
 
 1. **Chip thể loại rỗng trên `/epub` (`Tiên Hiệp`, `Huyền Huyễn`, `Đô Thị`)**:
    - **Nguyên nhân đã xác định**: `27.522 / 28.498` truyện hiện mang chuỗi lỗi `"Tiên Hiệp, Huyền Huyễn, Đô Thị"` (bug crawler cũ). `catalog.js` (`genreKeys`) chủ đích bỏ qua chuỗi này qua `isKnownBadGenre()`, nhưng Worker `genresResponse(manifest.genres_raw)` vẫn tách chuỗi này thành 3 chip riêng → bấm vào ra 0 truyện.
-   - **Ngắn hạn**: bỏ chuỗi `isKnownBadGenre` khi dựng `genres_raw` trong `tools/build_catalog_snapshot.py` (hoặc trong `genresResponse` ở `src/index.js`) để không hiện chip rỗng.
+   - **Ngắn hạn**: ✅ **Đã thực hiện** (2026-12-01 09:20): bỏ `isKnownBadGenreCombo` trong `genresResponse` (`src/index.js`, +1 unit test trong `tests/worker/catalog.test.mjs`) → `workers.dev/api/novels/genres` trả `["Tu Tiên","Khác"]` (edge cache `hacdaotruyen.com` tự làm mới sau TTL 1 giờ).
    - **Dài hạn**: chạy `tools/fix_epub_metadata.py` làm sạch cột `genre` trên D1 cho 27,5k truyện, rồi chạy lại `build_catalog_snapshot.py`.
 2. **Phụ đề `"Đang tải..."` khi 0 kết quả trên `/epub`**:
-   - Tại `frontend/src/pages/EpubCatalogPage.jsx` dòng 132: `{total > 0 ? ... : 'Đang tải...'}` khiến khi lọc ra `0` truyện (`!loading`), chữ vẫn giữ `"Đang tải..."`. Đổi thành `loading ? 'Đang tải...' : `${fmtNumber(total)} truyện``.
+   - ✅ **Đã thực hiện** (2026-12-01 09:20): tại `frontend/src/pages/EpubCatalogPage.jsx` dòng 132 đổi sang `{loading ? 'Đang tải...' : `${fmtNumber(total)} truyện`}`. Đã deploy cùng Version ID `cc232ddf-e3a8-44b4-b0ff-8baf74b5a748` (`test:worker` 175/175, `test:frontend` 215/215, `lint` sạch, `build` OK).
 3. **Kích hoạt tự động cập nhật snapshot**:
    - Merge `feature/catalog-snapshot` → `prod` (qua PR) để workflow `.github/workflows/build_catalog.yml` tự chạy sau các workflow dịch/sync và cron hằng ngày.
 4. **Kiểm tra định kỳ 503 ở `/cap-nhat` & D1 Metrics**:
