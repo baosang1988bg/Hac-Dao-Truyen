@@ -80,6 +80,23 @@ def test_fetch_paginates_by_keyset():
     rows = cat.fetch_published_novels(runner, page_size=2)
     assert [r["slug"] for r in rows] == ["a", "b", "c"]
     assert len(calls) == 2
+    assert "+published = 1" in next(a for a in calls[0] if a.startswith("--command="))
+
+
+def test_fetch_uses_pk_index_without_temp_sort():
+    import pathlib
+    import sqlite3
+
+    schema = pathlib.Path(__file__).resolve().parents[1] / "schema.sql"
+    conn = sqlite3.connect(":memory:")
+    conn.executescript(schema.read_text(encoding="utf-8"))
+    plan = " | ".join(
+        r[3] for r in conn.execute(
+            "EXPLAIN QUERY PLAN SELECT slug FROM novels WHERE +published = 1 AND slug > '' ORDER BY slug LIMIT 5000"
+        )
+    )
+    assert "sqlite_autoindex_novels_1" in plan
+    assert "TEMP B-TREE" not in plan
 
 
 def test_fetch_falls_back_without_chapter_count_column():

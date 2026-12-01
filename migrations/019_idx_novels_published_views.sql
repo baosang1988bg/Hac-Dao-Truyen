@@ -1,0 +1,12 @@
+-- HacDaoTruyen — Migration 019: index ghép cho BXH lượt xem công khai
+--
+-- Truy vấn GET /api/novels?sort=views&order=desc (BXH Lượt Xem) lọc
+-- `WHERE published = 1 ORDER BY views DESC LIMIT ...`. Index cũ
+-- `idx_novels_views` chỉ có `(views DESC)` không có cột `published`, nên
+-- SQLite chọn `idx_novels_published_chapters (published=?)` + `USE TEMP B-TREE
+-- FOR ORDER BY`, quét toàn bộ ~28,5k truyện (~57k rows_read) mỗi lần MISS.
+--
+-- Chạy kèm Migration 012 (nếu chưa chạy trên remote):
+--   npx wrangler d1 execute hacdao-db --file=migrations/012_idx_novels_published_updated.sql --remote
+--   npx wrangler d1 execute hacdao-db --file=migrations/019_idx_novels_published_views.sql --remote
+CREATE INDEX IF NOT EXISTS idx_novels_published_views ON novels(published, views DESC);

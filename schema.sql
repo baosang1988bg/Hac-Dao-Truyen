@@ -177,6 +177,8 @@ CREATE INDEX IF NOT EXISTS idx_novels_chapter_count ON novels(updated_at);
 CREATE INDEX IF NOT EXISTS idx_novels_published_updated ON novels(published, updated_at DESC);
 -- Migration 014: `WHERE published = 1 ORDER BY chapter_count DESC` (BXH Nhiều Chương).
 CREATE INDEX IF NOT EXISTS idx_novels_published_chapters ON novels(published, chapter_count DESC);
+-- Migration 019: `WHERE published = 1 ORDER BY views DESC` (BXH Lượt Xem).
+CREATE INDEX IF NOT EXISTS idx_novels_published_views ON novels(published, views DESC);
 
 -- HacDaoTruyen — Migration 005: phiếu đánh giá có định danh (F02).
 -- Thay cho việc cộng dồn vô hạn vào novels.rating_sum/rating_count mỗi lần

@@ -139,8 +139,10 @@ def fetch_published_novels(runner=run, page_size: int = PAGE_SIZE) -> list[dict]
     while True:
         if last and not SLUG_RE.match(last):
             raise ValueError(f"slug bất thường khi phân trang: {last!r}")
+        # `+published = 1` ngăn SQLite chọn index (published, ...) rồi sort tạm;
+        # buộc đi thẳng theo PK `slug > ? ORDER BY slug` (1 lượt ~28,5k rows).
         sql = (f"SELECT {NOVEL_COLS.format(cc=cc)} FROM novels "
-               f"WHERE published = 1 AND slug > '{last}' ORDER BY slug LIMIT {int(page_size)};")
+               f"WHERE +published = 1 AND slug > '{last}' ORDER BY slug LIMIT {int(page_size)};")
         try:
             batch = d1_select(sql, runner)
         except RuntimeError as e:

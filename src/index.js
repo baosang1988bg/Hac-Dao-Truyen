@@ -4994,11 +4994,13 @@ async function commentsList(env, slug, url) {
 async function recentComments(env, url) {
   const limit = Math.min(20, Math.max(1, parseInt(url.searchParams.get('limit') || '5', 10) || 5));
   try {
+    // CROSS JOIN giữ comments làm bảng ngoài theo khoá chính c.id DESC, tránh
+    // SQLite quét ngược từ novels (idx_novels_published_chapters) hết 28,5k dòng.
     const { results } = await env.DB.prepare(`
       SELECT c.id, c.slug, n.title AS novel_title, u.name AS user_name, c.chapter, c.content, c.created_at
       FROM comments c
-      JOIN users u ON u.id = c.user_id
-      JOIN novels n ON n.slug = c.slug
+      CROSS JOIN users u ON u.id = c.user_id
+      CROSS JOIN novels n ON n.slug = c.slug
       WHERE n.published = 1
       ORDER BY c.id DESC LIMIT ?
     `).bind(limit).all();

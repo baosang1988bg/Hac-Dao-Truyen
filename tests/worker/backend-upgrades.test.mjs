@@ -414,4 +414,32 @@ test('schema có idx_novels_published_updated và truy vấn danh sách dùng in
   assert.match(idx.sql, /novels\s*\(\s*published\s*,\s*updated_at DESC\s*\)/);
   const migration = await readFile(new URL('../../migrations/012_idx_novels_published_updated.sql', import.meta.url), 'utf8');
   assert.match(migration, /CREATE INDEX IF NOT EXISTS idx_novels_published_updated ON novels\(published, updated_at DESC\);/);
+
+  const idxViews = await db.prepare(`SELECT sql FROM sqlite_master WHERE type='index' AND name='idx_novels_published_views'`).first();
+  assert.match(idxViews.sql, /novels\s*\(\s*published\s*,\s*views DESC\s*\)/);
+  const mig019 = await readFile(new URL('../../migrations/019_idx_novels_published_views.sql', import.meta.url), 'utf8');
+  assert.match(mig019, /CREATE INDEX IF NOT EXISTS idx_novels_published_views ON novels\(published, views DESC\);/);
+
+  for (const sql of [
+    `SELECT slug FROM novels WHERE published = 1 ORDER BY updated_at DESC LIMIT 24`,
+    `SELECT slug FROM novels WHERE published = 1 ORDER BY views DESC LIMIT 10`,
+  ]) {
+    const { results: plan } = await db.prepare(`EXPLAIN QUERY PLAN ${sql}`).all();
+    const text = plan.map(r => r.detail).join(' | ');
+    assert.match(text, /idx_novels_published_/);
+    assert.doesNotMatch(text, /TEMP B-TREE/);
+  }
+
+  const { results: commentsPlan } = await db.prepare(`
+    EXPLAIN QUERY PLAN
+    SELECT c.id, c.slug, n.title AS novel_title, u.name AS user_name, c.chapter, c.content, c.created_at
+    FROM comments c
+    CROSS JOIN users u ON u.id = c.user_id
+    CROSS JOIN novels n ON n.slug = c.slug
+    WHERE n.published = 1
+    ORDER BY c.id DESC LIMIT 5
+  `).all();
+  const cText = commentsPlan.map(r => r.detail).join(' | ');
+  assert.doesNotMatch(cText, /TEMP B-TREE/);
+  assert.doesNotMatch(cText, /idx_novels_published_/);
 });
