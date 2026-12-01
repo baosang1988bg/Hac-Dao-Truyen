@@ -377,6 +377,18 @@ async function handleApi(request, url, env, ctx) {
     return proxyCover(request, url, env, ctx);
   }
 
+  // GET /api/catalog/manifest + /api/catalog/index/:version — catalog snapshot
+  // trên R2 (tools/build_catalog_snapshot.py). Trình duyệt tải 1 lần rồi tự
+  // tìm kiếm/lọc/sắp xếp → 0 rows_read D1. Manifest có memo 5 phút/isolate;
+  // index có tên theo hash nội dung → cache 1 năm, HIT không tính rate limit.
+  if (path === '/api/catalog/manifest' && method === 'GET') {
+    return catalogManifestResponse(env, ctx);
+  }
+  const catalogIndexMatch = path.match(/^\/api\/catalog\/index\/([^/]+)$/);
+  if (catalogIndexMatch && method === 'GET') {
+    return catalogIndexResponse(request, url, env, ctx, catalogIndexMatch[1]);
+  }
+
   const isSync = ['/api/admin/sync-novel', '/api/admin/sync-rankings', '/api/sync/edition'].includes(path) && method === 'POST';
   // Chỉ phân loại sync sau khi xác minh key; header giả không được bypass.
   const verifiedSync = isSync && env.SYNC_KEY && timingSafeEqualStr(request.headers.get('x-sync-key') || '', env.SYNC_KEY);
@@ -451,6 +463,19 @@ async function handleApi(request, url, env, ctx) {
     if (!trusted && novelsOffset(params) > NOVELS_PUBLIC_MAX_OFFSET) {
       return jsonResponse({ error: 'Trang quá sâu. Hãy lọc hoặc tìm kiếm để thu hẹp kết quả.' }, 400, { 'Cache-Control': 'no-store' });
     }
+    // Có catalog snapshot → khách tìm kiếm/lọc thể loại/sort rating|title ở
+    // trình duyệt (frontend/src/utils/catalog.js); D1 không phải quét ~28,5k
+    // dòng cho bot nữa. Không có catalog (chưa tạo lần nào) → giữ đường cũ.
+    const catalogManifest = trusted ? null : await loadCatalogManifest(env, ctx);
+    if (catalogManifest && needsCatalogQuery(params)) {
+      return jsonResponse({
+        error: 'Tìm kiếm/lọc được xử lý trên catalog ở trình duyệt.',
+        use_catalog: true,
+        catalog: '/api/catalog/manifest',
+      }, 409, { 'Cache-Control': 'no-store' });
+    }
+    // Chỉ lọc status/has_epub → tổng lấy từ manifest, khỏi COUNT(*) toàn bảng.
+    const knownTotal = catalogTotalFor(catalogManifest, params);
     const { ttl, sMaxAge } = novelsCacheTtl(params);
     return cachedJsonResponse(request, ctx, ttl, async () => {
       // Chỉ chạy khi MISS edge cache. Tìm kiếm/lọc thể loại = LIKE quét toàn
@@ -459,21 +484,33 @@ async function handleApi(request, url, env, ctx) {
       if (!trusted && isExpensiveNovelsQuery(params) && !(await allowExpensiveQuery(request, env))) {
         return jsonResponse({ error: 'Bạn tìm kiếm quá nhanh. Thử lại sau 1 phút.' }, 429, { 'Retry-After': '60' });
       }
-      return getNovels(env, params, ctx);
+      return getNovels(env, params, ctx, { knownTotal });
     }, { sMaxAge, cacheSearch: params });
   }
 
   // GET /api/novels/genres — danh sách thể loại distinct
   if (path === '/api/novels/genres' && method === 'GET') {
     // DISTINCT genre quét toàn bảng novels → giữ ở edge 6 giờ (trình duyệt 1 giờ).
-    return cachedJsonResponse(request, ctx, 3600, () => getGenres(env), { sMaxAge: 21600 });
+    // Có catalog → tính từ genres_raw của manifest (0 rows_read).
+    return cachedJsonResponse(request, ctx, 3600, async () => {
+      const manifest = await loadCatalogManifest(env, ctx);
+      return Array.isArray(manifest?.genres_raw) ? genresResponse(manifest.genres_raw) : getGenres(env);
+    }, { sMaxAge: 21600 });
   }
 
   // GET /api/stats — tổng số truyện/chương/thuật ngữ, tính bằng SQL aggregate
   // ở server thay vì client tự tải toàn bộ catalog rồi cộng dồn (HomePage cũ).
   if (path === '/api/stats' && method === 'GET') {
     // Aggregate quét toàn bảng novels → edge giữ 1 giờ (trình duyệt 5 phút).
-    return cachedJsonResponse(request, ctx, 300, () => getStats(env, ctx), { sMaxAge: 3600 });
+    // Khách: số liệu chụp sẵn trong catalog manifest (0 rows_read); admin
+    // (token thật) vẫn tính trực tiếp từ D1 để thấy số mới nhất.
+    return cachedJsonResponse(request, ctx, 300, async () => {
+      if (!request.headers.has('Authorization')) {
+        const stats = catalogStats(await loadCatalogManifest(env, ctx));
+        if (stats) return jsonResponse(stats, 200, { 'Cache-Control': 'public, max-age=300, s-maxage=300' });
+      }
+      return getStats(env, ctx);
+    }, { sMaxAge: 3600 });
   }
 
   // GET /api/updates — "Nhật ký cập nhật" công khai: chương mới đăng trong
@@ -1042,6 +1079,147 @@ function isExpensiveNovelsQuery(params) {
 // Lớp rate limit riêng cho truy vấn quét toàn bảng (chỉ tính lượt MISS cache).
 // Binding SEARCH_RATE_LIMITER (wrangler.jsonc) + Map in-memory dự phòng — Map
 // luôn được kiểm thêm vì binding của Cloudflare "permissive" (xem handleApi).
+// ── Catalog snapshot (R2) ─────────────────────────────────────────────────────
+// tools/build_catalog_snapshot.py (GitHub Actions, sau mỗi lần sync/dịch + 1
+// lần/ngày) chụp mọi truyện published lên R2:
+//   catalog/manifest.json        — version, counts, stats, genres_raw
+//   catalog/index-<version>.json — mọi truyện dạng cột gọn {fields, rows}
+// Có manifest hợp lệ thì:
+//   - /api/catalog/* phục vụ 2 file đó, trình duyệt tự tìm/lọc/sắp xếp;
+//   - /api/stats, /api/novels/genres, `total` của /api/novels lấy từ manifest
+//     thay vì SUM/DISTINCT/COUNT quét ~28,5k dòng D1;
+//   - khách KHÔNG chạy được LIKE/lọc thể loại/sort rating|title trên D1 (409).
+// Chưa có manifest → mọi route giữ đường D1 cũ (deploy trước snapshot vẫn an toàn).
+// Xem plans/BAO_CAO_CATALOG_SNAPSHOT_2026-12-01.md.
+const CATALOG_MANIFEST_KEY = 'catalog/manifest.json';
+const CATALOG_VERSION_RE = /^[a-f0-9]{8,64}$/;
+const CATALOG_MEMO_MS = 5 * 60 * 1000;
+const CATALOG_MISS_MEMO_MS = 60 * 1000;
+const CATALOG_STATUSES = new Set(['', 'ongoing', 'completed']);
+const CATALOG_STAT_KEYS = ['total_novels', 'total_chapters', 'total_glossary', 'translated_chapters', 'translated_novels'];
+let _catalogManifestMemo = null; // { value, expiresAt }
+
+function validCatalogManifest(m) {
+  return Boolean(m && m.v === 1 && typeof m.version === 'string' && CATALOG_VERSION_RE.test(m.version)
+    && m.index_key === `catalog/index-${m.version}.json`
+    && m.counts && typeof m.counts === 'object' && !Array.isArray(m.counts));
+}
+
+// Memo theo isolate (5 phút, lỗi/thiếu nhớ 1 phút) → Cache API colo → R2.
+async function loadCatalogManifest(env, ctx) {
+  const now = Date.now();
+  if (_catalogManifestMemo && _catalogManifestMemo.expiresAt > now) return _catalogManifestMemo.value;
+  const remember = (value, ms) => {
+    _catalogManifestMemo = { value, expiresAt: now + ms };
+    return value;
+  };
+  if (!env.CHAPTERS || typeof env.CHAPTERS.get !== 'function') return remember(null, CATALOG_MISS_MEMO_MS);
+  const cache = globalThis.caches?.default;
+  const cacheKey = new Request('https://stats-cache.hacdao.internal/catalog_manifest', { method: 'GET' });
+  try {
+    if (cache) {
+      const hit = await cache.match(cacheKey);
+      if (hit) {
+        const cached = await hit.json();
+        if (validCatalogManifest(cached)) return remember(cached, CATALOG_MEMO_MS);
+      }
+    }
+    const obj = await env.CHAPTERS.get(CATALOG_MANIFEST_KEY);
+    if (!obj) return remember(null, CATALOG_MISS_MEMO_MS);
+    const manifest = JSON.parse(await obj.text());
+    if (!validCatalogManifest(manifest)) {
+      console.warn('catalog manifest không hợp lệ — bỏ qua');
+      return remember(null, CATALOG_MISS_MEMO_MS);
+    }
+    if (cache) {
+      const put = cache.put(cacheKey, new Response(JSON.stringify(manifest), {
+        headers: { 'Content-Type': 'application/json', 'Cache-Control': `public, max-age=${CATALOG_MEMO_MS / 1000}` },
+      })).catch(() => {});
+      if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(put); else await put;
+    }
+    return remember(manifest, CATALOG_MEMO_MS);
+  } catch (err) {
+    console.warn('catalog manifest failed:', err && err.message ? err.message : err);
+    return remember(null, CATALOG_MISS_MEMO_MS);
+  }
+}
+
+// Truy vấn mà D1 phải quét toàn bảng novels → khách làm trên catalog.
+function needsCatalogQuery(params) {
+  return Boolean(params.get('q') || params.get('genre') || ['rating', 'title'].includes(params.get('sort')));
+}
+
+// `total` cho /api/novels chỉ lọc status/has_epub (không q/genre/slugs).
+function catalogTotalFor(manifest, params) {
+  if (!manifest || params.get('q') || params.get('genre') || params.has('slugs')) return null;
+  const status = params.get('status') || '';
+  if (!CATALOG_STATUSES.has(status)) return null;
+  const value = manifest.counts[`${status || 'all'}|${params.get('has_epub') === '1' ? 1 : 0}`];
+  return Number.isSafeInteger(value) && value >= 0 ? value : null;
+}
+
+function catalogStats(manifest) {
+  const stats = manifest && manifest.stats;
+  if (!stats || typeof stats !== 'object') return null;
+  const out = {};
+  for (const key of CATALOG_STAT_KEYS) {
+    const value = Number(stats[key]);
+    if (!Number.isSafeInteger(value) || value < 0) return null;
+    out[key] = value;
+  }
+  return out;
+}
+
+async function catalogManifestResponse(env, ctx) {
+  const manifest = await loadCatalogManifest(env, ctx);
+  if (!manifest) return jsonResponse({ error: 'Catalog chưa sẵn sàng' }, 404, { 'Cache-Control': 'no-store' });
+  return jsonResponse({
+    v: manifest.v,
+    version: manifest.version,
+    generated_at: manifest.generated_at || null,
+    total_novels: Number.isSafeInteger(manifest.total_novels) ? manifest.total_novels : null,
+    index_url: `/api/catalog/index/${manifest.version}`,
+  }, 200, { 'Cache-Control': 'public, max-age=300, s-maxage=300' });
+}
+
+// Stream nguyên object R2 (không parse JSON → gần như 0 CPU Worker).
+async function catalogIndexResponse(request, url, env, ctx, version) {
+  const notFound = () => jsonResponse({ error: 'Not found' }, 404, { 'Cache-Control': 'no-store' });
+  if (!CATALOG_VERSION_RE.test(version)) return notFound();
+  const tagged = (res, status) => {
+    const out = new Response(res.body, res);
+    out.headers.set('X-Worker-Cache', status);
+    return out;
+  };
+  const cache = globalThis.caches?.default;
+  const cacheKey = new Request(`${url.origin}/api/catalog/index/${version}`, { method: 'GET' });
+  if (cache) {
+    try {
+      const hit = await cache.match(cacheKey);
+      if (hit) return tagged(hit, 'HIT');
+    } catch { /* cache lỗi → đọc R2 */ }
+  }
+  if (!(await allowPublicRequest(request, env))) {
+    return jsonResponse({ error: 'Quá nhiều yêu cầu. Thử lại sau 1 phút.' }, 429, { 'Retry-After': '60' });
+  }
+  const obj = env.CHAPTERS ? await env.CHAPTERS.get(`catalog/index-${version}.json`) : null;
+  if (!obj) return notFound();
+  const res = new Response(obj.body, {
+    headers: {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Cache-Control': 'public, max-age=31536000, s-maxage=31536000, immutable',
+      'ETag': `"${version}"`,
+    },
+  });
+  if (cache) {
+    const put = cache.put(cacheKey, res.clone()).catch(err => {
+      console.warn('catalog index cache put failed:', err && err.message ? err.message : err);
+    });
+    if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(put); else await put;
+  }
+  return tagged(res, 'MISS');
+}
+
 async function allowExpensiveQuery(request, env) {
   const key = `search:${clientIp(request)}`;
   let ok = true;
@@ -1278,7 +1456,7 @@ async function chapterStatsForRows(env, ctx, rows) {
   return out;
 }
 
-async function getNovels(env, params = new URLSearchParams(), ctx) {
+async function getNovels(env, params = new URLSearchParams(), ctx, { knownTotal = null } = {}) {
   const q       = (params.get('q') || '').trim().toLowerCase();
   const sort    = params.get('sort') || 'updated_at';   // updated_at | chapter_count | views | rating | title
   const order   = params.get('order') === 'asc' ? 'ASC' : 'DESC';
@@ -1404,7 +1582,8 @@ async function getNovels(env, params = new URLSearchParams(), ctx) {
     }));
   }
 
-  const total = slugsFitOnePage ? rows.length : await countNovels(env, ctx, whereStr, binds);
+  const total = slugsFitOnePage ? rows.length
+    : (Number.isSafeInteger(knownTotal) ? knownTotal : await countNovels(env, ctx, whereStr, binds));
 
   const novels = rows.map(({ last_created_at, synopsis_head, ...n }) => ({
     ...n,
@@ -1518,6 +1697,13 @@ async function getGenres(env) {
     SELECT DISTINCT genre FROM novels
     WHERE published = 1 AND genre IS NOT NULL AND genre != ''
   `).all();
+  return genresResponse((results || []).map(row => row.genre));
+}
+
+// Danh sách chip thể loại từ các chuỗi genre thô (D1 DISTINCT hoặc
+// genres_raw của catalog manifest).
+function genresResponse(rawList) {
+  const results = (rawList || []).filter(v => typeof v === 'string' && v).map(genre => ({ genre }));
   // Gộp nhãn chỉ khác hoa/thường ("Tiên hiệp" vs "Tiên Hiệp") về 1 chip;
   // ưu tiên dạng Title Case nếu dữ liệu có, không thì giữ dạng gặp đầu tiên.
   const byLower = new Map();

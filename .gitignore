@@ -196,3 +196,6 @@ out/
 # Multi-Provider Agent Swarm (/speckit-auto): nhật ký run + key riêng
 .swarm/
 .env.swarm
+
+# Đầu ra cục bộ của tools/build_catalog_snapshot.py (--out-dir mặc định)
+catalog_snapshot/

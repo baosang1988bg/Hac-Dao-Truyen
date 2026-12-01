@@ -1,0 +1,106 @@
+"""Test thuần cho tools/build_catalog_snapshot.py (không cần mạng/wrangler)."""
+import json
+import subprocess
+from datetime import datetime, timezone
+
+import pytest
+
+from tools import build_catalog_snapshot as cat
+
+
+NOVELS = [
+    {"slug": "b-truyen", "title": "Bê Truyện", "author": "Tác Giả", "genre": "Tiên Hiệp, Hệ Thống",
+     "status": "completed", "total_chapters": 100, "chapter_count": 0, "views": 5,
+     "updated_at": "2026-11-30 10:00:00", "has_epub": 1, "rating_sum": 9, "rating_count": 2,
+     "glossary_count": 3, "cover_url": "https://x/c.jpg"},
+    {"slug": "a-truyen", "title": "A", "genre": "cultivation", "status": "ongoing",
+     "total_chapters": 50, "chapter_count": 50, "views": 9, "updated_at": "2026-12-01T00:00:00Z",
+     "has_epub": 0, "rating_sum": 0, "rating_count": 0, "glossary_count": 0},
+    {"slug": "BAD SLUG", "title": "rác"},
+]
+NOW = datetime(2026, 12, 1, tzinfo=timezone.utc)
+
+
+def test_build_snapshot_rows_counts_stats():
+    index, manifest = cat.build_snapshot(NOVELS, {"chapters": 7, "novels": 1}, NOW)
+    assert index["fields"] == cat.INDEX_FIELDS
+    assert [r[0] for r in index["rows"]] == ["a-truyen", "b-truyen"]  # sắp theo slug, bỏ slug hỏng
+    b = dict(zip(index["fields"], index["rows"][1]))
+    assert b["rating"] == 4.5 and b["has_epub"] == 1 and b["updated_at"] == 1764496800
+    assert manifest["counts"]["all|0"] == 2
+    assert manifest["counts"]["all|1"] == 1
+    assert manifest["counts"]["completed|1"] == 1
+    assert manifest["counts"]["ongoing|1"] == 0
+    assert manifest["stats"] == {"total_novels": 2, "total_chapters": 150, "total_glossary": 3,
+                                 "translated_chapters": 7, "translated_novels": 1}
+    assert manifest["genres_raw"] == ["Tiên Hiệp, Hệ Thống", "cultivation"]
+    assert manifest["index_key"] == f"catalog/index-{manifest['version']}.json"
+
+
+def test_version_is_content_hash():
+    _, m1 = cat.build_snapshot(NOVELS, {}, NOW)
+    _, m2 = cat.build_snapshot(list(reversed(NOVELS)), {}, datetime(2027, 1, 1, tzinfo=timezone.utc))
+    assert m1["version"] == m2["version"]  # thứ tự đầu vào / giờ tạo không đổi phiên bản
+    changed = [dict(NOVELS[0], views=6)] + NOVELS[1:]
+    _, m3 = cat.build_snapshot(changed, {}, NOW)
+    assert m3["version"] != m1["version"]
+
+
+def test_to_epoch_formats():
+    assert cat.to_epoch("2026-12-01 00:00:00") == cat.to_epoch("2026-12-01T00:00:00Z")
+    assert cat.to_epoch("") == 0
+    assert cat.to_epoch("hỏng") == 0
+
+
+def test_parse_wrangler_json_skips_log_lines():
+    out = "⛅️ wrangler 4\nsome log\n" + json.dumps([{"results": [{"slug": "a"}]}])
+    assert cat.rows_from_wrangler(cat.parse_wrangler_json(out)) == [{"slug": "a"}]
+
+
+def _fake_runner(pages):
+    calls = []
+
+    def runner(args):
+        calls.append(args)
+        sql_file = next(a for a in args if a.startswith("--file="))[len("--file="):]
+        sql = open(sql_file, encoding="utf-8").read()
+        batch = pages.pop(0)
+        if isinstance(batch, Exception):
+            return subprocess.CompletedProcess(args, 1, "", str(batch))
+        return subprocess.CompletedProcess(args, 0, json.dumps([{"results": batch}]), "")
+    return runner, calls
+
+
+def test_fetch_paginates_by_keyset():
+    runner, calls = _fake_runner([[{"slug": "a"}, {"slug": "b"}], [{"slug": "c"}]])
+    rows = cat.fetch_published_novels(runner, page_size=2)
+    assert [r["slug"] for r in rows] == ["a", "b", "c"]
+    assert len(calls) == 2
+
+
+def test_fetch_falls_back_without_chapter_count_column():
+    runner, calls = _fake_runner([RuntimeError("no such column: chapter_count"), [{"slug": "a"}]])
+    rows = cat.fetch_published_novels(runner, page_size=5)
+    assert rows == [{"slug": "a"}]
+
+
+def test_main_dry_run_from_json(tmp_path):
+    src = tmp_path / "current.json"
+    src.write_text(json.dumps([{"results": NOVELS[:2]}]), encoding="utf-8")
+    out = tmp_path / "out"
+    assert cat.main(["--from-json", str(src), "--dry-run", "--out-dir", str(out)]) == 0
+    manifest = json.loads((out / "manifest.json").read_text(encoding="utf-8"))
+    index = json.loads((out / f"index-{manifest['version']}.json").read_text(encoding="utf-8"))
+    assert len(index["rows"]) == 2
+
+
+def test_main_refuses_cloud_write_without_flag(tmp_path, monkeypatch):
+    monkeypatch.delenv("HACDAO_ALLOW_CLOUD_WRITES", raising=False)
+    src = tmp_path / "current.json"
+    src.write_text(json.dumps(NOVELS[:1]), encoding="utf-8")
+    assert cat.main(["--from-json", str(src), "--out-dir", str(tmp_path / "o")]) == 2
+
+
+@pytest.mark.parametrize("bad", ["x' OR 1=1 --", "A-Upper"])
+def test_slug_guard(bad):
+    assert not cat.SLUG_RE.match(bad)
