@@ -218,12 +218,15 @@ test('novels: TTL edge theo chi phí truy vấn', async t => {
   assert.equal(await cc('slugs=a'), 'public, max-age=120, s-maxage=120');
 });
 
+const USER_TOKEN = `u_${'ab'.repeat(32)}`;
 test('bình luận: khách dùng chung cache theo ?chapter=, người đăng nhập luôn BYPASS', async t => {
   installFakeCache(t);
   const worker = await loadWorker();
   let listReads = 0;
   const DB = { prepare: sql => ({ bind: (...b) => ({
-    first: async () => (/FROM novels/.test(sql) ? { published: 1 } : null),
+    first: async () => (/FROM novels/.test(sql) ? { published: 1 }
+      : /user_sessions/.test(sql) && b[0] === USER_TOKEN ? { id: 1, email: 'a@b.c', name: 'A', expires_at: '2999-01-01 00:00:00' }
+      : null),
     all: async () => { listReads++; return { results: [{ id: listReads, chapter: b[1] ?? null, content: 'hay' }] }; },
   }) }) };
   const { ctx, flush } = ctxWithPending();
@@ -243,8 +246,12 @@ test('bình luận: khách dùng chung cache theo ?chapter=, người đăng nh�
   assert.equal((await ch2.json())[0].chapter, 2);
   await flush();
 
-  // Người vừa gửi bình luận (có token) phải thấy ngay → không dùng cache.
-  const user = await get('?chapter=1', { Authorization: 'Bearer u_token' });
+  // Token giả (sai định dạng / không có session) → vẫn dùng cache như khách.
+  assert.equal((await get('?chapter=1', { Authorization: 'Bearer u_token' })).headers.get('X-Worker-Cache'), 'HIT');
+  assert.equal(listReads, 2);
+
+  // Người vừa gửi bình luận (session thật) phải thấy ngay → không dùng cache.
+  const user = await get('?chapter=1', { Authorization: `Bearer ${USER_TOKEN}` });
   assert.equal(user.headers.get('X-Worker-Cache'), 'BYPASS');
   assert.equal(user.headers.get('Cache-Control'), 'private, no-store');
   assert.equal(listReads, 3);

@@ -176,12 +176,12 @@ test('góp ý name: cần đăng nhập, kiểm tra độ dài, hạn mức pend
 
 test('duyệt góp ý: chỉ admin; duyệt ghi replacements + glossary R2; không duyệt hai lần', async t => {
   const backend = req => new Response(null, { status: new URL(req.url).pathname === '/api/auth/verify'
-    && req.headers.get('Authorization') === 'Bearer admin-token' ? 200 : 401 });
+    && req.headers.get('Authorization') === 'Bearer admin-token-0123456789abcdefghijklmnopqrstuv' ? 200 : 401 });
   const { db, r2, call } = await setup(t, { backend });
   await r2.put('demo/glossary.json', JSON.stringify({ '张修': 'Trương Tu' }));
   await db.prepare(`INSERT INTO glossary_suggestions (id, slug, user_id, from_text, to_text, original) VALUES (1, 'demo', 1, 'Hạ Thìn', 'Hạ Thần', '夏辰')`).run();
   await db.prepare(`INSERT INTO glossary_suggestions (id, slug, user_id, from_text, to_text) VALUES (2, 'demo', 1, 'linh khi', 'linh khí')`).run();
-  const admin = { Authorization: 'Bearer admin-token' };
+  const admin = { Authorization: 'Bearer admin-token-0123456789abcdefghijklmnopqrstuv' };
   assert.equal((await call('admin/glossary-suggestions')).status, 403);
   assert.equal((await call('admin/glossary-suggestions/1/review', { method: 'POST', headers: { Authorization: 'Bearer u_tok1' }, body: { status: 'approved' } })).status, 403);
   const list = await (await call('admin/glossary-suggestions?status=pending', { headers: admin })).json();
