@@ -20,6 +20,20 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 // Ghi rõ đuôi .js để test node (frontend/tests) import được module này.
 import { publicApi } from '../api.js'
+import { catalogNovels, needsCatalog } from './catalog.js'
+import { fetchNovelsBySlugsBatch } from './novelsApi.js'
+
+// GET /novels có q / genre / sort=rating|title buộc D1 quét toàn bảng novels →
+// trả lời bằng catalog snapshot ngay tại máy (utils/catalog.js). Worker trả 409
+// cho khách gửi các truy vấn đó khi đã có catalog. Catalog lỗi/chưa có → rơi
+// về API cũ (Worker chưa có catalog thì vẫn tự chạy truy vấn D1).
+function loadPublic(url, params) {
+  if (url === '/novels' && needsCatalog(params)) {
+    return catalogNovels(publicApi, params, { fetchBySlugs: fetchNovelsBySlugsBatch })
+      .catch(() => publicApi.get(url, { params }).then(res => res.data))
+  }
+  return publicApi.get(url, { params }).then(res => res.data)
+}
 
 // Worker giữ edge cache ≥ 5 phút cho mọi route công khai → client hỏi lại sớm
 // hơn cũng chỉ nhận đúng bản cũ, tốn thêm 1 request vào Worker.
@@ -74,10 +88,10 @@ export function cachedGet(url, { params, ttl = DEFAULT_TTL, signal, force = fals
   }
   // Không truyền signal của một component vào request dùng chung: component
   // khác có thể đang chờ cùng promise. Huỷ chỉ áp dụng cho phía người gọi.
-  const p = publicApi.get(url, { params })
-    .then(res => {
-      if (ttl > 0) setEntry(key, res.data, ttl)
-      return res.data
+  const p = loadPublic(url, params)
+    .then(data => {
+      if (ttl > 0) setEntry(key, data, ttl)
+      return data
     })
     .finally(() => {
       inflight.delete(key)

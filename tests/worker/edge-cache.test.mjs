@@ -17,7 +17,7 @@ class MemoryCache {
   }
 }
 
-test('stats edge cache avoids repeat D1 reads and Authorization bypasses cache', async t => {
+test('stats edge cache avoids repeat D1 reads; only a verified Authorization bypasses cache', async t => {
   const originalCaches = globalThis.caches;
   globalThis.caches = { default: new MemoryCache() };
   t.after(() => {
@@ -72,8 +72,25 @@ test('stats edge cache avoids repeat D1 reads and Authorization bypasses cache',
   assert.equal(crawlerQuery.headers.get('X-Worker-Cache'), 'HIT');
   assert.equal(reads, 1);
 
+  // Header Authorization giả KHÔNG được bỏ qua cache nữa (sự cố rows_read
+  // 2026-11-30): token rác → coi như khách → HIT, không đọc thêm D1.
+  for (const fake of ['x', 'Bearer x', 'Bearer u_token', `Bearer ${'z'.repeat(43)}`]) {
+    const res = await worker.fetch(new Request('https://test.invalid/api/stats', { headers: { Authorization: fake } }), env, ctx);
+    assert.equal(res.headers.get('X-Worker-Cache'), 'HIT', fake);
+  }
+  assert.equal(reads, 1);
+
+  // Token admin thật (backend /api/auth/verify trả 200) mới được BYPASS.
+  const adminToken = 'A'.repeat(43);
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (input, init) => {
+    const auth = new Headers(init?.headers).get('Authorization');
+    return new Response(null, { status: auth === `Bearer ${adminToken}` ? 200 : 401 });
+  };
+  t.after(() => { globalThis.fetch = originalFetch; });
+  env.BACKEND_URL = 'https://backend.invalid';
   const admin = await worker.fetch(new Request('https://test.invalid/api/stats', {
-    headers: { Authorization: 'Bearer admin-token' },
+    headers: { Authorization: `Bearer ${adminToken}` },
   }), env, ctx);
   assert.equal(admin.headers.get('X-Worker-Cache'), 'BYPASS');
   assert.equal(admin.headers.get('Cache-Control'), 'private, no-store');

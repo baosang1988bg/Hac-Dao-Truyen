@@ -129,7 +129,7 @@ export default function EpubCatalogPage() {
           <BookMarked size={24} style={{ color: 'var(--accent)' }} aria-hidden="true" /> Kho EPUB
         </h1>
         <p className="page-subtitle" aria-live="polite">
-          {total > 0 ? `${fmtNumber(total)} truyện` : 'Đang tải...'} — đọc trực tiếp trên trình duyệt, không cần tải về.
+          {loading ? 'Đang tải...' : `${fmtNumber(total)} truyện`} — đọc trực tiếp trên trình duyệt, không cần tải về.
         </p>
       </div>
 

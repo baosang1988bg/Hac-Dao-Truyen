@@ -1,0 +1,101 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {
+  buildCatalog, queryCatalog, foldText, needsCatalog, catalogNovels, _resetCatalogForTests,
+} from '../src/utils/catalog.js'
+
+const FIELDS = ['slug', 'title', 'original_title', 'author', 'genre', 'status', 'total_chapters',
+  'chapter_count', 'views', 'updated_at', 'has_epub', 'rating', 'rating_count', 'cover_url']
+const RAW = {
+  v: 1, version: 'abcdef0123456789', fields: FIELDS,
+  rows: [
+    ['lanh-chua', 'Lãnh Chúa Cầu Sinh', '领主求生', 'Tác Giả A', 'Tiên Hiệp, Hệ Thống', 'ongoing', 1500, 1200, 50, 300, 0, 4.5, 2, ''],
+    ['do-thi-vo-dich', 'Đô Thị Vô Địch', '', 'Tác Giả B', 'urban', 'completed', 800, 0, 900, 100, 1, 0, 0, ''],
+    ['kiem-khach', 'Kiếm Khách', '', 'Tác Giả C', 'wuxia', 'completed', 300, 0, 10, 200, 1, 3.0, 1, ''],
+    ['rac', 'Truyện Rác', '', '', 'Tiên Hiệp, Huyền Huyễn, Đô Thị', 'ongoing', 10, 0, 5, 50, 0, 0, 0, ''],
+  ],
+}
+const catalog = buildCatalog(RAW)
+const slugs = r => r.items.map(n => n.slug)
+
+test('foldText bỏ dấu + đ', () => {
+  assert.equal(foldText('  Lãnh   CHÚA Đại '), 'lanh chua dai')
+})
+
+test('needsCatalog chỉ bật cho truy vấn quét bảng', () => {
+  assert.equal(needsCatalog({ q: 'abc' }), true)
+  assert.equal(needsCatalog({ genre: 'Tu Tiên' }), true)
+  assert.equal(needsCatalog({ sort: 'rating', limit: 10 }), true)
+  assert.equal(needsCatalog({ sort: 'views', limit: 30 }), false)
+  assert.equal(needsCatalog({ q: '  ' }), false)
+  assert.equal(needsCatalog({ q: 'x', slugs: 'a,b' }), false)
+})
+
+test('tìm kiếm có dấu / không dấu / tên gốc / slug', () => {
+  assert.deepEqual(slugs(queryCatalog(catalog, { q: 'lãnh chúa' })), ['lanh-chua'])
+  assert.deepEqual(slugs(queryCatalog(catalog, { q: 'LANH CHUA' })), ['lanh-chua'])
+  assert.deepEqual(slugs(queryCatalog(catalog, { q: '领主' })), ['lanh-chua'])
+  assert.deepEqual(slugs(queryCatalog(catalog, { q: 'do-thi' })), ['do-thi-vo-dich'])
+  assert.deepEqual(slugs(queryCatalog(catalog, { q: 'tác giả c' })), ['kiem-khach'])
+})
+
+test('lọc thể loại hiểu nhãn Worker + mã thô, bỏ chuỗi thể loại rác', () => {
+  assert.deepEqual(slugs(queryCatalog(catalog, { genre: 'Đô Thị' })), ['do-thi-vo-dich'])
+  assert.deepEqual(slugs(queryCatalog(catalog, { genre: 'Kiếm Hiệp' })), ['kiem-khach'])
+  assert.deepEqual(slugs(queryCatalog(catalog, { genre: 'Hệ Thống' })), ['lanh-chua'])
+  assert.deepEqual(slugs(queryCatalog(catalog, { genre: 'Tiên Hiệp' })), ['lanh-chua'])
+})
+
+test('status / has_epub / sắp xếp / phân trang', () => {
+  assert.deepEqual(slugs(queryCatalog(catalog, { status: 'completed', has_epub: '1', sort: 'views' })), ['do-thi-vo-dich', 'kiem-khach'])
+  assert.deepEqual(slugs(queryCatalog(catalog, { sort: 'rating', limit: 2 })), ['lanh-chua', 'kiem-khach'])
+  assert.deepEqual(slugs(queryCatalog(catalog, { sort: 'title', order: 'asc' })), ['do-thi-vo-dich', 'kiem-khach', 'lanh-chua', 'rac'])
+  const p2 = queryCatalog(catalog, { sort: 'updated_at', limit: 3, page: 2 })
+  assert.deepEqual(slugs(p2), ['rac'])
+  assert.equal(p2.total, 4)
+  assert.equal(p2.pages, 2)
+})
+
+function fakeHttp(calls) {
+  return {
+    async get(url) {
+      calls.push(url)
+      if (url === '/catalog/manifest') return { data: { version: RAW.version, index_url: `/api/catalog/index/${RAW.version}` } }
+      if (url === `/catalog/index/${RAW.version}`) return { data: RAW }
+      throw Object.assign(new Error('404'), { response: { status: 404 } })
+    },
+  }
+}
+
+test('catalogNovels: tải index 1 lần, làm đầy bằng slugs, nhớ chi tiết', async () => {
+  _resetCatalogForTests()
+  const calls = []
+  const http = fakeHttp(calls)
+  const asked = []
+  const fetchBySlugs = async (_http, list) => {
+    asked.push(list)
+    return new Map(list.map(slug => [slug, { slug, synopsis_short: `tóm tắt ${slug}` }]))
+  }
+  const a = await catalogNovels(http, { q: 'tác giả', limit: 2 }, { fetchBySlugs })
+  assert.equal(a.total, 3)
+  assert.equal(a.novels.length, 2)
+  assert.equal(a.novels[0].synopsis_short, `tóm tắt ${a.novels[0].slug}`)
+  assert.equal(a.source, 'catalog')
+  await catalogNovels(http, { q: 'tác giả', limit: 2 }, { fetchBySlugs })
+  assert.equal(calls.filter(u => u.startsWith('/catalog/index/')).length, 1)
+  assert.equal(asked.length, 1) // lần 2 dùng chi tiết đã nhớ
+})
+
+test('catalogNovels: chưa có catalog → CatalogUnavailableError', async () => {
+  _resetCatalogForTests()
+  const http = { async get() { throw Object.assign(new Error('404'), { response: { status: 404 } }) } }
+  await assert.rejects(catalogNovels(http, { q: 'x' }), { name: 'CatalogUnavailableError' })
+})
+
+test('slugs lỗi → vẫn trả dạng tối thiểu từ catalog', async () => {
+  _resetCatalogForTests()
+  const res = await catalogNovels(fakeHttp([]), { genre: 'Kiếm Hiệp' }, { fetchBySlugs: async () => { throw new Error('net') } })
+  assert.equal(res.novels[0].slug, 'kiem-khach')
+  assert.equal(res.novels[0].title, 'Kiếm Khách')
+  assert.equal(res.novels[0].synopsis_short, '')
+})

@@ -6,6 +6,8 @@ import { readFile } from 'node:fs/promises';
 import { Miniflare } from 'miniflare';
 
 const KEY = 'test-sync-secret';
+const READER_TOKEN = `u_${'cd'.repeat(32)}`;
+const READER = { Authorization: `Bearer ${READER_TOKEN}` };
 const HTML = '<!doctype html><html><head><title>Hắc Đạo Truyện</title><meta name="description" content="x"></head><body></body></html>';
 
 async function loadSchema({ withMigration = true } = {}) {
@@ -40,6 +42,9 @@ async function setup(t, { withMigration = true, bindings = {}, outbound = null }
   const schema = await loadSchema({ withMigration });
   await db.batch(schema.split(';').filter(s => s.trim()).map(s => db.prepare(s)));
   await db.prepare(`INSERT INTO novels (slug, title, published) VALUES ('demo', 'Demo', 1), ('hidden', 'Hidden', 0)`).run();
+  // Session độc giả THẬT: từ 2026-11-30 chỉ token hợp lệ mới bỏ qua edge cache.
+  await db.prepare(`INSERT INTO users (id, email, password_hash) VALUES (99, 'reader@test.invalid', 'x')`).run();
+  await db.prepare(`INSERT INTO user_sessions (token, user_id, expires_at) VALUES (?, 99, '2999-01-01 00:00:00')`).bind(READER_TOKEN).run();
   const r2 = await mf.getR2Bucket('CHAPTERS');
   // Bản mặc định (AI) có 2 chương ở bảng chapters cũ.
   for (const n of [1, 2]) {
@@ -121,7 +126,7 @@ test('route cũ giữ nguyên: mục lục + nội dung chương mặc định k
   const snapshot = async () => {
     const out = {};
     for (const p of ['novels/demo/chapters', 'novels/demo/chapters/1', `novels/demo/chapters/${encodeURIComponent('Chuong-2_VI.md')}`]) {
-      const res = await call(p, { headers: { Authorization: 'Bearer x' } }); // bypass edge cache → đọc thật
+      const res = await call(p, { headers: READER }); // bypass edge cache → đọc thật
       out[p] = [res.status, await res.text()];
     }
     return out;
@@ -150,7 +155,7 @@ test('sync idempotent: gửi lại cùng nội dung không ghi R2/D1; sửa 1 ch
   assert.equal(edited.chapters_written, 1);
   assert.equal(edited.edition_written, false);
   assert.equal((await r2Keys(r2, 'demo/ed/')).length, 3); // object cũ giữ lại (bất biến), thêm object mới
-  const c2 = await (await call('novels/demo/editions/nhom-a/chapters/2', { headers: { Authorization: 'x' } })).json();
+  const c2 = await (await call('novels/demo/editions/nhom-a/chapters/2', { headers: READER })).json();
   assert.match(c2.content, /Bản sửa$/);
   const { n } = await db.prepare(`SELECT COUNT(*) AS n FROM edition_chapters`).first();
   assert.equal(n, 2);
@@ -192,9 +197,9 @@ test('takedown truyện chặn cả bản dịch phụ, kể cả nội dung đ�
 });
 
 test('takedown qua admin purge /editions + mục lục từng bản dịch phụ', async t => {
-  // Admin xác thực qua backend /api/auth/verify → giả lập backend chấp nhận 'admin-token'.
+  // Admin xác thực qua backend /api/auth/verify → giả lập backend chấp nhận 'admin-token-0123456789abcdefghijklmnopqrstuv'.
   const outbound = req => new Response(null, {
-    status: new URL(req.url).pathname === '/api/auth/verify' && req.headers.get('Authorization') === 'Bearer admin-token' ? 200 : 401,
+    status: new URL(req.url).pathname === '/api/auth/verify' && req.headers.get('Authorization') === 'Bearer admin-token-0123456789abcdefghijklmnopqrstuv' ? 200 : 401,
   });
   const { call } = await setup(t, { bindings: { BACKEND_URL: 'http://backend.test' }, outbound });
   assert.equal((await sync(call, { slug: 'demo', edition: EDITION, chapters: [chapter(1)] })).status, 200);
@@ -202,7 +207,7 @@ test('takedown qua admin purge /editions + mục lục từng bản dịch phụ
     assert.equal((await call(p)).status, 200);
     assert.equal((await call(p)).headers.get('X-Worker-Cache'), 'HIT', p);
   }
-  const res = await call('admin/novels/demo/takedown', { method: 'POST', body: { reason: 'test' }, headers: { Authorization: 'Bearer admin-token' } });
+  const res = await call('admin/novels/demo/takedown', { method: 'POST', body: { reason: 'test' }, headers: { Authorization: 'Bearer admin-token-0123456789abcdefghijklmnopqrstuv' } });
   assert.equal(res.status, 200, await res.clone().text());
   // Cache đã bị purge → đọc lại D1 → truyện đã gỡ → 404 (không còn HIT cũ).
   assert.equal((await call('novels/demo/editions')).status, 404);
@@ -305,9 +310,9 @@ test('SEO: ?ban=<bản phụ> thêm noindex, canonical vẫn về bản mặc đ
 
 // ── Trang admin bản dịch: GET /api/admin/editions, POST /api/admin/novels/:slug/editions/:code ──
 const adminOutbound = req => new Response(null, {
-  status: new URL(req.url).pathname === '/api/auth/verify' && req.headers.get('Authorization') === 'Bearer admin-token' ? 200 : 401,
+  status: new URL(req.url).pathname === '/api/auth/verify' && req.headers.get('Authorization') === 'Bearer admin-token-0123456789abcdefghijklmnopqrstuv' ? 200 : 401,
 });
-const ADMIN = { Authorization: 'Bearer admin-token' };
+const ADMIN = { Authorization: 'Bearer admin-token-0123456789abcdefghijklmnopqrstuv' };
 
 test('admin editions: quyền (khách/độc giả/token sai → 403), liệt kê cả bản ẩn kèm chapter_count/license_note', async t => {
   const { call } = await setup(t, { bindings: { BACKEND_URL: 'http://backend.test' }, outbound: adminOutbound });
