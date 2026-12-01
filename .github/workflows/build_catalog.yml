@@ -1,0 +1,55 @@
+name: Build Catalog Snapshot (R2)
+
+# Tạo bản chụp danh sách truyện (catalog/index-<hash>.json + catalog/manifest.json
+# trên R2) để Worker + trình duyệt KHÔNG phải quét bảng novels trên D1 cho tìm
+# kiếm / lọc thể loại / đếm / thống kê. Chi tiết: plans/BAO_CAO_CATALOG_SNAPSHOT_2026-12-01.md
+#
+# Chi phí mỗi lần chạy: ~28,5k rows_read D1 (đọc 1 lượt theo khoá chính) + 2 lượt
+# ghi R2 (0 lượt nếu nội dung không đổi — script tự so phiên bản với manifest cũ).
+on:
+  # Chạy ngay sau các workflow có thể đổi danh sách truyện.
+  workflow_run:
+    workflows:
+      - 'Auto Check & Translate Novels (2x/ngày)'
+      - 'Publish Range (chạy tay)'
+      - 'Translate Range (chạy tay)'
+      - 'Cloud-to-Cloud Sync (Google Drive to Cloudflare R2)'
+    types: [completed]
+  schedule:
+    - cron: '41 19 * * *'  # ~02:41 giờ Việt Nam — lưới an toàn 1 lần/ngày (sửa tay D1, takedown...)
+  workflow_dispatch:
+    inputs:
+      force:
+        description: 'Ghi R2 kể cả khi nội dung không đổi'
+        type: boolean
+        required: false
+        default: false
+
+concurrency:
+  group: build-catalog
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: vars.ALLOW_CLOUD_WRITES == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Tạo + đẩy catalog snapshot
+        env:
+          HACDAO_ALLOW_CLOUD_WRITES: 'true'
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          python tools/build_catalog_snapshot.py --out-dir "$RUNNER_TEMP/catalog" ${{ inputs.force && '--force' || '' }}
