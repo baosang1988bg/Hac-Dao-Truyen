@@ -28,6 +28,11 @@
 	"compatibility_flags": [
 		"nodejs_compat"
 	],
+	// Metadata deployment native của Cloudflare Workers (id, timestamp) — miễn phí,
+	// dùng kèm APP_COMMIT_SHA để đối chiếu bản Worker đang chạy với code git.
+	"version_metadata": {
+		"binding": "CF_VERSION_METADATA"
+	},
 	"vars": {
 		"ALLOW_SYNC_WRITES": "true",
 		// Origin chuẩn cho canonical/sitemap/robots (src/index.js). Thiếu thì lấy origin của request.

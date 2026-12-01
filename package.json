@@ -11,7 +11,8 @@
     "preview": "npm run build:frontend && wrangler dev",
     "test:python": "python -m pytest -q",
     "test:worker": "node --test tests/worker/*.test.mjs",
-    "test:frontend": "node --test frontend/tests/*.test.mjs"
+    "test:frontend": "node --test frontend/tests/*.test.mjs",
+    "check:version": "node tools/check_live_version.mjs"
   },
   "repository": {
     "type": "git",

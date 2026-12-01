@@ -36,6 +36,11 @@ jobs:
           npm ci
           npm ci --prefix frontend
 
+      - name: Set build metadata
+        run: |
+          echo "APP_COMMIT_SHA=${GITHUB_SHA::8}" >> "$GITHUB_ENV"
+          echo "APP_BUILD_TIME=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_ENV"
+
       - name: Quality Gate (lint + build frontend)
         run: |
           npm run lint
@@ -46,4 +51,10 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: npx wrangler deploy
+        run: npx wrangler deploy --var "APP_COMMIT_SHA:$APP_COMMIT_SHA" --var "APP_BUILD_TIME:$APP_BUILD_TIME"
+
+      - name: Verify live version matches deployed commit
+        if: ${{ !inputs.dry_run }}
+        run: |
+          sleep 5
+          node tools/check_live_version.mjs --expected "$APP_COMMIT_SHA"
