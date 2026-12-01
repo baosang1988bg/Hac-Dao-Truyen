@@ -200,3 +200,19 @@ Còn lại trên D1: danh sách sort `updated_at`/`views`/`chapter_count` (có i
   - Bảng xếp hạng tab `"BXH Đánh Giá"` → **Đạt** (10 truyện).
   - Trang `/epub` tìm kiếm (`"tiên"`) → **Đạt** (3.214 kết quả); lọc chip thể loại: `"Tu Tiên"` (13), `"Khác"` (6) có kết quả, riêng `"Tiên Hiệp"`, `"Huyền Huyễn"`, `"Đô Thị"` trên `/epub` trả 0 truyện (cần kiểm tra thêm ánh xạ thể loại cho truyện EPUB).
   - Console trình duyệt → **Đạt** (0 lỗi Console).
+
+---
+
+## 9. Các việc cần tinh chỉnh sau triển khai
+
+1. **Chip thể loại rỗng trên `/epub` (`Tiên Hiệp`, `Huyền Huyễn`, `Đô Thị`)**:
+   - **Nguyên nhân đã xác định**: `27.522 / 28.498` truyện hiện mang chuỗi lỗi `"Tiên Hiệp, Huyền Huyễn, Đô Thị"` (bug crawler cũ). `catalog.js` (`genreKeys`) chủ đích bỏ qua chuỗi này qua `isKnownBadGenre()`, nhưng Worker `genresResponse(manifest.genres_raw)` vẫn tách chuỗi này thành 3 chip riêng → bấm vào ra 0 truyện.
+   - **Ngắn hạn**: bỏ chuỗi `isKnownBadGenre` khi dựng `genres_raw` trong `tools/build_catalog_snapshot.py` (hoặc trong `genresResponse` ở `src/index.js`) để không hiện chip rỗng.
+   - **Dài hạn**: chạy `tools/fix_epub_metadata.py` làm sạch cột `genre` trên D1 cho 27,5k truyện, rồi chạy lại `build_catalog_snapshot.py`.
+2. **Phụ đề `"Đang tải..."` khi 0 kết quả trên `/epub`**:
+   - Tại `frontend/src/pages/EpubCatalogPage.jsx` dòng 132: `{total > 0 ? ... : 'Đang tải...'}` khiến khi lọc ra `0` truyện (`!loading`), chữ vẫn giữ `"Đang tải..."`. Đổi thành `loading ? 'Đang tải...' : `${fmtNumber(total)} truyện``.
+3. **Kích hoạt tự động cập nhật snapshot**:
+   - Merge `feature/catalog-snapshot` → `prod` (qua PR) để workflow `.github/workflows/build_catalog.yml` tự chạy sau các workflow dịch/sync và cron hằng ngày.
+4. **Kiểm tra định kỳ 503 ở `/cap-nhat` & D1 Metrics**:
+   - Ghi nhận 1 request `GET /cap-nhat` trả `HTTP 503` thoáng qua khi kiểm tra trình duyệt (trang vẫn hiển thị sau đó).
+   - Đối chiếu **Cloudflare → D1 → Metrics** sau 24 giờ để xác nhận `rows_read/ngày` giảm từ ~5 triệu xuống mức mục tiêu.
