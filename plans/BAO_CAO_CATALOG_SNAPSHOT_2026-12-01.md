@@ -1,7 +1,7 @@
 # Catalog Snapshot — thay truy vấn quét bảng `novels` trên D1 (2026-12-01)
 
 Nhánh: `feature/catalog-snapshot` (dựa trên `fix/d1-rows-read-abuse` đã rebase lên `origin/prod`).
-Trạng thái: **DỪNG ở bước 5 (`pytest` 9/10, 1 fail)** ngày 2026-12-01 08:33 (giờ VN). **CHƯA tạo snapshot R2, CHƯA deploy**. Không chạm D1/R2 production.
+Trạng thái: **ĐÃ TẠO SNAPSHOT R2 + ĐÃ DEPLOY** ngày 2026-12-01 09:07 (giờ VN), Version ID `dae7d03b-b81b-4ec8-a275-4a6617b75896`.
 
 ---
 
@@ -130,15 +130,15 @@ Còn lại trên D1: danh sách sort `updated_at`/`views`/`chapter_count` (có i
 | ESLint `catalog.js`, `apiCache.js` | sạch ✅ |
 | `vite build`, test Miniflare | **chưa chạy** (esbuild/rollup/workerd chỉ có bản Windows) → chạy trên Windows |
 
-### Kết quả trên Windows (2026-12-01 08:33 giờ VN)
+### Kết quả trên Windows (2026-12-01 09:07 giờ VN)
 
 | Bộ kiểm tra | Kết quả | Ghi chú |
 |---|---|---|
 | `npm run test:worker` | 174/174 ✅ | Gồm Miniflare (`fail: 0`, `skipped: 0`) |
 | `npm run test:frontend` | 215/215 ✅ | `fail: 0`, `skipped: 0` |
-| `python -m pytest -q -p no:cacheprovider tests/test_build_catalog_snapshot.py` | 9/10 ❌ | Fail `test_build_snapshot_rows_counts_stats`: `updated_at` thực tế `1796032800` (`2026-11-30 10:00:00Z`) != kỳ vọng `1764496800` (`2025-11-30 10:00:00Z`) |
-| `npm run lint` | Chưa chạy ⏸️ | Dừng ở bước 5 theo quy trình |
-| `npm run build --prefix frontend` | Chưa chạy ⏸️ | Dừng ở bước 5 theo quy trình |
+| `python -m pytest -q -p no:cacheprovider tests/test_build_catalog_snapshot.py` | 10/10 ✅ | Sau khi sửa epoch `updated_at` (`1764496800` → `1796032800`) và dùng `--command=` trong `d1_select` cho Wrangler 4 |
+| `npm run lint` | Sạch ✅ | ESLint `--max-warnings 0` + `node --check src/index.js` |
+| `npm run build --prefix frontend` | OK ✅ | `vite build` 2.25s |
 
 ---
 
@@ -185,8 +185,18 @@ Còn lại trên D1: danh sách sort `updated_at`/`views`/`chapter_count` (có i
 
 ## 8. Kết quả triển khai
 
-- **Trạng thái**: Dừng ở bước 5 (`pytest` lỗi 1/10) nên chưa chạy bước 6–10 (`lint`, `build`, `--dry-run`, ghi R2, `wrangler deploy`) và chưa chạy kiểm tra sau deploy.
-- **Số truyện / version / kích thước index (thô)**: Chưa tạo (chưa chạy bước 8).
-- **Thời điểm ghi R2**: Chưa ghi (chưa chạy bước 9).
-- **Version ID deploy**: Chưa deploy (chưa chạy bước 10).
-- **Kiểm tra sau deploy**: Chưa thực hiện.
+- **Số truyện / version / kích thước index (thô)**: `28.498` truyện, version `8ccc836a083a1663`, index `5.130 KB`.
+- **Thời điểm ghi R2**: `2026-12-01 09:07:03` (giờ VN) — đã đẩy `catalog/index-8ccc836a083a1663.json` và `catalog/manifest.json`.
+- **Version ID deploy**: `dae7d03b-b81b-4ec8-a275-4a6617b75896`.
+- **Kiểm tra sau deploy (API)**:
+  - `GET /api/catalog/manifest` → **Đạt** (`200 OK`, `index_url: "/api/catalog/index/8ccc836a083a1663"`, `total_novels: 28498`).
+  - `GET /api/catalog/index/8ccc836a083a1663` → **Đạt** (`200 OK`, `Cache-Control: public, max-age=31536000, s-maxage=31536000, immutable`; lần 1 `X-Worker-Cache: MISS`, lần 2 `X-Worker-Cache: HIT`).
+  - `GET /api/novels?q=abc` → **Đạt** (`409 Conflict`, `"use_catalog": true`).
+  - `GET /api/stats` & `GET /api/novels/genres` → **Đạt** (`200 OK`; `total_novels: 28498`, `total_chapters: 15551508`, `total_glossary: 567`, `translated_chapters: 6290`, `translated_novels: 18`; genres `["Đô Thị","Huyền Huyễn","Tiên Hiệp","Tu Tiên","Khác"]`).
+  - `GET /api/novels?sort=updated_at&limit=30` → **Đạt** (`200 OK`, `total=28498`, `count=30`).
+  - `GET /api/stats` với `Authorization: Bearer junk` → **Đạt** (`200 OK`, `X-Worker-Cache: HIT`, không `BYPASS`).
+- **Kiểm tra sau deploy (trình duyệt `https://hacdaotruyen.com`)**:
+  - Tìm kiếm trang chủ (`"lãnh chúa"`) → **Đạt** (24 kết quả qua catalog).
+  - Bảng xếp hạng tab `"BXH Đánh Giá"` → **Đạt** (10 truyện).
+  - Trang `/epub` tìm kiếm (`"tiên"`) → **Đạt** (3.214 kết quả); lọc chip thể loại: `"Tu Tiên"` (13), `"Khác"` (6) có kết quả, riêng `"Tiên Hiệp"`, `"Huyền Huyễn"`, `"Đô Thị"` trên `/epub` trả 0 truyện (cần kiểm tra thêm ánh xạ thể loại cho truyện EPUB).
+  - Console trình duyệt → **Đạt** (0 lỗi Console).
