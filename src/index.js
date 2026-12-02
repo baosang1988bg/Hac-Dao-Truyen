@@ -81,7 +81,7 @@ function withStaticCacheHeaders(response, pathname, isSpaFallback) {
   const contentType = response.headers.get('Content-Type') || '';
   if (pathname.startsWith('/assets/') && response.status === 200) {
     cacheControl = 'public, max-age=31536000, immutable';
-  } else if (pathname === '/sw.js') {
+  } else if (pathname === '/sw.js' || pathname === '/version.json') {
     cacheControl = 'no-cache';
   } else if (isSpaFallback || contentType.includes('text/html')) {
     cacheControl = 'no-cache';
@@ -523,6 +523,11 @@ async function handleApi(request, url, env, ctx) {
   // GET /api/server-info
   if (path === '/api/server-info' && method === 'GET') {
     return jsonResponse({ server_start: new Date().toISOString(), mode: 'cloudflare' });
+  }
+
+  // GET /api/version — đối chiếu commit & deployment đang chạy trên Worker
+  if (path === '/api/version' && method === 'GET') {
+    return jsonResponse(getVersionInfo(env), 200, { 'Cache-Control': 'no-store' });
   }
 
   // GET /api/debug/chapter/:slug/:num — kiểm tra D1 + R2 cho 1 chapter cụ thể
@@ -5336,6 +5341,21 @@ async function purgeEdgeCache(urls) {
   await Promise.all(urls.slice(0, PURGE_MAX_PER_REQUEST).map(u => cache.delete(new Request(u, { method: 'GET' })).catch(() => false)));
 }
 
+function getVersionInfo(env) {
+  const commitSha = env && typeof env.APP_COMMIT_SHA === 'string' ? env.APP_COMMIT_SHA.trim() : '';
+  const buildTime = env && typeof env.APP_BUILD_TIME === 'string' ? env.APP_BUILD_TIME.trim() : '';
+  const meta = env && env.CF_VERSION_METADATA && typeof env.CF_VERSION_METADATA === 'object'
+    ? env.CF_VERSION_METADATA
+    : null;
+  return {
+    commit_sha: commitSha || null,
+    build_time: buildTime || null,
+    cf_version_id: meta && meta.id ? String(meta.id) : null,
+    cf_deployed_at: meta && meta.timestamp ? String(meta.timestamp) : null,
+    mode: 'cloudflare',
+  };
+}
+
 function jsonResponse(data, status = 200, customHeaders = {}) {
   return new Response(JSON.stringify(data), {
     status,
@@ -5370,5 +5390,9 @@ function corsResponse(response, request, env) {
   }
   res.headers.set('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
   res.headers.set('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Guest-Id');
+  const commitSha = env && typeof env.APP_COMMIT_SHA === 'string' ? env.APP_COMMIT_SHA.trim() : '';
+  if (commitSha) {
+    res.headers.set('X-App-Version', commitSha);
+  }
   return res;
 }

@@ -1,5 +1,39 @@
+import { execSync } from 'node:child_process'
+import process from 'node:process'
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
+
+function resolveBuildMeta() {
+  const envSha = (process.env.APP_COMMIT_SHA || process.env.GITHUB_SHA || '').trim()
+  let commitSha = envSha ? envSha.slice(0, 8) : ''
+  if (!commitSha) {
+    try {
+      commitSha = execSync('git rev-parse --short=8 HEAD', { stdio: ['ignore', 'pipe', 'ignore'] })
+        .toString()
+        .trim()
+    } catch {
+      commitSha = 'dev'
+    }
+  }
+  const buildTime = (process.env.APP_BUILD_TIME || '').trim() || new Date().toISOString()
+  return { commit_sha: commitSha, build_time: buildTime }
+}
+
+const buildMeta = resolveBuildMeta()
+
+// Xuất version.json vào dist/ để đối chiếu Static Assets đang phục vụ trên Cloudflare
+function emitVersionJsonPlugin(meta) {
+  return {
+    name: 'emit-version-json',
+    generateBundle() {
+      this.emitFile({
+        type: 'asset',
+        fileName: 'version.json',
+        source: JSON.stringify(meta, null, 2) + '\n',
+      })
+    },
+  }
+}
 
 // Tách vendor thành chunk ổn định (đổi code app không làm đổi hash vendor →
 // trình duyệt/service worker giữ cache lâu hơn).
@@ -17,7 +51,11 @@ function manualChunks(id) {
 
 // https://vite.dev/config/
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), emitVersionJsonPlugin(buildMeta)],
+  define: {
+    __APP_COMMIT_SHA__: JSON.stringify(buildMeta.commit_sha),
+    __APP_BUILD_TIME__: JSON.stringify(buildMeta.build_time),
+  },
   build: {
     outDir: 'dist',
     emptyOutDir: true,

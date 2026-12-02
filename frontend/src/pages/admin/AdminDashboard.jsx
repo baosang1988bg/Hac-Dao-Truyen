@@ -2,7 +2,7 @@ import PropTypes from 'prop-types'
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom'
 import {
-  BookOpen, Layers, Book, Activity, Square, ScrollText, ChevronRight,
+  BookOpen, Layers, Book, Activity, Square, ScrollText, ChevronRight, GitCommitHorizontal,
 } from 'lucide-react'
 import api from '../../api'
 import { fetchNovelsBySlugsBatch } from '../../utils/novelsApi'
@@ -24,6 +24,7 @@ export default function AdminDashboard() {
   const [titles, setTitles] = useState({}) // slug -> tên truyện của các phiên đang dịch
   const [active, setActive] = useState({})
   const [sessions, setSessions] = useState(null)
+  const [versionInfo, setVersionInfo] = useState(null)
 
   useEffect(() => {
     let alive = true
@@ -33,6 +34,12 @@ export default function AdminDashboard() {
     api.get('/logs?limit=8')
       .then(res => { if (alive) setSessions(res.data || []) })
       .catch(() => { if (alive) setSessions([]) })
+    Promise.all([
+      api.get('/version').then(r => r.data).catch(() => null),
+      fetch('/version.json', { cache: 'no-store' }).then(r => (r.ok ? r.json() : null)).catch(() => null),
+    ]).then(([worker, assets]) => {
+      if (alive) setVersionInfo({ worker, assets })
+    })
     return () => { alive = false }
   }, [])
 
@@ -216,6 +223,9 @@ export default function AdminDashboard() {
         )}
       </section>
 
+      {/* ── Phiên bản hệ thống ── */}
+      <VersionStatusSection versionInfo={versionInfo} />
+
       <style>{`@keyframes pulse-dot { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:0.4;transform:scale(0.7)} }`}</style>
     </div>
   )
@@ -256,4 +266,69 @@ function SessionStatusPill({ status }) {
 }
 SessionStatusPill.propTypes = {
   status: PropTypes.string,
+};
+
+function VersionStatusSection({ versionInfo }) {
+  const bundleSha = typeof __APP_COMMIT_SHA__ === 'string' ? __APP_COMMIT_SHA__ : 'dev'
+  const bundleTime = typeof __APP_BUILD_TIME__ === 'string' ? __APP_BUILD_TIME__ : null
+  const workerSha = versionInfo?.worker?.commit_sha || null
+  const assetsSha = versionInfo?.assets?.commit_sha || null
+  const cfVersionId = versionInfo?.worker?.cf_version_id || null
+
+  const knownShas = [bundleSha, workerSha, assetsSha].filter(Boolean)
+  const allMatch = Boolean(workerSha && assetsSha && knownShas.every(s => s === bundleSha))
+  const hasMismatch = Boolean(
+    (workerSha && workerSha !== bundleSha) ||
+    (assetsSha && assetsSha !== bundleSha) ||
+    (workerSha && assetsSha && workerSha !== assetsSha)
+  )
+
+  return (
+    <section style={{ marginTop: '1.75rem' }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.85rem', gap: '0.5rem', flexWrap: 'wrap' }}>
+        <h2 style={{
+          fontSize: '1rem', fontWeight: 700,
+          display: 'flex', alignItems: 'center', gap: '8px', margin: 0,
+        }}>
+          <GitCommitHorizontal size={17} style={{ color: 'var(--accent)' }} /> Phiên bản hệ thống
+        </h2>
+        {versionInfo && (
+          <span style={{
+            fontSize: '0.72rem', fontWeight: 600, padding: '2px 9px', borderRadius: '99px',
+            background: allMatch ? 'rgba(16,185,129,0.12)' : hasMismatch ? 'rgba(239,68,68,0.12)' : 'rgba(251,191,36,0.12)',
+            color: allMatch ? '#6ee7b7' : hasMismatch ? '#fca5a5' : '#fde68a',
+            border: `1px solid ${allMatch ? 'rgba(16,185,129,0.3)' : hasMismatch ? 'rgba(239,68,68,0.3)' : 'rgba(251,191,36,0.3)'}`,
+          }}>
+            {allMatch ? '✓ Đồng bộ' : hasMismatch ? '⚠ Lệch phiên bản' : 'Chưa gắn SHA deploy'}
+          </span>
+        )}
+      </div>
+      <div className="glass-panel" style={{ padding: '0.9rem 1rem', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '0.75rem', fontSize: '0.8rem' }}>
+        <div>
+          <div style={{ color: 'var(--text-muted)', fontSize: '0.72rem' }}>Trình duyệt đang chạy</div>
+          <div style={{ fontWeight: 600, fontFamily: 'monospace' }}>{bundleSha}</div>
+          {bundleTime && <div style={{ color: 'var(--text-muted)', fontSize: '0.72rem' }}>{fmtDate(bundleTime)}</div>}
+        </div>
+        <div>
+          <div style={{ color: 'var(--text-muted)', fontSize: '0.72rem' }}>Static Assets (/version.json)</div>
+          <div style={{ fontWeight: 600, fontFamily: 'monospace' }}>{assetsSha || '—'}</div>
+        </div>
+        <div>
+          <div style={{ color: 'var(--text-muted)', fontSize: '0.72rem' }}>Worker (/api/version)</div>
+          <div style={{ fontWeight: 600, fontFamily: 'monospace' }}>{workerSha || '—'}</div>
+          {cfVersionId && (
+            <div style={{ color: 'var(--text-muted)', fontSize: '0.72rem', fontFamily: 'monospace' }}>
+              CF: {cfVersionId.slice(0, 8)}
+            </div>
+          )}
+        </div>
+      </div>
+    </section>
+  )
+}
+VersionStatusSection.propTypes = {
+  versionInfo: PropTypes.shape({
+    worker: PropTypes.object,
+    assets: PropTypes.object,
+  }),
 };

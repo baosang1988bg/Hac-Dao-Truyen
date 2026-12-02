@@ -73,3 +73,23 @@ test('health reads catalog and metadata, missing novel is 404', async () => {
   assert.deepEqual(await res.json(),{summary:{total_translated:3,total_raw:7},issues:[]});
   assert.equal((await worker.fetch(request('novels/missing/health'),env,{})).status,404);
 });
+
+test('version endpoint returns commit metadata with no-store and X-App-Version header', async () => {
+  const worker = await loadWorker();
+  const env = {
+    APP_COMMIT_SHA: 'abc12345',
+    APP_BUILD_TIME: '2026-12-01T00:00:00Z',
+    CF_VERSION_METADATA: { id: 'cf-ver-uuid-1234', timestamp: '2026-12-01T00:01:00Z' },
+  };
+  const res = await worker.fetch(request('version'), env, {});
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get('Cache-Control'), 'no-store');
+  assert.equal(res.headers.get('X-App-Version'), 'abc12345');
+  assert.deepEqual(await res.json(), {
+    commit_sha: 'abc12345',
+    build_time: '2026-12-01T00:00:00Z',
+    cf_version_id: 'cf-ver-uuid-1234',
+    cf_deployed_at: '2026-12-01T00:01:00Z',
+    mode: 'cloudflare',
+  });
+});
