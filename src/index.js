@@ -2578,6 +2578,8 @@ async function isAdminRequest(request, env) {
 const NOVEL_PUBLIC_FIELDS = [
   'slug', 'title', 'original_title', 'author', 'genre', 'notes',
   'total_chapters', 'cover_url', 'translation_style', 'status', 'updated_at', 'synopsis',
+  // Migration 020: tag phụ tách khỏi genre (cột chưa có → không có key, frontend hiểu là rỗng).
+  'tags',
 ];
 
 async function getNovel(env, slug, request, ctx) {

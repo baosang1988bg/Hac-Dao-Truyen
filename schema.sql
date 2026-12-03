@@ -39,7 +39,10 @@ CREATE TABLE IF NOT EXISTS novels (
   edition_count     INTEGER DEFAULT 0,
   -- Migration 014: số chương (chapter_number > 0, khác nhau) lưu sẵn — chỉ dùng
   -- để sắp xếp sort=chapter_count; Worker sync + migrate_to_cloudflare.py ghi.
-  chapter_count     INTEGER DEFAULT 0
+  chapter_count     INTEGER DEFAULT 0,
+  -- Migration 020: tag phụ (motif, tính cách nhân vật chính, văn phong, góc nhìn)
+  -- tách khỏi genre bằng tools/split_genre_tags.py; genre chỉ còn thể loại chính.
+  tags              TEXT DEFAULT ''
 );
 
 -- F03: nhật ký thao tác admin (takedown/restore...) — audit trail, không cho sửa/xóa qua API thường.

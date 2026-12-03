@@ -115,6 +115,21 @@ export function splitGenres(value) {
   return out
 }
 
+/** Cột tags (migration 020): "A, B" → ['A', 'B'] (giữ nguyên nhãn, bỏ trùng/rỗng). */
+export function splitTags(value) {
+  const seen = new Set()
+  const out = []
+  for (const part of String(value ?? '').split(SEPARATORS)) {
+    const t = part.replace(/\s+/g, ' ').trim()
+    if (!t) continue
+    const k = t.toLocaleLowerCase('vi')
+    if (seen.has(k)) continue
+    seen.add(k)
+    out.push(t)
+  }
+  return out
+}
+
 /** Thể loại đầu tiên (dùng cho badge/cột bảng), '' nếu không có. */
 export function primaryGenre(value) {
   return splitGenres(value)[0] || ''

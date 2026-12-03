@@ -56,7 +56,7 @@ export function buildCatalog(json) {
   const at = name => fields.indexOf(name)
   const idx = Object.fromEntries([
     'slug', 'title', 'original_title', 'author', 'genre', 'status', 'total_chapters',
-    'chapter_count', 'views', 'updated_at', 'has_epub', 'rating', 'rating_count', 'cover_url',
+    'chapter_count', 'views', 'updated_at', 'has_epub', 'rating', 'rating_count', 'cover_url', 'tags',
   ].map(name => [name, at(name)]))
   const get = (row, name, fallback) => (idx[name] >= 0 && row[idx[name]] != null ? row[idx[name]] : fallback)
   const novels = []
@@ -70,6 +70,7 @@ export function buildCatalog(json) {
       original_title: String(get(row, 'original_title', '') || ''),
       author: String(get(row, 'author', '') || ''),
       genre: String(get(row, 'genre', '') || ''),
+      tags: String(get(row, 'tags', '') || ''),
       status: String(get(row, 'status', 'ongoing') || 'ongoing'),
       total_chapters: Number(get(row, 'total_chapters', 0)) || 0,
       chapter_count: Number(get(row, 'chapter_count', 0)) || 0,
@@ -80,7 +81,7 @@ export function buildCatalog(json) {
       rating_count: Number(get(row, 'rating_count', 0)) || 0,
       cover_url: String(get(row, 'cover_url', '') || ''),
     }
-    novel._search = `${foldText(`${novel.title} ${novel.original_title} ${novel.author}`)} ${slug}`
+    novel._search = `${foldText(`${novel.title} ${novel.original_title} ${novel.author} ${novel.tags}`)} ${slug}`
     novel._genres = genreKeys(novel.genre)
     novels.push(novel)
   }

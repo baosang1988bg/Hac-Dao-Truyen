@@ -99,3 +99,17 @@ test('slugs lỗi → vẫn trả dạng tối thiểu từ catalog', async () =
   assert.equal(res.novels[0].title, 'Kiếm Khách')
   assert.equal(res.novels[0].synopsis_short, '')
 })
+
+test('cột tags (migration 020): đọc theo tên cột + tìm kiếm theo tag', () => {
+  const raw = {
+    v: 1, version: '0123456789abcdef', fields: [...FIELDS, 'tags'],
+    rows: [
+      ['co-tag', 'Truyện Có Tag', '', 'X', 'Đô Thị', 'ongoing', 10, 0, 1, 10, 1, 0, 0, '', 'Hệ Thống, Vô Sỉ'],
+      ['khong-tag', 'Truyện Khác', '', 'Y', 'Đô Thị', 'ongoing', 10, 0, 1, 10, 1, 0, 0, '', ''],
+    ],
+  }
+  const c = buildCatalog(raw)
+  assert.equal(c.novels[0].tags, 'Hệ Thống, Vô Sỉ')
+  assert.deepEqual(slugs(queryCatalog(c, { q: 'vô sỉ' })), ['co-tag'])
+  assert.equal(catalog.novels[0].tags, '') // index cũ chưa có cột tags
+})
