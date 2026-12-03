@@ -7,6 +7,7 @@ Tự động xử lý encoding (UTF-8 / GBK / GB2312) và relative URL.
 """
 
 import asyncio
+import os
 import json
 import re
 import time
