@@ -928,6 +928,22 @@ html.hd-header-hidden { --hd-header-h: 0px; }
   flex-wrap: wrap;
   margin-bottom: var(--space-2, 8px);
 }
+.novel-hero__tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  margin-bottom: var(--space-2, 8px);
+}
+.novel-hero__tag {
+  font-size: var(--font-xs, 0.75rem);
+  color: var(--text-muted);
+  text-decoration: none;
+}
+.novel-hero__tag:hover,
+.novel-hero__tag:focus-visible {
+  color: var(--accent);
+  text-decoration: underline;
+}
 .novel-hero__badge {
   max-width: 100%;
   font-size: var(--font-xs, 0.75rem);

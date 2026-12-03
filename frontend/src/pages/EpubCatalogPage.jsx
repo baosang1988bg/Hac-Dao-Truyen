@@ -40,7 +40,10 @@ export default function EpubCatalogPage() {
   const [genres, setGenres]       = useState(() => normalizeGenreList(peekCache(GENRES_URL)))
 
   // Filter state
-  const [q, setQ]               = useState('')
+  // ?q= từ link tag ở trang truyện (vd /epub?q=H%E1%BB%87%20Th%E1%BB%91ng)
+  const [q, setQ]               = useState(() => {
+    try { return new URLSearchParams(window.location.search).get('q') || '' } catch { return '' }
+  })
   const [sort, setSort]         = useState('updated_at')
   const [genre, setGenre]       = useState('')
   const [status, setStatus]     = useState('')

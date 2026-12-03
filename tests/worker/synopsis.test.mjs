@@ -59,3 +59,11 @@ test('B03: "Xem thêm" — full synopsis dài hơn preview 500 ký tự trả đ
   const full_res = await (await call('novels/demo/synopsis')).json();
   assert.equal(full_res.synopsis.length, 1200);
 });
+
+test('Migration 020: chi tiết truyện cho khách trả tags', async t => {
+  const { db, call } = await setup(t);
+  await db.prepare(`INSERT INTO novels (slug, title, genre, tags) VALUES ('demo', 'Demo', 'Đô Thị', 'Hệ Thống, Vô Sỉ')`).run();
+  const detail = await (await call('novels/demo')).json();
+  assert.equal(detail.genre, 'Đô Thị');
+  assert.equal(detail.tags, 'Hệ Thống, Vô Sỉ');
+});

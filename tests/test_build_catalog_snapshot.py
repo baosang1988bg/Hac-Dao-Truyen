@@ -125,3 +125,18 @@ def test_main_refuses_cloud_write_without_flag(tmp_path, monkeypatch):
 @pytest.mark.parametrize("bad", ["x' OR 1=1 --", "A-Upper"])
 def test_slug_guard(bad):
     assert not cat.SLUG_RE.match(bad)
+
+
+def test_fetch_falls_back_without_tags_column():
+    runner, calls = _fake_runner([RuntimeError("no such column: tags"), [{"slug": "a"}]])
+    rows = cat.fetch_published_novels(runner, page_size=5)
+    assert rows == [{"slug": "a"}]
+    last_sql = next(a for a in calls[-1] if a.startswith("--command="))
+    assert "'' AS tags" in last_sql
+
+
+def test_snapshot_has_tags_field():
+    novels = [dict(NOVELS[0], tags="Hệ Thống, Vô Sỉ")]
+    index, _ = cat.build_snapshot(novels, {}, NOW)
+    row = dict(zip(index["fields"], index["rows"][0]))
+    assert row["tags"] == "Hệ Thống, Vô Sỉ"

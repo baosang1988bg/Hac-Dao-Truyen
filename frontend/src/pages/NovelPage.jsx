@@ -13,7 +13,7 @@ import {
   getLastReadForSlug, fmtChapterLabel, getReadChapters, getStoredEdition, setStoredEdition,
 } from '../utils/readingHistory'
 import { fmtTimeAgo, fmtNumber, fmtChapterDate, isRecentChapter, fmtNovelTitle, cleanAuthor } from '../utils/format'
-import { splitGenres } from '../utils/genreLabels'
+import { splitGenres, splitTags } from '../utils/genreLabels'
 import SynopsisPanel from '../components/SynopsisPanel'
 import NovelRating from '../components/NovelRating'
 import {
@@ -204,6 +204,14 @@ function NovelPageContent({ slug }) {
               {chapterCountLabel(novel)}
             </span>
           </div>
+          {/* Tag (migration 020): motif, tính cách nhân vật chính, văn phong — bấm để tìm truyện cùng tag */}
+          {splitTags(novel.tags).length > 0 && (
+            <div className="novel-hero__tags">
+              {splitTags(novel.tags).slice(0, 12).map(t => (
+                <Link key={t} to={`/epub?q=${encodeURIComponent(t)}`} className="novel-hero__tag">#{t}</Link>
+              ))}
+            </div>
+          )}
           {novel.last_translated_at && (
             <div className="novel-hero__meta">
               Cập nhật {fmtTimeAgo(novel.last_translated_at)}

@@ -54,3 +54,9 @@ test('chapter catalog keeps one canonical row per number and puts notes last', (
   ])
   assert.deepEqual(catalog.map(getCatalogChapterNumber), [1, 2, null, null])
 })
+
+test('splitTags: tách, bỏ trùng không phân biệt hoa thường, bỏ rỗng', async () => {
+  const { splitTags } = await import('../src/utils/genreLabels.js')
+  assert.deepEqual(splitTags('Hệ Thống, hệ thống ,  Vô  Sỉ,,'), ['Hệ Thống', 'Vô Sỉ'])
+  assert.deepEqual(splitTags(null), [])
+})

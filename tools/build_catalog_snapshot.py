@@ -54,7 +54,7 @@ SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,199}$")
 INDEX_FIELDS = [
     "slug", "title", "original_title", "author", "genre", "status",
     "total_chapters", "chapter_count", "views", "updated_at", "has_epub",
-    "rating", "rating_count",
+    "rating", "rating_count", "tags",
 ]
 # cover_url KHÔNG nằm trong index (≈70 byte × 28,5k truyện ≈ 2 MB thô): ảnh bìa
 # đến từ bước "làm đầy" /api/novels?slugs=... cho đúng trang đang hiển thị.
@@ -126,7 +126,7 @@ def r2_put_file(path: Path, key: str, runner=run) -> None:
 # ── Đọc D1 ─────────────────────────────────────────────────────────────────────
 
 NOVEL_COLS = ("slug, title, original_title, author, genre, status, total_chapters, {cc} AS chapter_count, "
-              "views, updated_at, has_epub, rating_sum, rating_count, glossary_count")
+              "views, updated_at, has_epub, rating_sum, rating_count, glossary_count, {tg} AS tags")
 
 
 def fetch_published_novels(runner=run, page_size: int = PAGE_SIZE) -> list[dict]:
@@ -134,6 +134,7 @@ def fetch_published_novels(runner=run, page_size: int = PAGE_SIZE) -> list[dict]
     tổng rows_read ≈ số truyện. Cột chapter_count (migration 014) có thể chưa
     có trên production → thử lại với 0."""
     cc = "chapter_count"
+    tg = "tags"  # migration 020 — chưa có cột thì lùi về ''
     rows: list[dict] = []
     last = ""
     while True:
@@ -141,13 +142,16 @@ def fetch_published_novels(runner=run, page_size: int = PAGE_SIZE) -> list[dict]
             raise ValueError(f"slug bất thường khi phân trang: {last!r}")
         # `+published = 1` ngăn SQLite chọn index (published, ...) rồi sort tạm;
         # buộc đi thẳng theo PK `slug > ? ORDER BY slug` (1 lượt ~28,5k rows).
-        sql = (f"SELECT {NOVEL_COLS.format(cc=cc)} FROM novels "
+        sql = (f"SELECT {NOVEL_COLS.format(cc=cc, tg=tg)} FROM novels "
                f"WHERE +published = 1 AND slug > '{last}' ORDER BY slug LIMIT {int(page_size)};")
         try:
             batch = d1_select(sql, runner)
         except RuntimeError as e:
             if cc == "chapter_count" and "chapter_count" in str(e):
                 cc = "0"
+                continue
+            if tg == "tags" and "tags" in str(e):
+                tg = "''"
                 continue
             raise
         rows.extend(batch)
@@ -210,7 +214,7 @@ def build_snapshot(novels: list[dict], translated: dict, now: datetime | None = 
             n["slug"], _str(n.get("title")), _str(n.get("original_title")), _str(n.get("author"), 120),
             _str(n.get("genre"), 200), status, _int(n.get("total_chapters")), _int(n.get("chapter_count")),
             _int(n.get("views")), to_epoch(n.get("updated_at")), has_epub,
-            rating_of(n), _int(n.get("rating_count")),
+            rating_of(n), _int(n.get("rating_count")), _str(n.get("tags"), 300),
         ])
         for s in ("", status):
             if s in STATUSES:
