@@ -1,7 +1,8 @@
 import PropTypes from 'prop-types'
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Languages, Check, X, AlertCircle, ArrowRight, RefreshCw } from 'lucide-react'
+import { Languages, Check, X, AlertCircle, ArrowRight, RefreshCw, Flag, EyeOff, FileSearch } from 'lucide-react'
+import api from '../../api'
 import { fetchAdminGlossarySuggestions, reviewGlossarySuggestion } from '../../engagementApi'
 import { fmtDate } from '../../utils/format'
 import {
@@ -20,6 +21,7 @@ import {
  * (chữ Hán gốc → tên mới) để các chương dịch SAU dùng đúng tên.
  */
 export default function AdminGlossarySuggestions() {
+  const [activeTab, setActiveTab] = useState('suggestions') // 'suggestions' | 'reports' | 'qa'
   const [status, setStatus] = useState('pending')
   const [slugInput, setSlugInput] = useState('')
   const [slug, setSlug] = useState('')
@@ -66,14 +68,37 @@ export default function AdminGlossarySuggestions() {
     <div className="animate-fade-in">
       <div style={{ marginBottom: '1.25rem' }}>
         <h1 className="page-title" style={{ fontSize: '1.7rem', display: 'flex', alignItems: 'center', gap: '10px' }}>
-          <Languages size={24} /> Góp ý name
+          <Languages size={24} /> Kiểm duyệt Name &amp; Cộng đồng
         </h1>
         <p className="page-subtitle" style={{ fontSize: '0.92rem', lineHeight: 1.55 }}>
-          Người đọc đề xuất sửa tên/cụm từ dịch sai. <strong>Duyệt</strong> = thêm quy tắc thay thế công khai
-          cho truyện — mọi người đọc thấy ngay, không cần dịch lại chương. Nếu có chữ Hán gốc, có thể tick
-          <strong> “Ghi luôn vào glossary”</strong> để các chương dịch sau dùng đúng tên.
+          Duyệt góp ý name của người đọc, xử lý báo cáo bình luận vi phạm và xem báo cáo nhất quán tên riêng từ <code>tools/name_consistency.py</code>.
         </p>
       </div>
+
+      {/* Tab chuyển nhanh: Góp ý Name | Báo cáo bình luận | Name QA */}
+      <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '1.25rem', flexWrap: 'wrap', borderBottom: '1px solid var(--border-panel)', paddingBottom: '0.75rem' }}>
+        {[
+          { key: 'suggestions', label: 'Góp ý name', icon: <Languages size={15} /> },
+          { key: 'reports', label: 'Báo cáo bình luận', icon: <Flag size={15} /> },
+          { key: 'qa', label: 'Nhất quán Name (QA)', icon: <FileSearch size={15} /> },
+        ].map(t => (
+          <button
+            key={t.key}
+            type="button"
+            aria-pressed={activeTab === t.key}
+            className={activeTab === t.key ? 'btn btn-primary' : 'btn btn-secondary'}
+            style={{ fontSize: '0.84rem', minHeight: '38px', gap: '6px' }}
+            onClick={() => setActiveTab(t.key)}
+          >
+            {t.icon} {t.label}
+          </button>
+        ))}
+      </div>
+
+      {activeTab === 'reports' && <AdminCommentReportsPanel />}
+      {activeTab === 'qa' && <NameConsistencyQaPanel />}
+
+      {activeTab === 'suggestions' && (<>
 
       {/* Lọc trạng thái + slug */}
       <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '1rem', flexWrap: 'wrap', alignItems: 'center' }}>
@@ -147,6 +172,141 @@ export default function AdminGlossarySuggestions() {
         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
           {items.map(item => (
             <SuggestionCard key={item.id} item={item} onReviewed={onReviewed} />
+          ))}
+        </div>
+      )}
+      </>)}
+    </div>
+  )
+}
+
+function AdminCommentReportsPanel() {
+  const [reports, setReports] = useState(null)
+  const [busyId, setBusyId] = useState(null)
+  const [msg, setMsg] = useState('')
+
+  const loadReports = useCallback(() => {
+    setReports(null)
+    api.get('/admin/comment-reports', { params: { status: 'pending' } })
+      .then(res => setReports(Array.isArray(res.data) ? res.data : []))
+      .catch(() => setReports([]))
+  }, [])
+
+  useEffect(() => { loadReports() }, [loadReports])
+
+  const resolve = async (id, action) => {
+    setBusyId(id)
+    setMsg('')
+    try {
+      await api.post(`/admin/comment-reports/${id}/resolve`, { action })
+      setMsg(action === 'hide' ? 'Đã ẩn bình luận và đóng báo cáo.' : 'Đã bỏ qua báo cáo.')
+      setReports(list => (list || []).filter(r => r.id !== id))
+    } catch {
+      setMsg('Xử lý báo cáo thất bại.')
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+      {msg && <div className="glass-panel" role="status" style={{ padding: '0.75rem 1rem', color: '#6ee7b7', fontSize: '0.86rem' }}>{msg}</div>}
+      {reports === null ? (
+        <div className="glass-panel" style={{ padding: '1.25rem', color: 'var(--text-muted)' }}>Đang tải báo cáo bình luận...</div>
+      ) : reports.length === 0 ? (
+        <div className="glass-panel" style={{ padding: '1.25rem', color: 'var(--text-muted)' }}>Không có báo cáo bình luận nào chờ xử lý.</div>
+      ) : (
+        reports.map(r => (
+          <div key={r.id} className="glass-panel" style={{ padding: '1rem', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', fontSize: '0.82rem', color: 'var(--text-muted)' }}>
+              <strong>{r.author_name || 'Ẩn danh'}</strong>
+              <span>· Truyện: <Link to={`/novel/${r.slug}`}>{r.slug}</Link> (Ch. {r.chapter ?? 0})</span>
+              <span>· Lý do: <strong style={{ color: '#fbbf24' }}>{r.reason}</strong></span>
+            </div>
+            <div style={{ padding: '0.65rem 0.85rem', borderRadius: '8px', background: 'rgba(255,255,255,0.04)', fontSize: '0.88rem', whiteSpace: 'pre-wrap' }}>
+              {r.content || '(Bình luận đã bị xoá)'}
+            </div>
+            <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end' }}>
+              <button type="button" className="btn btn-secondary" style={{ minHeight: '36px', fontSize: '0.82rem' }} disabled={busyId === r.id} onClick={() => resolve(r.id, 'dismiss')}>
+                <X size={14} /> Bỏ qua
+              </button>
+              <button type="button" className="btn btn-primary" style={{ minHeight: '36px', fontSize: '0.82rem' }} disabled={busyId === r.id} onClick={() => resolve(r.id, 'hide')}>
+                <EyeOff size={14} /> Ẩn bình luận
+              </button>
+            </div>
+          </div>
+        ))
+      )}
+    </div>
+  )
+}
+
+function NameConsistencyQaPanel() {
+  const [rawJson, setRawJson] = useState('')
+  const [parsed, setParsed] = useState(null)
+  const [parseErr, setParseErr] = useState('')
+
+  const parseReport = (text) => {
+    setRawJson(text)
+    setParseErr('')
+    if (!text.trim()) { setParsed(null); return }
+    try {
+      const obj = JSON.parse(text)
+      setParsed(obj)
+    } catch {
+      setParsed(null)
+      setParseErr('JSON không hợp lệ — hãy xuất bằng: python tools/name_consistency.py --novel <slug> --json')
+    }
+  }
+
+  const handleFile = (e) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+    file.text().then(parseReport).catch(() => setParseErr('Không đọc được file.'))
+  }
+
+  const issues = Array.isArray(parsed?.issues)
+    ? parsed.issues
+    : (Array.isArray(parsed?.suspects) ? parsed.suspects : (Array.isArray(parsed) ? parsed : []))
+
+  return (
+    <div className="glass-panel" style={{ padding: '1.25rem', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+      <p style={{ margin: 0, fontSize: '0.86rem', color: 'var(--text-muted)', lineHeight: 1.5 }}>
+        Chạy <code>python tools/name_consistency.py --novel &lt;slug&gt; --json &gt; report.json</code> rồi nạp file hoặc dán JSON vào đây để rà soát nhanh tên riêng dịch lệch.
+      </p>
+      <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', alignItems: 'center' }}>
+        <input type="file" accept=".json,application/json" onChange={handleFile} aria-label="Chọn file JSON báo cáo nhất quán name" />
+      </div>
+      <textarea
+        className="input-field"
+        rows={5}
+        placeholder="Hoặc dán trực tiếp JSON kết quả từ tools/name_consistency.py..."
+        value={rawJson}
+        onChange={e => parseReport(e.target.value)}
+        style={{ fontFamily: 'monospace', fontSize: '0.8rem' }}
+      />
+      {parseErr && <div style={{ color: '#fca5a5', fontSize: '0.84rem' }} role="alert">{parseErr}</div>}
+      {parsed && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+          <div style={{ fontSize: '0.86rem', fontWeight: 600 }}>
+            Phát hiện {issues.length} mục cần rà soát
+            {parsed.novel && <> · <Link to={`/admin/novels/${parsed.novel}`}>Mở Glossary {parsed.novel}</Link></>}
+          </div>
+          {issues.slice(0, 60).map((it, idx) => (
+            <div key={idx} style={{ padding: '0.65rem 0.85rem', borderRadius: '8px', border: '1px solid var(--border-panel)', fontSize: '0.84rem' }}>
+              <strong>{it.expected || it.vi || it.term || `#${idx + 1}`}</strong>
+              {it.zh && <span style={{ marginLeft: '8px', color: 'var(--accent)' }} lang="zh">({it.zh})</span>}
+              {Array.isArray(it.variants) && it.variants.length > 0 && (
+                <div style={{ color: 'var(--text-muted)', marginTop: '4px' }}>
+                  Biến thể nghi ngờ: {it.variants.map(v => (typeof v === 'string' ? v : `${v.text || v.vi} (${v.count || 1})`)).join(', ')}
+                </div>
+              )}
+              {Number.isFinite(it.missing_chapters) && (
+                <div style={{ color: 'var(--text-muted)', marginTop: '2px' }}>
+                  Lệch ở {it.missing_chapters} chương
+                </div>
+              )}
+            </div>
           ))}
         </div>
       )}

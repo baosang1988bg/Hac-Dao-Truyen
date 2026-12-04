@@ -33,6 +33,7 @@ const EpubReader = lazyWithReload(() => import('./pages/EpubReader'))
 const EpubCatalogPage = lazyWithReload(() => import('./pages/EpubCatalogPage'))
 const AuthorPage = lazyWithReload(() => import('./pages/AuthorPage'))
 const WaitingQueuePage = lazyWithReload(() => import('./pages/WaitingQueuePage'))
+const NotFoundPage = lazyWithReload(() => import('./pages/NotFoundPage'))
 const PrivacyPage = lazyWithReload(() => import('./pages/PrivacyPage'))
 const AdminDashboard = lazyWithReload(() => import('./pages/admin/AdminDashboard'))
 const AdminNovels = lazyWithReload(() => import('./pages/admin/AdminNovels'))
@@ -182,9 +183,8 @@ function App() {
         <Route path="/tac-gia/:author" element={lazyPage(<AuthorPage />)} />
         <Route path="/cho-dich" element={lazyPage(<WaitingQueuePage />)} />
         <Route path="/chinh-sach-bao-mat" element={lazyPage(<PrivacyPage />)} />
+        <Route path="*" element={lazyPage(<NotFoundPage />)} />
       </Route>
-
-      <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
     </AppErrorBoundary>
     </Suspense>

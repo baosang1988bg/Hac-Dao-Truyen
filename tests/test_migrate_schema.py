@@ -293,17 +293,13 @@ def test_rejects_drift_index_with_different_definition():
 
 def test_rejects_drift_unexpected_foreign_key_not_in_desired_schema():
     """Drift: DB thật có FK trên comments.chapter (không có trong schema chuẩn)."""
+    import re
     conn = db()
-    drifted = CURRENT_SCHEMA.replace(
-        "CREATE TABLE IF NOT EXISTS comments (\n  id         INTEGER PRIMARY KEY AUTOINCREMENT,\n"
-        "  user_id    INTEGER NOT NULL,\n  slug       TEXT NOT NULL,\n  chapter    INTEGER,\n"
-        "  content    TEXT NOT NULL,\n  created_at TEXT DEFAULT (datetime('now')),\n"
-        "  FOREIGN KEY (user_id) REFERENCES users(id),\n  FOREIGN KEY (slug) REFERENCES novels(slug)\n);",
-        "CREATE TABLE IF NOT EXISTS comments (\n  id         INTEGER PRIMARY KEY AUTOINCREMENT,\n"
-        "  user_id    INTEGER NOT NULL,\n  slug       TEXT NOT NULL,\n  chapter    INTEGER,\n"
-        "  content    TEXT NOT NULL,\n  created_at TEXT DEFAULT (datetime('now')),\n"
-        "  FOREIGN KEY (user_id) REFERENCES users(id),\n  FOREIGN KEY (slug) REFERENCES novels(slug),\n"
-        "  FOREIGN KEY (chapter) REFERENCES chapters(id)\n);",
+    drifted = re.sub(
+        r"(CREATE TABLE IF NOT EXISTS comments \([^;]*FOREIGN KEY \(slug\) REFERENCES novels\(slug\))(\n\);)",
+        r"\1,\n  FOREIGN KEY (chapter) REFERENCES chapters(id)\2",
+        CURRENT_SCHEMA,
+        count=1,
     )
     assert drifted != CURRENT_SCHEMA
     conn.executescript(drifted)

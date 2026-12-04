@@ -39,6 +39,10 @@ export default {
     if (url.pathname === '/sitemap.xml' && (request.method === 'GET' || request.method === 'HEAD')) {
       return sitemapResponse(request, url, env, ctx);
     }
+    const sitemapShardMatch = url.pathname.match(/^\/sitemaps\/(static|novels-(\d+))\.xml$/);
+    if (sitemapShardMatch && (request.method === 'GET' || request.method === 'HEAD')) {
+      return sitemapShardResponse(request, url, env, ctx, sitemapShardMatch[1], sitemapShardMatch[2]);
+    }
 
     // ── Static assets + SPA fallback ────────────────────────────────────
     const assetRes = await env.ASSETS.fetch(request);
@@ -103,6 +107,8 @@ function siteOrigin(url, env) {
 }
 
 function robotsTxt(url, env) {
+  const origin = siteOrigin(url, env);
+  const aiBots = ['GPTBot', 'ClaudeBot', 'CCBot', 'Bytespider', 'Amazonbot'];
   const body = [
     'User-agent: *',
     'Allow: /',
@@ -110,9 +116,12 @@ function robotsTxt(url, env) {
     'Disallow: /admin',
     'Disallow: /login',
     'Disallow: /account',
+    'Disallow: /library',
+    'Disallow: /lich-su',
     'Disallow: /api/',
     '',
-    `Sitemap: ${siteOrigin(url, env)}/sitemap.xml`,
+    ...aiBots.flatMap(bot => [`User-agent: ${bot}`, 'Disallow: /', '']),
+    `Sitemap: ${origin}/sitemap.xml`,
     '',
   ].join('\n');
   return new Response(body, {
@@ -150,6 +159,28 @@ async function allowPublicRequest(request, env) {
   }
 }
 
+// Chống kéo hàng loạt EPUB nguyên cuốn (mặc định 5/phút qua binding hoặc 10/giờ fallback).
+async function allowEpubRequest(request, env) {
+  const key = `epub:${clientIp(request)}`;
+  try {
+    const binding = env.EPUB_RATE_LIMITER;
+    return binding ? (await binding.limit({ key })).success : checkRateLimit(key, 3600_000, 10);
+  } catch {
+    return checkRateLimit(key, 3600_000, 10);
+  }
+}
+
+// Chống script cào hàng trăm chương/phút (ngưỡng 120/phút/IP — thoải mái cho người đọc thật + tải offline 10 chương).
+async function allowChapterReadRequest(request, env) {
+  const key = `chapter:${clientIp(request)}`;
+  try {
+    const binding = env.CHAPTER_RATE_LIMITER;
+    return binding ? (await binding.limit({ key })).success : checkRateLimit(key, 60_000, 120);
+  } catch {
+    return checkRateLimit(key, 60_000, 120);
+  }
+}
+
 // /sitemap.xml đọc tới 5000 dòng D1 → KHÔNG đi qua cachedJsonResponse (helper
 // đó bypass cache khi HEAD/Authorization, ai cũng ép được đọc D1 mỗi lượt).
 // Ở đây: cache key cố định (URL không query, GET), bỏ qua Authorization (nội
@@ -176,7 +207,7 @@ async function sitemapResponse(request, url, env, ctx) {
       headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Retry-After': '60', 'Cache-Control': 'no-store' },
     });
   }
-  const fresh = await sitemapXml(url, env);
+  const fresh = await sitemapXml(url, env, ctx);
   fresh.headers.set('Cache-Control', `public, max-age=${SITEMAP_TTL}, s-maxage=${SITEMAP_TTL}`);
   if (cache && fresh.ok) {
     const put = cache.put(cacheKey, fresh.clone()).catch(err => {
@@ -187,8 +218,27 @@ async function sitemapResponse(request, url, env, ctx) {
   return finish(fresh, cache ? 'MISS' : 'UNAVAILABLE');
 }
 
-async function sitemapXml(url, env) {
+async function sitemapXml(url, env, ctx = null) {
   const origin = siteOrigin(url, env);
+  // Ưu tiên R2 Catalog Snapshot (0 lượt đọc D1, phủ đủ 28.500+ truyện qua Sitemap Index).
+  const manifest = await loadCatalogManifest(env, ctx).catch(() => null);
+  const totalNovels = Number(manifest?.stats?.total_novels) || Number(manifest?.total_novels) || 0;
+  if (manifest && manifest.version && totalNovels > 0) {
+    const shards = Math.max(1, Math.ceil(totalNovels / SITEMAP_MAX_NOVELS));
+    const lastmod = toLastmod(manifest.generated_at || '');
+    const locs = [
+      `${origin}/sitemaps/static.xml`,
+      ...Array.from({ length: shards }, (_, i) => `${origin}/sitemaps/novels-${i}.xml`),
+    ];
+    const body = '<?xml version="1.0" encoding="UTF-8"?>\n'
+      + '<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+      + locs.map(loc => `  <sitemap><loc>${escapeXml(loc)}</loc>${lastmod ? `<lastmod>${lastmod}</lastmod>` : ''}</sitemap>`).join('\n')
+      + '\n</sitemapindex>\n';
+    return new Response(body, {
+      headers: { 'Content-Type': 'application/xml; charset=utf-8', 'Cache-Control': 'public, max-age=86400' },
+    });
+  }
+  // Fallback D1 khi chưa có catalog snapshot trên R2 (giữ nguyên hành vi cũ).
   // idx_novels_published_updated (migration 012) → đọc theo thứ tự, dừng ở LIMIT.
   const { results } = await env.DB.prepare(`
     SELECT slug, updated_at FROM novels
@@ -200,6 +250,7 @@ async function sitemapXml(url, env) {
     { loc: `${origin}/`, changefreq: 'daily' },
     { loc: `${origin}/cap-nhat`, changefreq: 'daily' },
     { loc: `${origin}/epub`, changefreq: 'weekly' },
+    { loc: `${origin}/cho-dich`, changefreq: 'daily' },
     { loc: `${origin}/library`, changefreq: 'weekly' },
     { loc: `${origin}/chinh-sach-bao-mat`, changefreq: 'yearly' },
   ];
@@ -217,6 +268,86 @@ async function sitemapXml(url, env) {
   return new Response(body, {
     headers: { 'Content-Type': 'application/xml; charset=utf-8', 'Cache-Control': 'public, max-age=86400' },
   });
+}
+
+function buildUrlsetXml(entries) {
+  const body = '<?xml version="1.0" encoding="UTF-8"?>\n'
+    + '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+    + entries.map(e => '  <url><loc>' + escapeXml(e.loc) + '</loc>'
+      + (e.lastmod ? `<lastmod>${e.lastmod}</lastmod>` : '')
+      + (e.changefreq ? `<changefreq>${e.changefreq}</changefreq>` : '')
+      + '</url>').join('\n')
+    + '\n</urlset>\n';
+  return new Response(body, {
+    headers: { 'Content-Type': 'application/xml; charset=utf-8', 'Cache-Control': `public, max-age=${SITEMAP_TTL}, s-maxage=${SITEMAP_TTL}` },
+  });
+}
+
+async function sitemapShardResponse(request, url, env, ctx, shardName, pageStr) {
+  const isHead = request.method === 'HEAD';
+  const finish = (res, status) => {
+    const out = new Response(isHead ? null : res.body, res);
+    out.headers.set('X-Worker-Cache', status);
+    return out;
+  };
+  const cache = globalThis.caches?.default;
+  const cacheKey = new Request(`${url.origin}/sitemaps/${shardName}.xml`, { method: 'GET' });
+  if (cache) {
+    try {
+      const cached = await cache.match(cacheKey);
+      if (cached) return finish(cached, 'HIT');
+    } catch { /* bỏ qua */ }
+  }
+  if (!(await allowPublicRequest(request, env))) {
+    return new Response('Too many requests', {
+      status: 429,
+      headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Retry-After': '60', 'Cache-Control': 'no-store' },
+    });
+  }
+  const origin = siteOrigin(url, env);
+  let fresh;
+  if (shardName === 'static') {
+    fresh = buildUrlsetXml([
+      { loc: `${origin}/`, changefreq: 'daily' },
+      { loc: `${origin}/cap-nhat`, changefreq: 'daily' },
+      { loc: `${origin}/epub`, changefreq: 'weekly' },
+      { loc: `${origin}/cho-dich`, changefreq: 'daily' },
+      { loc: `${origin}/chinh-sach-bao-mat`, changefreq: 'yearly' },
+    ]);
+  } else {
+    const pageIdx = parseInt(pageStr, 10);
+    const manifest = await loadCatalogManifest(env, ctx).catch(() => null);
+    if (!manifest || !manifest.version || !Number.isInteger(pageIdx) || pageIdx < 0 || pageIdx > 50) {
+      return new Response('Not found', { status: 404, headers: { 'Cache-Control': 'no-store' } });
+    }
+    const obj = await env.CHAPTERS?.get(`catalog/index-${manifest.version}.json`);
+    if (!obj) return new Response('Not found', { status: 404, headers: { 'Cache-Control': 'no-store' } });
+    let data;
+    try { data = await obj.json(); } catch { return new Response('Not found', { status: 404 }); }
+    const fields = Array.isArray(data?.fields) ? data.fields : [];
+    const rows = Array.isArray(data?.rows) ? data.rows : [];
+    const slugCol = fields.indexOf('slug');
+    const updatedCol = fields.indexOf('updated_at');
+    const start = pageIdx * SITEMAP_MAX_NOVELS;
+    if (slugCol < 0 || start >= rows.length) {
+      return new Response('Not found', { status: 404, headers: { 'Cache-Control': 'no-store' } });
+    }
+    const slice = rows.slice(start, start + SITEMAP_MAX_NOVELS);
+    const entries = [];
+    for (const row of slice) {
+      const slug = String(row?.[slugCol] || '');
+      if (!slug || !SLUG_RE.test(slug)) continue;
+      const epoch = updatedCol >= 0 ? Number(row?.[updatedCol]) : 0;
+      const lastmod = Number.isFinite(epoch) && epoch > 0 ? new Date(epoch * 1000).toISOString().slice(0, 10) : '';
+      entries.push({ loc: `${origin}/novel/${slug}`, lastmod });
+    }
+    fresh = buildUrlsetXml(entries);
+  }
+  if (cache && fresh.ok) {
+    const put = cache.put(cacheKey, fresh.clone()).catch(() => {});
+    if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(put); else await put;
+  }
+  return finish(fresh, cache ? 'MISS' : 'UNAVAILABLE');
 }
 
 function escapeHtmlAttr(value) {
@@ -557,9 +688,16 @@ async function handleApi(request, url, env, ctx) {
     return cachedJsonResponse(request, ctx, 300, () => getNovel(env, novelMatch[1], request, ctx), { sMaxAge: 900 });
   }
 
-  // GET /api/novels/:slug/epub — tải EPUB đã build (upload lên R2 bởi migrate)
+  // GET /api/novels/:slug/epub — tải EPUB đã build (có rate-limit riêng chống kéo hàng loạt 28k file)
   const epubMatch = path.match(/^\/api\/novels\/([^/]+)\/epub$/);
   if (epubMatch && method === 'GET') {
+    if (!(await allowEpubRequest(request, env))) {
+      return jsonResponse(
+        { error: 'Bạn đang tải EPUB quá nhanh, vui lòng thử lại sau ít phút.' },
+        429,
+        { 'Retry-After': '60', 'Cache-Control': 'no-store' },
+      );
+    }
     return getEpub(env, epubMatch[1], ctx);
   }
 
@@ -691,6 +829,13 @@ async function handleApi(request, url, env, ctx) {
   // trong syncNovelBatch (chỉ colo hiện tại) — colo khác cũ tối đa 1 giờ.
   const chapterMatch = path.match(/^\/api\/novels\/([^/]+)\/chapters\/(.+)$/);
   if (chapterMatch && method === 'GET') {
+    if (!(await allowChapterReadRequest(request, env))) {
+      return jsonResponse(
+        { error: 'Quá nhiều lượt đọc chương trong thời gian ngắn, vui lòng thử lại sau.' },
+        429,
+        { 'Retry-After': '60', 'Cache-Control': 'no-store' },
+      );
+    }
     const chSlug = chapterMatch[1];
     let identifier;
     try { identifier = decodeURIComponent(chapterMatch[2]); }
@@ -5020,60 +5165,47 @@ async function commentsList(env, slug, url, request = null) {
   const viewer = request ? await getUserFromRequest(request, env) : null;
 
   try {
-    // V2 query: top-level comments (parent_id IS NULL), ghim lên đầu, ẩn hidden=1.
+    // V2 query: lấy cả bình luận gốc, trả lời và trạng thái liked_by_me trong
+    // MỘT truy vấn D1 duy nhất (giảm tối đa số query D1), rồi gom cây 1 cấp ở JS.
     const whereChap = chapNum !== null ? 'AND c.chapter = ?' : '';
-    const binds = chapNum !== null ? [slug, chapNum] : [slug];
-    const { results: roots } = await env.DB.prepare(`
+    const likedExpr = viewer
+      ? `EXISTS (SELECT 1 FROM comment_reactions cr WHERE cr.comment_id = c.id AND cr.user_id = ?)`
+      : '0';
+    const binds = [];
+    if (viewer) binds.push(viewer.id);
+    binds.push(slug);
+    if (chapNum !== null) binds.push(chapNum);
+    const { results: rows } = await env.DB.prepare(`
       SELECT c.id, c.user_id, u.name AS user_name, c.chapter, c.content, c.created_at,
              c.parent_id, c.reading_chapter, c.pinned_at,
              COALESCE(c.likes_count, 0) AS likes_count,
-             COALESCE((SELECT SUM(rp.chapters_read) FROM reading_progress rp WHERE rp.user_id = c.user_id), 0) AS user_chapters_read
+             COALESCE((SELECT SUM(rp.chapters_read) FROM reading_progress rp WHERE rp.user_id = c.user_id), 0) AS user_chapters_read,
+             ${likedExpr} AS liked_by_me
       FROM comments c JOIN users u ON u.id = c.user_id
-      WHERE c.slug = ? ${whereChap} AND c.parent_id IS NULL AND COALESCE(c.hidden, 0) = 0
+      WHERE c.slug = ? ${whereChap} AND COALESCE(c.hidden, 0) = 0
       ORDER BY (c.pinned_at IS NOT NULL) DESC, c.pinned_at DESC, c.id DESC
-      LIMIT 100
+      LIMIT 300
     `).bind(...binds).all();
 
-    const list = roots || [];
-    if (!list.length) return jsonResponse([]);
+    const allRows = rows || [];
+    if (!allRows.length) return jsonResponse([]);
 
-    const rootIds = list.map(r => r.id);
-    const placeholders = rootIds.map(() => '?').join(',');
-    const { results: replyRows } = await env.DB.prepare(`
-      SELECT c.id, c.user_id, u.name AS user_name, c.chapter, c.content, c.created_at,
-             c.parent_id, c.reading_chapter,
-             COALESCE(c.likes_count, 0) AS likes_count,
-             COALESCE((SELECT SUM(rp.chapters_read) FROM reading_progress rp WHERE rp.user_id = c.user_id), 0) AS user_chapters_read
-      FROM comments c JOIN users u ON u.id = c.user_id
-      WHERE c.parent_id IN (${placeholders}) AND COALESCE(c.hidden, 0) = 0
-      ORDER BY c.id ASC
-      LIMIT 300
-    `).bind(...rootIds).all();
-
-    const allIds = [...rootIds, ...(replyRows || []).map(r => r.id)];
-    const likedSet = new Set();
-    if (viewer && allIds.length) {
-      try {
-        const lp = allIds.map(() => '?').join(',');
-        const { results: likedRows } = await env.DB.prepare(`
-          SELECT comment_id FROM comment_reactions WHERE user_id = ? AND comment_id IN (${lp})
-        `).bind(viewer.id, ...allIds).all();
-        for (const row of likedRows || []) likedSet.add(row.comment_id);
-      } catch { /* bảng comment_reactions chưa có → bỏ qua */ }
-    }
+    const roots = allRows.filter(r => r.parent_id == null).slice(0, 100);
+    const rootSet = new Set(roots.map(r => r.id));
+    const replyRows = allRows.filter(r => r.parent_id != null && rootSet.has(r.parent_id)).reverse();
 
     const repliesByParent = new Map();
-    for (const r of replyRows || []) {
+    for (const r of replyRows) {
       const arr = repliesByParent.get(r.parent_id) || [];
-      arr.push({ ...r, liked_by_me: likedSet.has(r.id) });
+      arr.push({ ...r, liked_by_me: Boolean(r.liked_by_me) });
       repliesByParent.set(r.parent_id, arr);
     }
 
-    const shaped = list.map(c => {
+    const shaped = roots.map(c => {
       const replies = repliesByParent.get(c.id) || [];
       return {
         ...c,
-        liked_by_me: likedSet.has(c.id),
+        liked_by_me: Boolean(c.liked_by_me),
         replies_count: replies.length,
         replies,
       };

@@ -30,10 +30,10 @@
 | 3.1 Bình luận v2 (Migration 021): bình luận cấp Truyện (`NovelPage`), trả lời 1 cấp, Like, Badge "Đang đọc Ch. N", Ghim & Báo cáo | 3 | ✅ Xong | `021_comments_v2.sql` + Worker + `ChapterComments.jsx` + `NovelPage.jsx` |
 | 3.2 Trang "Truyện Chờ Dịch" (`/cho-dich`) + Vote ưu tiên (Migration 022) + nút "Yêu cầu dịch" trên BXH nguồn Trung | 3 | ✅ Xong | `022_novel_request_votes.sql` + `WaitingQueuePage.jsx` + `ExternalRankingsSection.jsx` |
 | 3.3 *(Tuỳ chọn)* Cảnh giới đọc truyện từ dữ liệu thật (`read_chapters` + góp ý name) | 3 | ✅ Xong | `readerRealm.js` + `AccountPage.jsx` + badge bình luận |
-| 4.1 Sitemap Index phủ toàn bộ 28.498 truyện từ R2 Catalog Snapshot (0 lượt đọc D1) + chặn AI bots trong `robots.txt` | 4 | ⬜ Chưa làm | Học từ TruyenTrung |
-| 4.2 Trang 404 riêng (`NotFoundPage.jsx`) thay cho redirect về `/` | 4 | ⬜ Chưa làm | SEO + UX |
-| 4.3 Bảo vệ nội dung: rate-limit EPUB/chapter + `@media print` | 4 | ⬜ Chưa làm | Kế hoạch 08/14 + TruyenOn |
-| 4.4 UI Admin còn nợ: nút Takedown/Restore, duyệt báo cáo bình luận, xem cảnh báo `name_consistency` | 4 | ⬜ Chưa làm | API takedown đã có |
+| 4.1 Sitemap Index phủ toàn bộ 28.498 truyện từ R2 Catalog Snapshot (0 lượt đọc D1) + chặn AI bots trong `robots.txt` | 4 | ✅ Xong | `src/index.js` + `wrangler.jsonc` |
+| 4.2 Trang 404 riêng (`NotFoundPage.jsx`) thay cho redirect về `/` | 4 | ✅ Xong | `NotFoundPage.jsx` + `App.jsx` |
+| 4.3 Bảo vệ nội dung: rate-limit EPUB/chapter + `@media print` | 4 | ✅ Xong | `src/index.js` + `wrangler.jsonc` + `novel-reader.css` |
+| 4.4 UI Admin còn nợ: nút Takedown/Restore, duyệt báo cáo bình luận, xem cảnh báo `name_consistency` | 4 | ✅ Xong | `AdminNovelDetail.jsx` + `AdminGlossarySuggestions.jsx` |
 
 ---
 

@@ -2,7 +2,7 @@ import { useEffect, useState, useCallback } from 'react';
 import { useParams, Link } from 'react-router-dom'
 import {
   ArrowLeft, BookOpen, Book, Sparkles, ShieldCheck, Zap,
-  FileText, Eye,
+  FileText, Eye, ShieldAlert, RotateCcw,
 } from 'lucide-react'
 import api from '../../api'
 import useTranslationStatus from '../../hooks/useTranslationStatus'
@@ -38,6 +38,9 @@ export default function AdminNovelDetail() {
   const [glossaryCount, setGlossaryCount] = useState(0)
   const [translateCount, setTranslateCount] = useState(5)
   const [activeTab, setActiveTab] = useState(TABS.CHAPTERS)
+  const [takedownReason, setTakedownReason] = useState('')
+  const [takedownBusy, setTakedownBusy] = useState(false)
+  const [takedownMsg, setTakedownMsg] = useState(null)
 
   const fetchData = useCallback(async () => {
     try {
@@ -74,6 +77,24 @@ export default function AdminNovelDetail() {
   }, [slug, chaptersPage, chaptersPages, loadingMore])
 
   useEffect(() => { fetchData() }, [fetchData])
+
+  const handleTakedownToggle = async (action) => {
+    if (takedownBusy) return
+    const label = action === 'takedown' ? 'Gỡ truyện khỏi trang công khai (dữ liệu vẫn giữ nguyên)?' : 'Khôi phục xuất bản truyện này?'
+    if (!window.confirm(label)) return
+    setTakedownBusy(true)
+    setTakedownMsg(null)
+    try {
+      await api.post(`/admin/novels/${slug}/${action}`, action === 'takedown' ? { reason: takedownReason.trim() } : {})
+      setTakedownReason('')
+      setTakedownMsg(action === 'takedown' ? 'Đã gỡ truyện khỏi trang công khai.' : 'Đã khôi phục xuất bản truyện.')
+      await fetchData()
+    } catch (err) {
+      setTakedownMsg(err.response?.data?.error || 'Thao tác thất bại, vui lòng thử lại.')
+    } finally {
+      setTakedownBusy(false)
+    }
+  }
 
   const {
     taskStatus, isRunning, translating, elapsedSec, start, stop,
@@ -130,6 +151,60 @@ export default function AdminNovelDetail() {
                 <Eye size={14} /> Xem trang guest
               </Link>
             </div>
+          </div>
+
+          {/* F03: Xuất bản / Gỡ truyện (Takedown / Restore) */}
+          <div className="glass-panel p-6">
+            <h2 style={sectionTitle}>
+              <ShieldAlert size={18} style={{ color: novel.published === 0 ? '#f87171' : 'var(--accent)' }} />
+              Trạng thái xuất bản
+            </h2>
+            <div style={{ fontSize: '0.84rem', marginBottom: '0.75rem', color: novel.published === 0 ? '#fca5a5' : '#6ee7b7', fontWeight: 600 }}>
+              {novel.published === 0 ? 'Đã gỡ (Takedown — ẩn với khách)' : 'Đang xuất bản công khai'}
+            </div>
+            {novel.published === 0 && novel.takedown_reason && (
+              <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)', margin: '0 0 0.75rem' }}>
+                Lý do: {novel.takedown_reason}
+              </p>
+            )}
+            {novel.published === 0 ? (
+              <button
+                type="button"
+                className="btn btn-primary"
+                style={{ width: '100%', minHeight: '40px', fontSize: '0.84rem' }}
+                disabled={takedownBusy}
+                onClick={() => handleTakedownToggle('restore')}
+              >
+                <RotateCcw size={15} /> {takedownBusy ? 'Đang xử lý...' : 'Khôi phục xuất bản'}
+              </button>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                <input
+                  type="text"
+                  className="input-field"
+                  placeholder="Lý do gỡ (tuỳ chọn, vd DMCA...)"
+                  aria-label="Lý do gỡ truyện"
+                  value={takedownReason}
+                  onChange={e => setTakedownReason(e.target.value)}
+                  maxLength={300}
+                  style={{ fontSize: '0.82rem', minHeight: '38px' }}
+                />
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  style={{ width: '100%', minHeight: '40px', fontSize: '0.84rem', color: '#fca5a5', borderColor: 'rgba(248,113,113,0.35)' }}
+                  disabled={takedownBusy}
+                  onClick={() => handleTakedownToggle('takedown')}
+                >
+                  <ShieldAlert size={15} /> {takedownBusy ? 'Đang xử lý...' : 'Gỡ truyện (Takedown)'}
+                </button>
+              </div>
+            )}
+            {takedownMsg && (
+              <div role="status" style={{ marginTop: '0.6rem', fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+                {takedownMsg}
+              </div>
+            )}
           </div>
         </div>
 
