@@ -5,7 +5,7 @@ import { flushSync } from 'react-dom'
 import { useParams, Link } from 'react-router-dom'
 import {
   ArrowLeft, Play, BookOpen, Search, ArrowUpDown,
-  ChevronDown, ChevronUp, Shield, Heart, BookMarked, RefreshCw,
+  ChevronDown, ChevronUp, Shield, Heart, BookMarked, RefreshCw, Flame, Users, Sparkles,
 } from 'lucide-react'
 import userApi from '../userApi'
 import NovelCover from '../components/NovelCover'
@@ -21,7 +21,13 @@ import {
   normalizeEditionCode, chapterListPath, withEditionQuery, DEFAULT_EDITION_CODE,
 } from '../utils/chapters'
 import { fetchEditions } from '../engagementApi'
-import { useCachedGet } from '../utils/apiCache'
+import { useCachedGet, getPublicCatalog } from '../utils/apiCache'
+import { findNovelsByAuthor, findSimilarNovels, isMeaningfulAuthor } from '../utils/catalog'
+import { normalizeViewRankings } from '../utils/engagement'
+import LazyMount from '../components/LazyMount'
+import SectionHeader from '../components/ui/SectionHeader'
+import NovelGrid from '../components/ui/NovelGrid'
+import { isNovelCompleted } from '../utils/novelStatus'
 import { runWhenIdle } from '../utils/idle'
 import useDocumentTitle from '../hooks/useDocumentTitle'
 import ScrollToTopButton from '../components/ui/ScrollToTopButton'
@@ -175,6 +181,10 @@ function NovelPageContent({ slug }) {
   const showStickyCta = Boolean(mainCta) && actionBarPassed
   const MainIcon = mainCta?.icon
 
+  const authorClean = cleanAuthor(novel.author)
+  const authorClickable = isMeaningfulAuthor(authorClean)
+  const showOrigTitle = Boolean(novel.original_title && novel.original_title !== title)
+
   return (
     // hd-page-enter: chỉ opacity (trang chứa nút nổi position:fixed)
     <div className={`container hd-page-enter novel-page${showStickyCta ? ' has-sticky-cta' : ''}`}>
@@ -190,13 +200,37 @@ function NovelPageContent({ slug }) {
         <NovelCover novel={{ ...novel, title }} size="lg" />
         <div className="novel-hero__info">
           <h1 className="novel-hero__title">{title}</h1>
-          <div className="novel-hero__sub">
-            {[novel.original_title !== title ? novel.original_title : '', cleanAuthor(novel.author)].filter(Boolean).join(' • ')}
-          </div>
+          {(showOrigTitle || authorClean) && (
+            <div className="novel-hero__sub">
+              {showOrigTitle && <span>{novel.original_title}</span>}
+              {showOrigTitle && authorClean && <span aria-hidden="true"> • </span>}
+              {authorClean && (
+                authorClickable ? (
+                  <Link
+                    to={`/tac-gia/${encodeURIComponent(authorClean)}`}
+                    className="novel-hero__author-link"
+                    title={`Xem tất cả truyện của ${authorClean}`}
+                  >
+                    {authorClean}
+                  </Link>
+                ) : (
+                  <span>{authorClean}</span>
+                )
+              )}
+            </div>
+          )}
           <div className="novel-hero__badges">
-            {/* Thể loại: tách chuỗi gộp + Việt hoá mã thô (cultivation → Tu Tiên), tối đa 4 badge */}
+            {/* Huy hiệu Top BXH (học từ TruyenTrung — dùng chung cache BXH tuần) */}
+            <NovelRankBadge slug={slug} />
+            {/* Thể loại: bấm sang trang lọc đúng thể loại đó */}
             {splitGenres(novel.genre).slice(0, 4).map(g => (
-              <span key={g} className="novel-hero__badge">{g}</span>
+              <Link
+                key={g}
+                to={`/epub?genre=${encodeURIComponent(g)}`}
+                className="novel-hero__badge novel-hero__badge--link"
+              >
+                {g}
+              </Link>
             ))}
             <span className="novel-hero__badge" style={{
               background: 'rgba(16,185,129,0.1)', color: 'var(--success)', borderColor: 'rgba(16,185,129,0.2)',
@@ -204,11 +238,11 @@ function NovelPageContent({ slug }) {
               {chapterCountLabel(novel)}
             </span>
           </div>
-          {/* Tag (migration 020): motif, tính cách nhân vật chính, văn phong — bấm để tìm truyện cùng tag */}
+          {/* Tag (migration 020): motif, tính cách nhân vật chính, văn phong — bấm để lọc đúng tag */}
           {splitTags(novel.tags).length > 0 && (
             <div className="novel-hero__tags">
               {splitTags(novel.tags).slice(0, 12).map(t => (
-                <Link key={t} to={`/epub?q=${encodeURIComponent(t)}`} className="novel-hero__tag">#{t}</Link>
+                <Link key={t} to={`/epub?tag=${encodeURIComponent(t)}`} className="novel-hero__tag">#{t}</Link>
               ))}
             </div>
           )}
@@ -287,6 +321,11 @@ function NovelPageContent({ slug }) {
       ) : (
         <ChapterList slug={slug} chapters={chapters} epubOnly={epubOnly && !ban} ban={ban} />
       )}
+
+      {/* ── Truyện cùng tác giả & Truyện tương tự (học từ TruyenTrung — 0 lượt đọc D1 từ Catalog R2) ── */}
+      <LazyMount minHeight={120}>
+        <RelatedNovelsSection novel={novel} authorClean={authorClean} />
+      </LazyMount>
 
       {/* Thanh "Đọc tiếp" dính đáy — chỉ hiện trên mobile (CSS) khi thanh hành
           động đã cuộn khuất; nằm ngay trên bottom tab bar. */}
@@ -670,3 +709,92 @@ EditionPicker.propTypes = {
   value: PropTypes.string.isRequired,
   onChange: PropTypes.func.isRequired,
 };
+
+/**
+ * Huy hiệu thứ hạng BXH (học từ TruyenTrung: "Top N Đọc Nhiều Tuần").
+ * Dùng chung cache `/rankings/views?period=week&limit=10` (edge 15p), chỉ hiện
+ * khi truyện thực sự nằm trong Top 10 — không bịa số.
+ */
+function NovelRankBadge({ slug }) {
+  const rankReq = useCachedGet('/rankings/views', { params: { period: 'week', limit: 10 }, ttl: 10 * 60_000 })
+  const rank = useMemo(() => {
+    const items = normalizeViewRankings(rankReq.data).items
+    const idx = items.findIndex(item => item.slug === slug)
+    return idx >= 0 ? idx + 1 : 0
+  }, [rankReq.data, slug])
+
+  if (!rank) return null
+  return (
+    <span className="novel-hero__badge novel-hero__badge--rank" title="Bảng xếp hạng Đọc nhiều tuần này">
+      <Flame size={12} aria-hidden="true" /> Top {rank} Tuần
+    </span>
+  )
+}
+NovelRankBadge.propTypes = {
+  slug: PropTypes.string.isRequired,
+}
+
+/**
+ * Khối "Truyện cùng tác giả" + "Truyện tương tự" (0 lượt đọc D1 từ R2 Catalog).
+ * Chỉ tải khi cuộn tới (<LazyMount>) và tự ẩn từng khối nếu không có kết quả.
+ */
+function RelatedNovelsSection({ novel, authorClean }) {
+  const [related, setRelated] = useState({ sameAuthor: [], similar: [] })
+
+  useEffect(() => {
+    if (!novel?.slug) return undefined
+    let alive = true
+    getPublicCatalog()
+      .then(catalog => {
+        if (!alive) return
+        setRelated({
+          sameAuthor: findNovelsByAuthor(catalog, authorClean, { excludeSlug: novel.slug, limit: 6 }),
+          similar: findSimilarNovels(catalog, novel, { limit: 6 }),
+        })
+      })
+      .catch(() => { /* catalog chưa sẵn sàng → ẩn nhẹ */ })
+    return () => { alive = false }
+  }, [novel, authorClean])
+
+  if (!related.sameAuthor.length && !related.similar.length) return null
+
+  const badgeFor = (n) => {
+    if (n.has_epub === 1 || n.has_epub === true) return { variant: 'epub', label: 'EPUB' }
+    if (isNovelCompleted(n)) return { variant: 'full', label: 'FULL' }
+    return null
+  }
+
+  return (
+    <div className="novel-related-wrap">
+      {related.sameAuthor.length > 0 && (
+        <section className="novel-related-section" data-track-section="novel_same_author">
+          <SectionHeader
+            icon={<Users size={15} style={{ color: 'var(--accent)' }} aria-hidden="true" />}
+            title={`Cùng tác giả ${authorClean}`}
+            href={`/tac-gia/${encodeURIComponent(authorClean)}`}
+            hrefLabel="Xem tất cả"
+          />
+          <NovelGrid novels={related.sameAuthor} cols={{ mobile: 3, tablet: 4, desktop: 6 }} getBadge={badgeFor} />
+        </section>
+      )}
+      {related.similar.length > 0 && (
+        <section className="novel-related-section" data-track-section="novel_similar">
+          <SectionHeader
+            icon={<Sparkles size={15} style={{ color: 'var(--accent)' }} aria-hidden="true" />}
+            title="Truyện tương tự"
+          />
+          <NovelGrid novels={related.similar} cols={{ mobile: 3, tablet: 4, desktop: 6 }} getBadge={badgeFor} />
+        </section>
+      )}
+    </div>
+  )
+}
+RelatedNovelsSection.propTypes = {
+  novel: PropTypes.shape({
+    slug: PropTypes.string,
+    author: PropTypes.string,
+    genre: PropTypes.string,
+    tags: PropTypes.string,
+  }),
+  authorClean: PropTypes.string,
+}

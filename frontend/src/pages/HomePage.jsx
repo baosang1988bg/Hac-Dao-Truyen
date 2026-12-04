@@ -16,6 +16,7 @@ import RecentlyReadSection from './homepage/RecentlyReadSection'
 import TruyThuNoticeSection from './homepage/TruyThuNoticeSection'
 import MonthlyPopularSection from './homepage/MonthlyPopularSection'
 import UpdatesSection from './homepage/UpdatesSection'
+import RecommendedSection from './homepage/RecommendedSection'
 import ExternalRankingsSection from './homepage/ExternalRankingsSection'
 import TruyenTrungRankings from './homepage/TruyenTrungRankings'
 import ViewRankingsSection from './homepage/ViewRankingsSection'
@@ -195,6 +196,7 @@ export default function HomePage() {
   const latest = slot('latest', <LatestChaptersWidget />, 2)
   const notice = slot('notice', <TruyThuNoticeSection />, 1)
   const updates = slot('updates', <UpdatesSection />)
+  const recommended = slot('recommended', lazy(<RecommendedSection />, 0))
   const external = slot('external', lazy(<ExternalRankingsSection />, 320))
   const genresAndAll = slot('all', lazy(
     <>
@@ -246,6 +248,8 @@ export default function HomePage() {
                 <div className="hp-main-col">
                   {/* Recently Updated Table: Bảng Mới Cập Nhật */}
                   {updates}
+                  {/* Gợi ý cá nhân hoá từ lịch sử đọc × Catalog R2 (0 lượt đọc D1) */}
+                  {recommended}
                   {external}
                   {genresAndAll}
                 </div>
@@ -280,6 +284,7 @@ export default function HomePage() {
               {latest}
               {notice}
               {updates}
+              {recommended}
               {rankings}
               {views}
               {genresAndAll}

@@ -1,11 +1,16 @@
 import PropTypes from 'prop-types'
-import { useEffect, useState, useCallback, useRef } from 'react';
-
-import { Search, SearchX, BookMarked, Star, Eye, BookOpen, SlidersHorizontal, X, Clock, AlignLeft } from 'lucide-react';
+import { useEffect, useState, useCallback, useRef } from 'react'
+import { useLocation } from 'react-router-dom'
+import {
+  Search, SearchX, BookMarked, Star, Eye, BookOpen, SlidersHorizontal,
+  X, Clock, AlignLeft, LayoutGrid, List, Hash,
+} from 'lucide-react'
 import { EpubCard } from '../components/EpubCard'
-import { fmtNumber } from '../utils/format';
+import NovelList from '../components/ui/NovelList'
+import { fmtNumber } from '../utils/format'
 import { extractNovels } from '../utils/novelsApi'
-import { cachedGet, peekCache } from '../utils/apiCache'
+import { cachedGet, peekCache, getPublicCatalog } from '../utils/apiCache'
+import { getPopularTags } from '../utils/catalog'
 import { normalizeGenreList, GENRES_URL, GENRES_TTL } from '../utils/genreLabels'
 import { withViewTransition } from '../utils/motion'
 import { trackEvent, trackEventDebounced, trackSearch } from '../utils/analytics'
@@ -26,34 +31,122 @@ const SORT_OPTIONS = [
   { value: 'rating', label: 'Đánh giá cao nhất', icon: Star },
   { value: 'title', label: 'A → Z', icon: AlignLeft },
 ]
+const VALID_SORTS = new Set(SORT_OPTIONS.map(o => o.value))
+
+// Ngưỡng số chương tối thiểu (học từ TruyenTrung /loc-truyen — lọc client-side trên Catalog R2, 0 D1 reads)
+const CHAPTER_THRESHOLDS = [
+  { value: 0, label: 'Tất cả' },
+  { value: 100, label: '100+ chương' },
+  { value: 500, label: '500+ chương' },
+  { value: 1000, label: '1.000+ chương' },
+  { value: 2000, label: '2.000+ chương' },
+]
+
+const CONTENT_MODES = [
+  { value: '', label: 'Tất cả' },
+  { value: 'translated', label: 'Đã dịch online' },
+  { value: 'epub_only', label: 'Chỉ có EPUB' },
+]
+
+function parseFiltersFromSearch(search) {
+  const sp = new URLSearchParams(search || '')
+  const sortRaw = sp.get('sort') || 'updated_at'
+  const statusRaw = sp.get('status') || ''
+  const modeRaw = sp.get('mode') || ''
+  const minRaw = parseInt(sp.get('min_chapters') || '0', 10)
+  const viewRaw = sp.get('view') || 'grid'
+  return {
+    q: sp.get('q') || '',
+    sort: VALID_SORTS.has(sortRaw) ? sortRaw : 'updated_at',
+    genre: sp.get('genre') || '',
+    tag: sp.get('tag') || '',
+    status: statusRaw === 'ongoing' || statusRaw === 'completed' ? statusRaw : '',
+    minChapters: [100, 500, 1000, 2000].includes(minRaw) ? minRaw : 0,
+    contentMode: modeRaw === 'translated' || modeRaw === 'epub_only' ? modeRaw : '',
+    hasEpub: sp.get('has_epub') === '1',
+    view: viewRaw === 'list' ? 'list' : 'grid',
+  }
+}
+
+function buildFilterSearch({ q, sort, genre, tag, status, minChapters, contentMode, hasEpub, view }) {
+  const sp = new URLSearchParams()
+  const qClean = String(q || '').trim()
+  if (qClean.length >= SEARCH_MIN_CHARS) sp.set('q', qClean)
+  if (sort && sort !== 'updated_at') sp.set('sort', sort)
+  if (genre) sp.set('genre', genre)
+  if (tag) sp.set('tag', tag)
+  if (status) sp.set('status', status)
+  if (minChapters > 0) sp.set('min_chapters', String(minChapters))
+  if (contentMode) sp.set('mode', contentMode)
+  if (hasEpub) sp.set('has_epub', '1')
+  if (view === 'list') sp.set('view', 'list')
+  const qs = sp.toString()
+  return qs ? `?${qs}` : ''
+}
 
 /**
- * EpubCatalogPage — Trang khám phá & đọc toàn bộ kho EPUB.
+ * EpubCatalogPage — Trang lọc & khám phá toàn bộ kho truyện (học từ TruyenTrung /loc-truyen).
+ * Hỗ trợ lọc thể loại, #tag, số chương tối thiểu, trạng thái, loại nội dung,
+ * chế độ Lưới/Danh sách và đồng bộ toàn bộ bộ lọc lên URL query.
  * URL: /epub
  */
 export default function EpubCatalogPage() {
+  const location = useLocation()
+  const init = parseFiltersFromSearch(location.search)
+
   const [novels, setNovels]       = useState([])
   const [total, setTotal]         = useState(0)
   const [page, setPage]           = useState(1)
   const [pages, setPages]         = useState(1)
   const [loading, setLoading]     = useState(true)
   const [genres, setGenres]       = useState(() => normalizeGenreList(peekCache(GENRES_URL)))
+  const [popularTags, setPopularTags] = useState([])
 
   // Filter state
-  // ?q= từ link tag ở trang truyện (vd /epub?q=H%E1%BB%87%20Th%E1%BB%91ng)
-  const [q, setQ]               = useState(() => {
-    try { return new URLSearchParams(window.location.search).get('q') || '' } catch { return '' }
-  })
-  const [sort, setSort]         = useState('updated_at')
-  const [genre, setGenre]       = useState('')
-  const [status, setStatus]     = useState('')
-  const [hasEpub, setHasEpub]   = useState(false)
+  const [q, setQ]                   = useState(init.q)
+  const [sort, setSort]             = useState(init.sort)
+  const [genre, setGenre]           = useState(init.genre)
+  const [tag, setTag]               = useState(init.tag)
+  const [status, setStatus]         = useState(init.status)
+  const [minChapters, setMinChapters] = useState(init.minChapters)
+  const [contentMode, setContentMode] = useState(init.contentMode)
+  const [hasEpub, setHasEpub]       = useState(init.hasEpub)
+  const [viewMode, setViewMode]     = useState(init.view)
   const [showFilter, setShowFilter] = useState(false)
 
   const debounceRef = useRef(null)
+  const lastWrittenSearchRef = useRef(location.search)
 
-  // Load genres — dùng chung cache với GenreChips trang chủ; chuẩn hoá nhãn
-  // tiếng Việt (tách chuỗi gộp, "cultivation"→"Tu Tiên", bỏ Unknown/trùng).
+  // Khi điều hướng từ trang khác (vd bấm #tag hoặc badge thể loại ở NovelPage) → cập nhật state theo URL mới.
+  useEffect(() => {
+    if (location.search === lastWrittenSearchRef.current) return
+    lastWrittenSearchRef.current = location.search
+    const next = parseFiltersFromSearch(location.search)
+    setQ(next.q)
+    setSort(next.sort)
+    setGenre(next.genre)
+    setTag(next.tag)
+    setStatus(next.status)
+    setMinChapters(next.minChapters)
+    setContentMode(next.contentMode)
+    setHasEpub(next.hasEpub)
+    setViewMode(next.view)
+  }, [location.search])
+
+  // Đồng bộ bộ lọc lên URL query (replaceState: không tạo trang lịch sử mới & không bắn lại page_view).
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined
+    const nextSearch = buildFilterSearch({ q, sort, genre, tag, status, minChapters, contentMode, hasEpub, view: viewMode })
+    const apply = () => {
+      if (window.location.search === nextSearch) return
+      lastWrittenSearchRef.current = nextSearch
+      window.history.replaceState(window.history.state, '', `${window.location.pathname}${nextSearch}${window.location.hash}`)
+    }
+    const handle = setTimeout(apply, q.trim() ? SEARCH_DEBOUNCE_MS : 0)
+    return () => clearTimeout(handle)
+  }, [q, sort, genre, tag, status, minChapters, contentMode, hasEpub, viewMode])
+
+  // Load genres — dùng chung cache với GenreChips trang chủ; đã lọc sạch nhãn nhiễu.
   useEffect(() => {
     let alive = true
     cachedGet(GENRES_URL, { ttl: GENRES_TTL })
@@ -62,40 +155,58 @@ export default function EpubCatalogPage() {
     return () => { alive = false }
   }, [])
 
-  // Từ khoá thực sự gửi lên server: bỏ khoảng trắng thừa, dưới 2 ký tự coi như
-  // không tìm (đang gõ dở) → không bắn request cho từng phím đầu tiên.
+  // Tải danh sách #tag phổ biến từ R2 Catalog khi mở bảng lọc (0 lượt đọc D1).
+  useEffect(() => {
+    if (!showFilter || popularTags.length > 0) return undefined
+    let alive = true
+    getPublicCatalog()
+      .then(catalog => {
+        if (alive) setPopularTags(getPopularTags(catalog, { limit: 16 }))
+      })
+      .catch(() => {})
+    return () => { alive = false }
+  }, [showFilter, popularTags.length])
+
+  // Từ khoá thực sự gửi lên server/catalog: bỏ khoảng trắng thừa, dưới 2 ký tự coi như đang gõ dở.
   const qTrim = q.trim()
   const qEffective = qTrim.length >= SEARCH_MIN_CHARS ? qTrim : ''
-  // Bỏ qua response của lượt tải cũ đến muộn (đổi bộ lọc nhanh liên tiếp).
   const reqIdRef = useRef(0)
 
   const fetchNovels = useCallback(async (pg = 1, reset = false) => {
     const myReq = ++reqIdRef.current
     setLoading(true)
     try {
-      // cachedGet: gộp request trùng + nhớ kết quả trong phiên (đổi qua lại
-      // giữa các bộ lọc/sắp xếp đã xem không gọi lại mạng), và KHÔNG gửi token
-      // nên luôn dùng được edge cache của Worker.
       const data = await cachedGet('/novels', {
         params: {
           sort, order: sort === 'title' ? 'asc' : 'desc',
           page: pg, limit: LIMIT,
-          q: qEffective, genre, status, has_epub: hasEpub ? '1' : '',
+          q: qEffective,
+          genre,
+          tag,
+          status,
+          min_chapters: minChapters > 0 ? String(minChapters) : '',
+          content_mode: contentMode,
+          has_epub: hasEpub ? '1' : '',
         },
       })
       if (reqIdRef.current !== myReq) return
-      const list = extractNovels(data) // chịu được cả {novels} lẫn mảng thẳng
+      const list = extractNovels(data)
       setTotal(data?.total ?? list.length)
       setPages(data?.pages ?? 1)
       setNovels(prev => (reset || pg === 1) ? list : [...prev, ...list])
       setPage(pg)
       if (pg === 1) {
         if (qEffective) trackSearch(qEffective, { location: 'epub_catalog', resultsCount: data?.total ?? list.length })
-        // Bộ lọc đang áp dụng (debounce: đổi liên tục chỉ gửi trạng thái cuối).
-        if (genre || status || hasEpub || sort !== 'updated_at') {
+        if (genre || tag || status || minChapters > 0 || contentMode || hasEpub || sort !== 'updated_at') {
           trackEventDebounced('epub_filter', 'filter_apply', {
-            filter_genre: genre || undefined, filter_status: status || undefined,
-            filter_has_epub: hasEpub, sort, results_count: data?.total ?? list.length,
+            filter_genre: genre || undefined,
+            filter_tag: tag || undefined,
+            filter_status: status || undefined,
+            filter_min_chapters: minChapters || undefined,
+            filter_mode: contentMode || undefined,
+            filter_has_epub: hasEpub,
+            sort,
+            results_count: data?.total ?? list.length,
           })
         }
       } else {
@@ -103,25 +214,43 @@ export default function EpubCatalogPage() {
       }
     } catch { /* silent */ }
     finally { if (reqIdRef.current === myReq) setLoading(false) }
-  }, [qEffective, sort, genre, status, hasEpub])
+  }, [qEffective, sort, genre, tag, status, minChapters, contentMode, hasEpub])
 
   // Fetch khi filter thay đổi
   useEffect(() => {
     clearTimeout(debounceRef.current)
     debounceRef.current = setTimeout(() => fetchNovels(1, true), qEffective ? SEARCH_DEBOUNCE_MS : 0)
     return () => clearTimeout(debounceRef.current)
-  }, [qEffective, sort, genre, status, hasEpub, fetchNovels])
+  }, [qEffective, sort, genre, tag, status, minChapters, contentMode, hasEpub, fetchNovels])
 
   const loadMore = () => { if (page < pages && !loading) fetchNovels(page + 1) }
 
-  // Đổi bộ lọc/sắp xếp bọc trong View Transition (chip đổi trạng thái mượt);
-  // trình duyệt không hỗ trợ hoặc giảm chuyển động → cập nhật ngay.
   const applyFilter = (update) => { withViewTransition(update) }
 
   const resetFilters = () => applyFilter(() => {
-    setQ(''); setSort('updated_at'); setGenre(''); setStatus(''); setHasEpub(false)
+    setQ('')
+    setSort('updated_at')
+    setGenre('')
+    setTag('')
+    setStatus('')
+    setMinChapters(0)
+    setContentMode('')
+    setHasEpub(false)
   })
-  const hasActiveFilters = q || genre || status || hasEpub || sort !== 'updated_at'
+
+  const hasActiveFilters = Boolean(
+    q || genre || tag || status || minChapters > 0 || contentMode || hasEpub || sort !== 'updated_at',
+  )
+
+  // Tóm tắt các bộ lọc đang bật để gỡ nhanh 1 chạm kể cả khi bảng lọc đang đóng
+  const activePills = [
+    genre ? { key: 'genre', label: `Thể loại: ${genre}`, clear: () => setGenre('') } : null,
+    tag ? { key: 'tag', label: `#${tag}`, clear: () => setTag('') } : null,
+    minChapters > 0 ? { key: 'minChapters', label: `${fmtNumber(minChapters)}+ chương`, clear: () => setMinChapters(0) } : null,
+    status ? { key: 'status', label: status === 'completed' ? 'Hoàn thành' : 'Đang dịch', clear: () => setStatus('') } : null,
+    contentMode ? { key: 'mode', label: contentMode === 'translated' ? 'Đã dịch online' : 'Chỉ có EPUB', clear: () => setContentMode('') } : null,
+    hasEpub ? { key: 'hasEpub', label: 'Có EPUB', clear: () => setHasEpub(false) } : null,
+  ].filter(Boolean)
 
   return (
     <div className="container animate-fade-in epub-catalog">
@@ -129,10 +258,10 @@ export default function EpubCatalogPage() {
       {/* ── Header ── */}
       <div className="hd-page-head">
         <h1 className="page-title">
-          <BookMarked size={24} style={{ color: 'var(--accent)' }} aria-hidden="true" /> Kho EPUB
+          <BookMarked size={24} style={{ color: 'var(--accent)' }} aria-hidden="true" /> Kho Truyện &amp; EPUB
         </h1>
         <p className="page-subtitle" aria-live="polite">
-          {loading ? 'Đang tải...' : `${fmtNumber(total)} truyện`} — đọc trực tiếp trên trình duyệt, không cần tải về.
+          {loading ? 'Đang tải...' : `${fmtNumber(total)} truyện`} — lọc theo thể loại, thẻ, số chương và đọc trực tiếp trên trình duyệt.
         </p>
       </div>
 
@@ -148,9 +277,9 @@ export default function EpubCatalogPage() {
               inputMode="search"
               enterKeyHint="search"
               autoComplete="off"
-              aria-label="Tìm tên truyện hoặc tác giả"
+              aria-label="Tìm tên truyện, tác giả hoặc thẻ"
               className="epub-catalog__search-input"
-              placeholder="Tìm tên truyện, tác giả..."
+              placeholder="Tìm tên truyện, tác giả, thẻ..."
               value={q}
               onChange={e => setQ(e.target.value)}
             />
@@ -172,7 +301,12 @@ export default function EpubCatalogPage() {
             aria-label={hasActiveFilters ? 'Lọc (đang áp dụng bộ lọc)' : 'Lọc'}
           >
             <SlidersHorizontal size={16} aria-hidden="true" /> Lọc
-            {hasActiveFilters && <span aria-hidden="true" className="epub-catalog__filter-dot" />}
+            {activePills.length > 0 && (
+              <span className="epub-catalog__filter-count" aria-hidden="true">{activePills.length}</span>
+            )}
+            {hasActiveFilters && activePills.length === 0 && (
+              <span aria-hidden="true" className="epub-catalog__filter-dot" />
+            )}
           </button>
         </div>
 
@@ -213,7 +347,47 @@ export default function EpubCatalogPage() {
               </div>
             )}
 
-            {/* Status + Has EPUB */}
+            {/* Số chương tối thiểu */}
+            <div>
+              <div className="epub-catalog__filter-label">Số chương</div>
+              <div className="epub-catalog__filter-options epub-catalog__filter-options--scroll">
+                {CHAPTER_THRESHOLDS.map(opt => (
+                  <FilterChip
+                    key={opt.value}
+                    label={opt.label}
+                    active={minChapters === opt.value}
+                    onClick={() => applyFilter(() => setMinChapters(opt.value === minChapters ? 0 : opt.value))}
+                  />
+                ))}
+              </div>
+            </div>
+
+            {/* Thẻ phổ biến (#tag) */}
+            {(popularTags.length > 0 || tag) && (
+              <div>
+                <div className="epub-catalog__filter-label">Thẻ phổ biến</div>
+                <div className="epub-catalog__filter-options epub-catalog__filter-options--scroll">
+                  <FilterChip label="Tất cả" active={!tag} onClick={() => applyFilter(() => setTag(''))} />
+                  {tag && !popularTags.some(t => t.tag.toLowerCase() === tag.toLowerCase()) && (
+                    <FilterChip
+                      label={<><Hash size={12} aria-hidden="true" />{tag}</>}
+                      active={true}
+                      onClick={() => applyFilter(() => setTag(''))}
+                    />
+                  )}
+                  {popularTags.map(item => (
+                    <FilterChip
+                      key={item.tag}
+                      label={<><Hash size={12} aria-hidden="true" />{item.tag}</>}
+                      active={tag.toLowerCase() === item.tag.toLowerCase()}
+                      onClick={() => applyFilter(() => setTag(tag.toLowerCase() === item.tag.toLowerCase() ? '' : item.tag))}
+                    />
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Status + Content mode + Has EPUB */}
             <div className="epub-catalog__filter-row">
               <div>
                 <div className="epub-catalog__filter-label">Trạng thái</div>
@@ -223,6 +397,21 @@ export default function EpubCatalogPage() {
                   <FilterChip label="Hoàn thành" active={status === 'completed'} onClick={() => applyFilter(() => setStatus(status === 'completed' ? '' : 'completed'))} />
                 </div>
               </div>
+
+              <div>
+                <div className="epub-catalog__filter-label">Định dạng</div>
+                <div className="epub-catalog__filter-options">
+                  {CONTENT_MODES.map(m => (
+                    <FilterChip
+                      key={m.value || 'all'}
+                      label={m.label}
+                      active={contentMode === m.value}
+                      onClick={() => applyFilter(() => setContentMode(contentMode === m.value ? '' : m.value))}
+                    />
+                  ))}
+                </div>
+              </div>
+
               <label className="epub-catalog__checkbox">
                 <input
                   type="checkbox"
@@ -242,25 +431,73 @@ export default function EpubCatalogPage() {
         )}
       </div>
 
-      {/* ── Quick sort chips (luôn hiện, cuộn ngang trên mobile) ── */}
-      <div className="epub-catalog__quick-sort" role="group" aria-label="Sắp xếp nhanh">
-        {SORT_OPTIONS.slice(0, 4).map(opt => {
-          const Icon = opt.icon
-          return (
+      {/* ── Tóm tắt bộ lọc đang bật (gỡ từng mục 1 chạm) ── */}
+      {activePills.length > 0 && (
+        <div className="epub-catalog__active-pills" aria-label="Bộ lọc đang áp dụng">
+          {activePills.map(p => (
             <button
+              key={p.key}
               type="button"
-              key={opt.value}
-              className="epub-filter-chip"
-              aria-pressed={sort === opt.value}
-              onClick={() => applyFilter(() => setSort(opt.value))}
+              className="epub-filter-chip epub-filter-chip--active-pill"
+              onClick={() => applyFilter(p.clear)}
+              aria-label={`Bỏ lọc ${p.label}`}
             >
-              <Icon size={14} aria-hidden="true" /> {opt.label}
+              <span>{p.label}</span>
+              <X size={13} aria-hidden="true" />
             </button>
-          )
-        })}
+          ))}
+          {activePills.length > 1 && (
+            <button type="button" className="epub-filter-chip epub-filter-chip--ghost" onClick={resetFilters}>
+              Xóa hết
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* ── Quick sort chips + View mode toggle (Lưới / Danh sách) ── */}
+      <div className="epub-catalog__subbar">
+        <div className="epub-catalog__quick-sort" role="group" aria-label="Sắp xếp nhanh" style={{ marginBottom: 0 }}>
+          {SORT_OPTIONS.slice(0, 4).map(opt => {
+            const Icon = opt.icon
+            return (
+              <button
+                type="button"
+                key={opt.value}
+                className="epub-filter-chip"
+                aria-pressed={sort === opt.value}
+                onClick={() => applyFilter(() => setSort(opt.value))}
+              >
+                <Icon size={14} aria-hidden="true" /> {opt.label}
+              </button>
+            )
+          })}
+        </div>
+
+        <div className="hp-view-toggle" role="group" aria-label="Chế độ hiển thị">
+          <button
+            type="button"
+            aria-pressed={viewMode === 'grid'}
+            className={viewMode === 'grid' ? 'active' : ''}
+            onClick={() => applyFilter(() => setViewMode('grid'))}
+            title="Dạng lưới"
+            aria-label="Dạng lưới"
+          >
+            <LayoutGrid size={14} />
+          </button>
+          <button
+            type="button"
+            aria-pressed={viewMode === 'list'}
+            className={viewMode === 'list' ? 'active' : ''}
+            onClick={() => applyFilter(() => setViewMode('list'))}
+            title="Dạng danh sách"
+            aria-label="Dạng danh sách"
+          >
+            <List size={14} />
+          </button>
+        </div>
       </div>
 
-      {/* ── Grid ── */}
+      {/* ── Grid / List ── */}
       {loading && novels.length === 0 ? (
         <div className="epub-catalog__grid hd-stagger" role="status" aria-label="Đang tải danh sách truyện">
           {Array.from({ length: 12 }).map((_, i) => <SkeletonCard key={i} />)}
@@ -280,15 +517,21 @@ export default function EpubCatalogPage() {
         </div>
       ) : (
         <>
-          <div className="epub-catalog__grid" data-track-section="epub_catalog">
-            {novels.map((n, i) => (
-              // .hd-reveal ở lớp bọc (không đặt lên .epub-card) để hiệu ứng
-              // hover/nhấn của thẻ không bị trễ theo transition-delay so le.
-              <div key={n.slug} className="epub-catalog__cell hd-reveal" style={{ '--i': i % 6 }}>
-                <EpubCard novel={n} />
-              </div>
-            ))}
-          </div>
+          {viewMode === 'list' ? (
+            <div className="glass-panel" style={{ padding: '0.75rem', borderRadius: '14px' }} data-track-section="epub_catalog">
+              <NovelList novels={novels} showViews={true} showRating={true} showCover={true} />
+            </div>
+          ) : (
+            <div className="epub-catalog__grid" data-track-section="epub_catalog">
+              {novels.map((n, i) => (
+                // .hd-reveal ở lớp bọc (không đặt lên .epub-card) để hiệu ứng
+                // hover/nhấn của thẻ không bị trễ theo transition-delay so le.
+                <div key={n.slug} className="epub-catalog__cell hd-reveal" style={{ '--i': i % 6 }}>
+                  <EpubCard novel={n} />
+                </div>
+              ))}
+            </div>
+          )}
 
           {/* Load more */}
           {page < pages && (
@@ -327,8 +570,7 @@ FilterChip.propTypes = {
   label: PropTypes.node,
   active: PropTypes.bool,
   onClick: PropTypes.func,
-};
-
+}
 
 function SkeletonCard() {
   return (

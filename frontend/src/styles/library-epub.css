@@ -353,6 +353,43 @@
   background: var(--accent);
   animation: hd-pop var(--dur-3) var(--ease-spring);
 }
+.epub-catalog__filter-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #111827;
+  font-size: 0.7rem;
+  font-weight: 700;
+  line-height: 1;
+}
+.epub-catalog__active-pills {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2, 8px);
+  margin-bottom: var(--space-3, 12px);
+}
+.epub-filter-chip--active-pill {
+  background: rgba(201, 147, 46, 0.16);
+  border-color: rgba(201, 147, 46, 0.45);
+  color: var(--accent);
+}
+.epub-catalog__subbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3, 12px);
+  margin-bottom: var(--space-4, 16px);
+}
+.epub-catalog__subbar .epub-catalog__quick-sort {
+  flex: 1;
+  min-width: 0;
+}
 .epub-catalog__filter-panel {
   display: flex;
   flex-direction: column;

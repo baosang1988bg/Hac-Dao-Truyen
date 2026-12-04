@@ -144,3 +144,14 @@ test('/api/novels/genres bỏ qua chuỗi thể loại lỗi do crawler cũ', as
   const genres = await (await worker.fetch(req('/api/novels/genres'), env, ctx)).json();
   assert.deepEqual(genres, ['Tu Tiên', 'Khác']);
 });
+
+test('/api/novels/genres lọc bỏ nhãn trạng thái và nhãn nhiễu OPF', async t => {
+  const worker = await loadWorker();
+  const manifest = JSON.stringify({
+    ...MANIFEST,
+    genres_raw: ['Tiên Hiệp, Hoàn thành, Không rõ, Truyện convert, Full, Đang ra', 'Đô Thị'],
+  });
+  const { env, ctx } = setup(t, { manifest });
+  const genres = await (await worker.fetch(req('/api/novels/genres'), env, ctx)).json();
+  assert.deepEqual(genres, ['Đô Thị', 'Tiên Hiệp']);
+});

@@ -29,6 +29,43 @@
   color: var(--text-muted);
   margin-bottom: var(--space-2, 8px);
 }
+.novel-hero__author-link {
+  color: var(--accent);
+  text-decoration: none;
+  font-weight: 500;
+  border-bottom: 1px dashed rgba(201, 147, 46, 0.45);
+  transition: color var(--dur-2) var(--ease-out), border-color var(--dur-2) var(--ease-out);
+}
+.novel-hero__author-link:hover {
+  color: #f5c35e;
+  border-bottom-color: currentColor;
+}
+.novel-hero__badge--link {
+  text-decoration: none;
+  transition: background var(--dur-2) var(--ease-out), border-color var(--dur-2) var(--ease-out);
+}
+.novel-hero__badge--link:hover {
+  border-color: var(--accent);
+  color: var(--text-main);
+}
+.novel-hero__badge--rank {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: rgba(245, 158, 11, 0.16);
+  color: #fbbf24;
+  border-color: rgba(245, 158, 11, 0.4);
+  font-weight: 700;
+}
+.novel-related-wrap {
+  margin-top: var(--space-6, 32px);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6, 32px);
+}
+.novel-related-section {
+  min-width: 0;
+}
 .novel-notes__text {
   font-size: 0.9rem;
   color: var(--text-muted);

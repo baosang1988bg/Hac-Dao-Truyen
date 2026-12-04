@@ -16,7 +16,7 @@
  * Hàm thuần (buildCatalog, queryCatalog, foldText, needsCatalog) không đụng
  * mạng/React → test bằng `node --test` (frontend/tests/catalog.test.mjs).
  */
-import { genreLabel, isKnownBadGenre, splitGenres } from './genreLabels.js'
+import { genreLabel, isKnownBadGenre, splitGenres, splitTags } from './genreLabels.js'
 
 const MAX_LIMIT = 200
 const DEFAULT_LIMIT = 48
@@ -46,7 +46,15 @@ export function needsCatalog(params) {
   if (params.slugs) return false
   const q = String(params.q ?? '').trim()
   const genre = String(params.genre ?? '').trim()
-  return Boolean(q || genre || params.sort === 'rating' || params.sort === 'title')
+  const tag = String(params.tag ?? '').trim()
+  const author = String(params.author ?? '').trim()
+  const minChapters = Number(params.min_chapters) || 0
+  const mode = String(params.content_mode ?? '').trim()
+  return Boolean(
+    q || genre || tag || author || minChapters > 0
+    || mode === 'translated' || mode === 'epub_only'
+    || params.sort === 'rating' || params.sort === 'title',
+  )
 }
 
 /** {fields, rows} từ R2 → mảng object + khoá tìm kiếm/thể loại tính sẵn. */
@@ -83,9 +91,24 @@ export function buildCatalog(json) {
     }
     novel._search = `${foldText(`${novel.title} ${novel.original_title} ${novel.author} ${novel.tags}`)} ${slug}`
     novel._genres = genreKeys(novel.genre)
+    novel._genreLabels = isKnownBadGenre(novel.genre) ? [] : splitGenres(novel.genre)
+    novel._tagLabels = splitTags(novel.tags)
+    novel._tags = tagKeys(novel._tagLabels)
+    novel._authorFold = foldText(novel.author)
     novels.push(novel)
   }
   return { version: json?.version || '', novels }
+}
+
+function tagKeys(tagLabels) {
+  const keys = new Set()
+  for (const label of tagLabels || []) {
+    const f = foldText(label)
+    const s = slugify(label)
+    if (f) keys.add(f)
+    if (s) keys.add(s)
+  }
+  return keys
 }
 
 // Mọi khoá so khớp của chuỗi thể loại 1 truyện: nhãn hiển thị + từng phần thô
@@ -161,21 +184,37 @@ const SORTERS = {
 }
 
 /**
- * Cùng ngữ nghĩa GET /api/novels: q, genre, status, has_epub, sort, order,
- * page, limit. Trả { items, total, page, limit, pages } (items = object catalog).
+ * Cùng ngữ nghĩa GET /api/novels: q, genre, tag, author, status, has_epub,
+ * min_chapters, content_mode ('translated'|'epub_only'), sort, order, page, limit.
+ * Trả { items, total, page, limit, pages } (items = object catalog).
  */
 export function queryCatalog(catalog, params = {}) {
   const list = catalog?.novels || []
   const q = foldText(params.q)
   const qSlug = slugify(params.q)
   const genreTargets = genreTargetsFor(params.genre)
+  const tagFold = foldText(params.tag)
+  const tagSlug = slugify(params.tag)
+  const authorFold = foldText(params.author)
   const status = params.status === 'ongoing' || params.status === 'completed' ? params.status : ''
   const hasEpub = params.has_epub === '1' || params.has_epub === 1 || params.has_epub === true || params.has_epub === 'true'
+  const minChapters = Math.max(0, parseInt(params.min_chapters, 10) || 0)
+  const contentMode = params.content_mode === 'translated' || params.content_mode === 'epub_only' ? params.content_mode : ''
 
   const matched = list.filter(n => {
     if (status && n.status !== status) return false
     if (hasEpub && !n.has_epub) return false
+    if (contentMode === 'translated' && !(n.chapter_count > 0)) return false
+    if (contentMode === 'epub_only' && !(n.has_epub && !(n.chapter_count > 0))) return false
+    if (minChapters > 0 && Math.max(n.chapter_count || 0, n.total_chapters || 0) < minChapters) return false
+    if (authorFold && n._authorFold !== authorFold) return false
     if (genreTargets && ![...genreTargets].some(k => n._genres.has(k))) return false
+    if (tagFold) {
+      const hitTag = n._tags?.has(tagFold) || (tagSlug && n._tags?.has(tagSlug))
+      // Tương thích snapshot cũ trước migration 020: tag có thể còn nằm trong genre.
+      const hitGenreFallback = !hitTag && n._genres.has(tagFold)
+      if (!hitTag && !hitGenreFallback) return false
+    }
     if (q && !n._search.includes(q) && !(qSlug && n.slug.includes(qSlug))) return false
     return true
   })
@@ -209,6 +248,7 @@ export function catalogNovelToApi(n) {
     original_title: n.original_title,
     author: n.author,
     genre: n.genre,
+    tags: n.tags || '',
     status: n.status,
     total_chapters: n.total_chapters,
     chapter_count: n.chapter_count,
@@ -298,6 +338,143 @@ export async function catalogNovels(http, params, { fetchBySlugs } = {}) {
   const { items, total, page, limit, pages } = queryCatalog(catalog, params)
   const novels = await hydrate(http, items, fetchBySlugs)
   return { novels, total, page, limit, pages, source: 'catalog' }
+}
+
+// Giá trị tác giả không dùng để nhóm "Truyện cùng tác giả" (nhiều truyện rác cùng tên này).
+const UNKNOWN_AUTHORS = new Set([
+  '', 'unknown', 'chua ro', 'khong ro', 'dang cap nhat', 'tac gia', 'nhieu tac gia', 'n/a', 'na', '-',
+])
+
+export function isMeaningfulAuthor(author) {
+  const f = foldText(author)
+  return Boolean(f && !UNKNOWN_AUTHORS.has(f))
+}
+
+/**
+ * Truyện cùng tác giả từ catalog snapshot (0 lượt đọc D1).
+ * Sắp theo lượt xem giảm dần, đánh giá, ngày cập nhật.
+ */
+export function findNovelsByAuthor(catalog, author, { excludeSlug = '', limit = 8 } = {}) {
+  if (!isMeaningfulAuthor(author)) return []
+  const target = foldText(author)
+  const matched = (catalog?.novels || []).filter(
+    n => n.slug !== excludeSlug && n._authorFold === target,
+  )
+  matched.sort((a, b) => (b.views - a.views) || (b.rating - a.rating) || (b.updated_epoch - a.updated_epoch))
+  return matched.slice(0, Math.max(1, limit)).map(catalogNovelToApi)
+}
+
+/**
+ * Truyện tương tự từ catalog snapshot (học từ TruyenTrung — 0 lượt đọc D1).
+ * Chấm điểm giao nhau theo thể loại (+3) và tag (+2), cộng điểm nhẹ cho truyện
+ * có chương dịch online và độ phổ biến log10(views).
+ */
+export function findSimilarNovels(catalog, targetNovel, { limit = 8 } = {}) {
+  if (!targetNovel?.slug) return []
+  const targetGenres = new Set((isKnownBadGenre(targetNovel.genre) ? [] : splitGenres(targetNovel.genre)).map(foldText).filter(Boolean))
+  const targetTags = new Set(splitTags(targetNovel.tags).map(foldText).filter(Boolean))
+  if (!targetGenres.size && !targetTags.size) return []
+  const authorFold = isMeaningfulAuthor(targetNovel.author) ? foldText(targetNovel.author) : ''
+
+  const scored = []
+  for (const n of catalog?.novels || []) {
+    if (n.slug === targetNovel.slug) continue
+    // Không trùng với khối "Truyện cùng tác giả" nếu có tác giả rõ ràng.
+    if (authorFold && n._authorFold === authorFold) continue
+    let overlap = 0
+    for (const g of n._genreLabels || []) {
+      if (targetGenres.has(foldText(g))) overlap += 3
+    }
+    for (const t of n._tagLabels || []) {
+      if (targetTags.has(foldText(t))) overlap += 2
+    }
+    if (overlap <= 0) continue
+    const onlineBonus = n.chapter_count > 0 ? 0.6 : 0
+    const popBonus = Math.min(1.5, Math.log10((n.views || 0) + 1) * 0.3)
+    scored.push({ novel: n, score: overlap + onlineBonus + popBonus })
+  }
+  scored.sort((a, b) => (b.score - a.score) || (b.novel.views - a.novel.views) || (a.novel.slug < b.novel.slug ? -1 : 1))
+  return scored.slice(0, Math.max(1, limit)).map(s => catalogNovelToApi(s.novel))
+}
+
+/**
+ * Gợi ý truyện cá nhân hoá từ lịch sử đọc × catalog snapshot (0 lượt đọc D1).
+ * Trả { items: Novel[], topGenres: string[] }. Không có lịch sử khớp → rỗng.
+ */
+export function recommendFromHistory(catalog, historyItems, { limit = 8 } = {}) {
+  const list = Array.isArray(historyItems) ? historyItems : []
+  const novels = catalog?.novels || []
+  if (!list.length || !novels.length) return { items: [], topGenres: [] }
+
+  const bySlug = new Map(novels.map(n => [n.slug, n]))
+  const readSlugs = new Set(list.map(h => h?.slug).filter(Boolean))
+  const genreWeights = new Map() // fold -> { label, weight }
+  const tagWeights = new Map() // fold -> weight
+
+  const recent = list.slice(0, 10)
+  recent.forEach((entry, idx) => {
+    const n = bySlug.get(entry?.slug)
+    if (!n) return
+    const recency = Math.max(0.5, 1.5 - idx * 0.1)
+    for (const g of n._genreLabels || []) {
+      const k = foldText(g)
+      if (!k) continue
+      const prev = genreWeights.get(k)
+      genreWeights.set(k, { label: prev?.label || g, weight: (prev?.weight || 0) + 3 * recency })
+    }
+    for (const t of n._tagLabels || []) {
+      const k = foldText(t)
+      if (!k) continue
+      tagWeights.set(k, (tagWeights.get(k) || 0) + 2 * recency)
+    }
+  })
+
+  if (!genreWeights.size && !tagWeights.size) return { items: [], topGenres: [] }
+
+  const scored = []
+  for (const n of novels) {
+    if (readSlugs.has(n.slug)) continue
+    let score = 0
+    for (const g of n._genreLabels || []) {
+      const hit = genreWeights.get(foldText(g))
+      if (hit) score += hit.weight
+    }
+    for (const t of n._tagLabels || []) {
+      const w = tagWeights.get(foldText(t))
+      if (w) score += w
+    }
+    if (score <= 0) continue
+    const onlineBonus = n.chapter_count > 0 ? 1.0 : 0
+    const ratingBonus = n.rating_count > 0 ? (n.rating || 0) * 0.4 : 0
+    const popBonus = Math.min(2.0, Math.log10((n.views || 0) + 1) * 0.35)
+    scored.push({ novel: n, score: score + onlineBonus + ratingBonus + popBonus })
+  }
+
+  scored.sort((a, b) => (b.score - a.score) || (b.novel.views - a.novel.views) || (a.novel.slug < b.novel.slug ? -1 : 1))
+  const topGenres = [...genreWeights.values()]
+    .sort((a, b) => b.weight - a.weight)
+    .slice(0, 3)
+    .map(g => g.label)
+  return {
+    items: scored.slice(0, Math.max(1, limit)).map(s => catalogNovelToApi(s.novel)),
+    topGenres,
+  }
+}
+
+/** Top #tags phổ biến trong catalog snapshot (dùng cho chip gợi ý ở trang lọc). */
+export function getPopularTags(catalog, { limit = 16 } = {}) {
+  const counts = new Map() // fold -> { tag, count }
+  for (const n of catalog?.novels || []) {
+    for (const t of n._tagLabels || []) {
+      const k = foldText(t)
+      if (!k) continue
+      const prev = counts.get(k)
+      counts.set(k, { tag: prev?.tag || t, count: (prev?.count || 0) + 1 })
+    }
+  }
+  return [...counts.values()]
+    .sort((a, b) => (b.count - a.count) || a.tag.localeCompare(b.tag, 'vi'))
+    .slice(0, Math.max(1, limit))
 }
 
 /** Chỉ dùng trong test. */

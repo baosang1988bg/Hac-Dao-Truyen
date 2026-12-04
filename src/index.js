@@ -1637,8 +1637,16 @@ const GENRE_ALIASES = {
   'official-career': 'Quan Trường', 'quan-truong': 'Quan Trường',
   'other': 'Khác', 'others': 'Khác', 'misc': 'Khác', 'khac': 'Khác',
 };
-// Giá trị coi như "không có thể loại" — bị loại khỏi danh sách chip.
-const GENRE_IGNORED = new Set(['', 'unknown', 'n/a', 'none', 'null', 'undefined', '-']);
+// Giá trị coi như "không có thể loại" hoặc nhãn trạng thái/nhiễu từ OPF EPUB
+// — bị loại khỏi danh sách chip (đồng bộ với frontend/src/utils/genreLabels.js).
+const GENRE_IGNORED = new Set([
+  '', 'unknown', 'n/a', 'na', 'none', 'null', 'undefined', '-', '—',
+  'chưa-rõ', 'chua-ro', 'không-rõ', 'khong-ro', 'đang-cập-nhật', 'dang-cap-nhat',
+  'hoàn-thành', 'hoan-thanh', 'đã-hoàn-thành', 'da-hoan-thanh', 'full', 'completed',
+  'đang-ra', 'dang-ra', 'ongoing', 'đang-dịch', 'dang-dich', 'tạm-ngưng', 'tam-ngung',
+  'truyện-convert', 'truyen-convert', 'nhiều-converter', 'nhieu-converter',
+  'tất-cả', 'tat-ca', 'tiểu-thuyết', 'tieu-thuyet', 'tạp-phiến', 'tap-phien',
+]);
 
 function genreKey(raw) {
   return String(raw || '').trim().toLowerCase().replace(/[\s_]+/g, '-');

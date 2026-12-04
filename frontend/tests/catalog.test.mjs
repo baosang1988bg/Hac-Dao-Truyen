@@ -2,7 +2,9 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   buildCatalog, queryCatalog, foldText, needsCatalog, catalogNovels, _resetCatalogForTests,
+  findNovelsByAuthor, findSimilarNovels, recommendFromHistory, getPopularTags, isMeaningfulAuthor,
 } from '../src/utils/catalog.js'
+import { normalizeGenreList } from '../src/utils/genreLabels.js'
 
 const FIELDS = ['slug', 'title', 'original_title', 'author', 'genre', 'status', 'total_chapters',
   'chapter_count', 'views', 'updated_at', 'has_epub', 'rating', 'rating_count', 'cover_url']
@@ -112,4 +114,57 @@ test('cột tags (migration 020): đọc theo tên cột + tìm kiếm theo tag'
   assert.equal(c.novels[0].tags, 'Hệ Thống, Vô Sỉ')
   assert.deepEqual(slugs(queryCatalog(c, { q: 'vô sỉ' })), ['co-tag'])
   assert.equal(catalog.novels[0].tags, '') // index cũ chưa có cột tags
+})
+
+test('needsCatalog bật cho tag, author, min_chapters, content_mode', () => {
+  assert.equal(needsCatalog({ tag: 'Hệ Thống' }), true)
+  assert.equal(needsCatalog({ author: 'Thần Đông' }), true)
+  assert.equal(needsCatalog({ min_chapters: '500' }), true)
+  assert.equal(needsCatalog({ content_mode: 'translated' }), true)
+  assert.equal(needsCatalog({ content_mode: 'epub_only' }), true)
+  assert.equal(needsCatalog({ min_chapters: '0', content_mode: '' }), false)
+})
+
+test('lọc nâng cao Phase 1: tag, author, min_chapters, content_mode', () => {
+  const raw = {
+    v: 1, version: 'phase1test000001', fields: [...FIELDS, 'tags'],
+    rows: [
+      ['a1', 'Truyện A1', '', 'Thần Đông', 'Tiên Hiệp, Huyền Huyễn', 'ongoing', 1600, 1200, 500, 300, 0, 4.8, 10, '', 'Hệ Thống, Vô Địch'],
+      ['a2', 'Truyện A2', '', 'Thần Đông', 'Huyền Huyễn', 'completed', 900, 0, 800, 200, 1, 4.2, 5, '', 'Vô Địch, Nhiệt Huyết'],
+      ['b1', 'Truyện B1', '', 'Nhĩ Căn', 'Tiên Hiệp', 'ongoing', 400, 400, 300, 250, 0, 4.5, 4, '', 'Hệ Thống, Cẩn Thận'],
+      ['c1', 'Truyện C1', '', 'Chưa rõ', 'Đô Thị', 'completed', 2100, 0, 1000, 100, 1, 3.9, 2, '', 'Trọng Sinh'],
+    ],
+  }
+  const c = buildCatalog(raw)
+  assert.deepEqual(slugs(queryCatalog(c, { tag: 'hệ thống' })), ['a1', 'b1'])
+  assert.deepEqual(slugs(queryCatalog(c, { author: 'thần đông' })), ['a1', 'a2'])
+  assert.deepEqual(slugs(queryCatalog(c, { min_chapters: 1000 })), ['a1', 'c1'])
+  assert.deepEqual(slugs(queryCatalog(c, { content_mode: 'translated' })), ['a1', 'b1'])
+  assert.deepEqual(slugs(queryCatalog(c, { content_mode: 'epub_only' })), ['a2', 'c1'])
+
+  // findNovelsByAuthor: bỏ truyện hiện tại & bỏ tác giả "Chưa rõ"
+  assert.equal(isMeaningfulAuthor('Thần Đông'), true)
+  assert.equal(isMeaningfulAuthor('Chưa rõ'), false)
+  assert.deepEqual(findNovelsByAuthor(c, 'Thần Đông', { excludeSlug: 'a1' }).map(n => n.slug), ['a2'])
+  assert.deepEqual(findNovelsByAuthor(c, 'Chưa rõ', { excludeSlug: 'c1' }), [])
+
+  // findSimilarNovels: ưu tiên giao thể loại + tag, bỏ chính nó & cùng tác giả
+  const sim = findSimilarNovels(c, c.novels[0], { limit: 4 })
+  assert.deepEqual(sim.map(n => n.slug), ['b1'])
+
+  // recommendFromHistory: loại truyện đã đọc, gợi ý đúng gu
+  const rec = recommendFromHistory(c, [{ slug: 'a1' }], { limit: 4 })
+  assert.ok(!rec.items.some(n => n.slug === 'a1'))
+  assert.equal(rec.items[0].slug, 'b1')
+  assert.ok(rec.topGenres.includes('Tiên Hiệp'))
+
+  // getPopularTags: đếm đúng tần suất
+  const tags = getPopularTags(c, { limit: 5 })
+  assert.equal(tags[0].count, 2)
+  assert.ok(['Hệ Thống', 'Vô Địch'].includes(tags[0].tag))
+})
+
+test('normalizeGenreList loại bỏ nhãn trạng thái và nhãn nhiễu OPF', () => {
+  const clean = normalizeGenreList(['Tiên Hiệp', 'Hoàn thành', 'Full', 'Không rõ', 'Truyện convert', 'Đang ra', 'Đô Thị'])
+  assert.deepEqual(clean, ['Tiên Hiệp', 'Đô Thị'])
 })

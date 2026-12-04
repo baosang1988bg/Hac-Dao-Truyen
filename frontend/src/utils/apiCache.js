@@ -20,7 +20,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 // Ghi rõ đuôi .js để test node (frontend/tests) import được module này.
 import { publicApi } from '../api.js'
-import { catalogNovels, needsCatalog } from './catalog.js'
+import { catalogNovels, loadCatalog, needsCatalog } from './catalog.js'
 import { fetchNovelsBySlugsBatch } from './novelsApi.js'
 
 // GET /novels có q / genre / sort=rating|title buộc D1 quét toàn bảng novels →
@@ -76,6 +76,11 @@ export function invalidateCache(prefix = '') {
   for (const key of [...store.keys()]) {
     if (key.startsWith(prefix)) store.delete(key)
   }
+}
+
+/** Tải catalog snapshot R2 (dùng chung 1 Promise/phiên bản trong bộ nhớ — 0 lượt đọc D1). */
+export function getPublicCatalog() {
+  return loadCatalog(publicApi)
 }
 
 export function cachedGet(url, { params, ttl = DEFAULT_TTL, signal, force = false } = {}) {

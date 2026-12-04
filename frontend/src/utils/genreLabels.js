@@ -63,8 +63,16 @@ const RAW_TO_VI = {
   '其他': 'Khác',
 }
 
-// Giá trị coi như "không có thể loại" → bỏ hẳn, không hiện chip/badge rỗng.
-const EMPTY_VALUES = new Set(['', 'unknown', 'none', 'null', 'undefined', 'n/a', 'na', '-', '—', 'chưa rõ', 'đang cập nhật'])
+// Giá trị coi như "không có thể loại" hoặc nhãn trạng thái/nguồn nhiễu → bỏ hẳn,
+// không hiện chip/badge rỗng (đồng bộ với GENRE_IGNORED ở Worker & _DROP ở genre_taxonomy.py).
+const EMPTY_VALUES = new Set([
+  '', 'unknown', 'none', 'null', 'undefined', 'n/a', 'na', '-', '—',
+  'chưa rõ', 'chua ro', 'không rõ', 'khong ro', 'đang cập nhật', 'dang cap nhat',
+  'hoàn thành', 'hoan thanh', 'đã hoàn thành', 'da hoan thanh', 'full', 'completed',
+  'đang ra', 'dang ra', 'ongoing', 'đang dịch', 'dang dich', 'tạm ngưng', 'tam ngung',
+  'truyện convert', 'truyen convert', 'nhiều converter', 'nhieu converter',
+  'tất cả', 'tat ca', 'tiểu thuyết', 'tieu thuyet', 'tạp phiến', 'tap phien',
+])
 
 // Dấu phân tách gặp trong dữ liệu: phẩy (ASCII/toàn khổ), dấu 、, chấm phẩy, gạch đứng, gạch chéo.
 const SEPARATORS = /[,，、;；|/]+/
