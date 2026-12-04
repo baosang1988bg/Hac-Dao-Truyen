@@ -1,5 +1,6 @@
 """Migration 014: migrate_to_cloudflare.py ghi novels.chapter_count sau khi ghi chương."""
 import json
+import re
 import sqlite3
 from pathlib import Path
 
@@ -32,8 +33,9 @@ def test_chapter_stats_sql_counts_distinct_positive_numbers():
 def test_migration_014_backfills_existing_database():
     db = sqlite3.connect(':memory:')
     # Schema TRƯỚC migration 014 (bỏ cột + index mới khỏi schema.sql).
+    # Dùng regex để không vỡ khi các migration sau thêm cột vào cuối bảng novels.
     old = (ROOT / 'schema.sql').read_text(encoding='utf-8')
-    old = old.replace(',\n  -- Migration 014', '\n  -- Migration 014').replace('  chapter_count     INTEGER DEFAULT 0\n', '')
+    old = re.sub(r',(?:\s*--[^\n]*)*\s*chapter_count\s+INTEGER DEFAULT 0\b', '', old, count=1)
     old = '\n'.join(l for l in old.splitlines() if 'idx_novels_published_chapters' not in l)
     db.executescript(old)
     assert 'chapter_count' not in [r[1] for r in db.execute('PRAGMA table_info(novels)')]
