@@ -45,8 +45,9 @@ export default function AdminNovelDetail() {
   const fetchData = useCallback(async () => {
     try {
       const [nRes, cRes, catRes] = await Promise.all([
-        api.get(`/novels/${slug}`), // admin token → kèm glossary
-        api.get(`/novels/${slug}/chapters`, { params: { page: 1, limit: CHAPTERS_PAGE_SIZE } }),
+        api.get(`/novels/${slug}`), // admin token → kèm glossary và vẫn đọc được truyện đã takedown
+        api.get(`/novels/${slug}/chapters`, { params: { page: 1, limit: CHAPTERS_PAGE_SIZE } })
+          .catch(() => ({ data: { chapters: [], page: 1, pages: 1, total: 0 } })),
         api.get(`/novels/${slug}/catalog`).catch(() => ({ data: [] })),
       ])
       setNovel(nRes.data)
@@ -85,7 +86,13 @@ export default function AdminNovelDetail() {
     setTakedownBusy(true)
     setTakedownMsg(null)
     try {
-      await api.post(`/admin/novels/${slug}/${action}`, action === 'takedown' ? { reason: takedownReason.trim() } : {})
+      const reasonClean = takedownReason.trim()
+      await api.post(`/admin/novels/${slug}/${action}`, action === 'takedown' ? { reason: reasonClean } : {})
+      setNovel(prev => (prev ? {
+        ...prev,
+        published: action === 'restore' ? 1 : 0,
+        takedown_reason: action === 'restore' ? '' : reasonClean,
+      } : prev))
       setTakedownReason('')
       setTakedownMsg(action === 'takedown' ? 'Đã gỡ truyện khỏi trang công khai.' : 'Đã khôi phục xuất bản truyện.')
       await fetchData()
