@@ -16,6 +16,7 @@ import { fmtTimeAgo, fmtNumber, fmtChapterDate, isRecentChapter, fmtNovelTitle, 
 import { splitGenres, splitTags } from '../utils/genreLabels'
 import SynopsisPanel from '../components/SynopsisPanel'
 import NovelRating from '../components/NovelRating'
+import ChapterComments from '../components/ChapterComments'
 import {
   normalizeChapterCatalog, getChapNum, chapterUrl,
   normalizeEditionCode, chapterListPath, withEditionQuery, DEFAULT_EDITION_CODE,
@@ -321,6 +322,11 @@ function NovelPageContent({ slug }) {
       ) : (
         <ChapterList slug={slug} chapters={chapters} epubOnly={epubOnly && !ban} ban={ban} />
       )}
+
+      {/* ── Bình luận cấp truyện (Migration 021, học từ TruyenTrung) ── */}
+      <LazyMount minHeight={160}>
+        <ChapterComments slug={slug} chapter={0} mode="novel" />
+      </LazyMount>
 
       {/* ── Truyện cùng tác giả & Truyện tương tự (học từ TruyenTrung — 0 lượt đọc D1 từ Catalog R2) ── */}
       <LazyMount minHeight={120}>

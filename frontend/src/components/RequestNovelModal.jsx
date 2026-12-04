@@ -17,10 +17,11 @@ import '../styles/library-epub.css'
  * (requireLogin) CHỒNG lên modal này — đăng nhập xong form hiện ngay tại chỗ,
  * không phải rời trang (KHÔNG dùng /login — đó là trang đăng nhập ADMIN).
  */
-export default function RequestNovelModal({ onClose }) {
+export default function RequestNovelModal({ onClose, initialUrl = '', initialTitle = '', onSubmitted }) {
   const { user, requireLogin } = useAuth()
   const loggedIn = Boolean(user)
-  const [url, setUrl] = useState('')
+  const [url, setUrl] = useState(initialUrl)
+  const [title, setTitle] = useState(initialTitle)
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
@@ -41,12 +42,17 @@ export default function RequestNovelModal({ onClose }) {
     setError(null)
     setBusy(true)
     try {
-      await userApi.post('/novel-requests', { url: url.trim(), note: note.trim() })
+      await userApi.post('/novel-requests', {
+        url: url.trim(),
+        title: title.trim(),
+        note: note.trim(),
+      })
       // Chỉ gửi tên miền nguồn (không gửi URL đầy đủ/ghi chú) → biết người đọc hay xin truyện từ đâu.
       let sourceDomain
       try { sourceDomain = new URL(url.trim()).hostname } catch { /* không phải URL */ }
       trackEvent('novel_request_submit', { source_domain: sourceDomain, has_note: Boolean(note.trim()) })
       setDone(true)
+      onSubmitted?.()
     } catch (err) {
       setError(friendlyError(err))
     } finally {
@@ -132,6 +138,15 @@ export default function RequestNovelModal({ onClose }) {
                 maxLength={500}
                 autoFocus
               />
+              <input
+                type="text"
+                className="input-field"
+                placeholder="Tên truyện (tuỳ chọn, giúp mọi người dễ bình chọn)"
+                aria-label="Tên truyện"
+                value={title}
+                onChange={e => setTitle(e.target.value)}
+                maxLength={200}
+              />
               <textarea
                 className="input-field"
                 placeholder="Ghi chú thêm (không bắt buộc)"
@@ -156,4 +171,7 @@ export default function RequestNovelModal({ onClose }) {
 }
 RequestNovelModal.propTypes = {
   onClose: PropTypes.func,
+  initialUrl: PropTypes.string,
+  initialTitle: PropTypes.string,
+  onSubmitted: PropTypes.func,
 };

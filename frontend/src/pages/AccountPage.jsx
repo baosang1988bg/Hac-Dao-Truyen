@@ -3,12 +3,13 @@ import { useEffect, useId, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom'
 import {
   User, LogOut, BookOpen, Heart, HeartOff, Loader2, Languages, ArrowRight,
-  KeyRound, MonitorSmartphone, Trash2, CheckCircle2, ShieldCheck, History,
+  KeyRound, MonitorSmartphone, Trash2, CheckCircle2, ShieldCheck, History, Sparkles,
 } from 'lucide-react'
 import userApi from '../userApi'
 import { useAuth } from '../context/useAuth'
 import { fetchNovelsBySlugsBatch } from '../utils/novelsApi'
 import { getAllHistory } from '../utils/readingHistory'
+import { calcReaderRealm } from '../utils/readerRealm'
 import { clearReadingDataForLogout } from '../utils/historySyncClient'
 import { continueReadingUrl } from '../utils/chapters'
 import { novelDisplayTitle, fmtDate } from '../utils/format'
@@ -68,6 +69,7 @@ export default function AccountPage() {
 function AccountDashboard({ user }) {
   const { requestLogout, refreshMe } = useAuth()
   const [items, setItems] = useState(null) // null = đang tải
+  const [totalChaptersRead, setTotalChaptersRead] = useState(0)
   const [error, setError] = useState(null)
 
   // Mỗi lần mở trang: lấy thông tin mới nhất (avatar, has_password…) — 1 lượt đọc.
@@ -83,6 +85,8 @@ function AccountDashboard({ user }) {
         if (!alive) return
         const bookmarks = bmRes.data || []
         const progress = pgRes.data || []
+        const readSum = progress.reduce((sum, p) => sum + (Number(p?.chapters_read) || 0), 0)
+        setTotalChaptersRead(readSum)
         // B01: KHÔNG tải page=1 của /api/novels rồi .find() — bookmark có thể
         // trỏ tới truyện nằm ở bất kỳ trang nào của danh sách chung (contract
         // mới luôn trả {novels,total,page,limit,pages}, không phải mảng). Gọi
@@ -131,9 +135,33 @@ function AccountDashboard({ user }) {
     }
   }
 
+  const realm = calcReaderRealm(totalChaptersRead)
+
   return (
     <div className="container animate-fade-in account-page">
       <ProfileCard user={user} onLogout={() => requestLogout({ scope: 'this' })} />
+
+      {/* Cảnh giới đọc truyện — tính 100% từ số chương đã đọc thật (không tiền ảo/số giả) */}
+      <div className="glass-panel" style={{ padding: '14px 16px', borderRadius: '14px', marginBottom: '1rem' }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '8px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <Sparkles size={16} style={{ color: realm.color }} aria-hidden="true" />
+            <span style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>Cảnh giới đọc truyện:</span>
+            <strong style={{ color: realm.color, fontSize: '0.95rem' }}>{realm.name}</strong>
+          </div>
+          <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+            {realm.chaptersRead} chương đã đọc
+          </span>
+        </div>
+        <div style={{ height: '6px', borderRadius: '999px', background: 'rgba(255,255,255,0.08)', overflow: 'hidden' }}>
+          <div style={{ height: '100%', width: `${realm.progressPct}%`, background: realm.color, borderRadius: '999px', transition: 'width 0.3s ease' }} />
+        </div>
+        {realm.nextName && (
+          <div style={{ marginTop: '6px', fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+            Còn {Math.max(0, realm.nextThreshold - realm.points)} điểm để đột phá <strong>{realm.nextName}</strong>
+          </div>
+        )}
+      </div>
 
       <Link to="/lich-su" className="glass-panel account-history-link hd-press">
         <History size={18} aria-hidden="true" />

@@ -27,9 +27,9 @@
 | 2.3 Chạm giữa màn hình bật/tắt công cụ + Đổi bản dịch `?ban=` + Cuộn vô hạn (Infinite Scroll) | 2 | ✅ Xong | `Reader.jsx` |
 | 2.4 Cài đặt Reader nâng cao: căn lề, giãn đoạn, chọn màu tuỳ biến có kiểm tra tương phản WCAG ≥ 4.5:1 | 2 | ✅ Xong | `contrast.js` + `ReaderSettingsPanel.jsx` |
 | 2.5 Nhấp đúp sửa name (tuỳ chọn), nút Copy/Tra Google chữ Hán + mang TTS & Sửa Name lên `EpubReader` | 2 | ✅ Xong | `Reader.jsx` + `InlineGlossaryModal.jsx` + `EpubReader.jsx` |
-| 3.1 Bình luận v2 (Migration 021): bình luận cấp Truyện (`NovelPage`), trả lời 1 cấp, Like, Badge "Đang đọc Ch. N", Ghim & Báo cáo | 3 | ⬜ Chưa làm | Học từ TruyenTrung/TruyenOn |
-| 3.2 Trang "Truyện Chờ Dịch" (`/cho-dich`) + Vote ưu tiên (Migration 022) + nút "Yêu cầu dịch" trên BXH nguồn Trung | 3 | ⬜ Chưa làm | Học từ TruyenTrung |
-| 3.3 *(Tuỳ chọn)* Cảnh giới đọc truyện từ dữ liệu thật (`read_chapters` + góp ý name) | 3 | ⬜ Chưa làm | Không tiền ảo/số giả |
+| 3.1 Bình luận v2 (Migration 021): bình luận cấp Truyện (`NovelPage`), trả lời 1 cấp, Like, Badge "Đang đọc Ch. N", Ghim & Báo cáo | 3 | ✅ Xong | `021_comments_v2.sql` + Worker + `ChapterComments.jsx` + `NovelPage.jsx` |
+| 3.2 Trang "Truyện Chờ Dịch" (`/cho-dich`) + Vote ưu tiên (Migration 022) + nút "Yêu cầu dịch" trên BXH nguồn Trung | 3 | ✅ Xong | `022_novel_request_votes.sql` + `WaitingQueuePage.jsx` + `ExternalRankingsSection.jsx` |
+| 3.3 *(Tuỳ chọn)* Cảnh giới đọc truyện từ dữ liệu thật (`read_chapters` + góp ý name) | 3 | ✅ Xong | `readerRealm.js` + `AccountPage.jsx` + badge bình luận |
 | 4.1 Sitemap Index phủ toàn bộ 28.498 truyện từ R2 Catalog Snapshot (0 lượt đọc D1) + chặn AI bots trong `robots.txt` | 4 | ⬜ Chưa làm | Học từ TruyenTrung |
 | 4.2 Trang 404 riêng (`NotFoundPage.jsx`) thay cho redirect về `/` | 4 | ⬜ Chưa làm | SEO + UX |
 | 4.3 Bảo vệ nội dung: rate-limit EPUB/chapter + `@media print` | 4 | ⬜ Chưa làm | Kế hoạch 08/14 + TruyenOn |

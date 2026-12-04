@@ -32,6 +32,7 @@ const Logs = lazyWithReload(() => import('./pages/Logs'))
 const EpubReader = lazyWithReload(() => import('./pages/EpubReader'))
 const EpubCatalogPage = lazyWithReload(() => import('./pages/EpubCatalogPage'))
 const AuthorPage = lazyWithReload(() => import('./pages/AuthorPage'))
+const WaitingQueuePage = lazyWithReload(() => import('./pages/WaitingQueuePage'))
 const PrivacyPage = lazyWithReload(() => import('./pages/PrivacyPage'))
 const AdminDashboard = lazyWithReload(() => import('./pages/admin/AdminDashboard'))
 const AdminNovels = lazyWithReload(() => import('./pages/admin/AdminNovels'))
@@ -179,6 +180,7 @@ function App() {
         <Route path="/novel/:slug/epub-reader" element={<EpubReader />} />
         <Route path="/epub" element={<EpubCatalogPage />} />
         <Route path="/tac-gia/:author" element={lazyPage(<AuthorPage />)} />
+        <Route path="/cho-dich" element={lazyPage(<WaitingQueuePage />)} />
         <Route path="/chinh-sach-bao-mat" element={lazyPage(<PrivacyPage />)} />
       </Route>
 

@@ -894,6 +894,106 @@
   font-weight: 600;
 }
 
+/* ── Bình luận v2 (trên NovelPage & Reader) ── */
+.chapter-comments--novel {
+  margin-top: var(--space-6, 32px);
+  padding: var(--space-4, 16px) var(--space-5, 20px);
+  border-radius: 16px;
+  --reader-panel: var(--glass-bg);
+  --reader-text: var(--text-main);
+  --reader-muted: var(--text-muted);
+  --reader-border: var(--border);
+}
+.comment-item--pinned {
+  border-left: 3px solid var(--accent);
+  padding-left: 10px;
+}
+.comment-item__realm {
+  font-size: 0.7rem;
+  font-weight: 600;
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 1px solid currentColor;
+  line-height: 1.4;
+}
+.comment-item__chap-badge {
+  font-size: 0.7rem;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--accent);
+  font-weight: 600;
+}
+.comment-item__pin-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 0.7rem;
+  color: #fbbf24;
+  font-weight: 600;
+}
+.comment-item__content.is-clamped {
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.comment-item__more-btn {
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font-size: 0.8rem;
+  font-weight: 600;
+  padding: 4px 0;
+  cursor: pointer;
+}
+.comment-item__actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 6px;
+}
+.comment-action-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 0;
+  background: transparent;
+  color: var(--reader-muted, var(--text-muted));
+  font-size: 0.78rem;
+  cursor: pointer;
+  padding: 4px 6px;
+  border-radius: 6px;
+  min-height: 30px;
+}
+.comment-action-btn:hover:not(:disabled) {
+  color: var(--reader-text, var(--text-main));
+  background: color-mix(in srgb, var(--reader-text, #fff) 8%, transparent);
+}
+.comment-action-btn.is-active {
+  color: var(--accent);
+  font-weight: 600;
+}
+.comment-action-btn:disabled { opacity: 0.55; cursor: default; }
+.comment-reply-form {
+  margin-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.comment-replies {
+  margin-top: 10px;
+  padding-left: 12px;
+  border-left: 2px solid var(--reader-border, rgba(255,255,255,0.1));
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.comment-item--reply {
+  padding: 4px 0;
+}
+
 /* Selection Quick-Edit Popover */
 .reader-selection-popover {
   position: fixed;

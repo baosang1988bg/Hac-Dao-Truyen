@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { Globe, ChevronDown } from 'lucide-react'
+import { Globe, ChevronDown, Send } from 'lucide-react'
 import { cachedGet } from '../../utils/apiCache'
 import SectionHeader from '../../components/ui/SectionHeader'
+import RequestNovelModal from '../../components/RequestNovelModal'
 import { fmtStatLabel } from '../../utils/format'
 import { withViewTransition } from '../../utils/motion'
 import './ExternalRankingsSection.css'
@@ -23,6 +24,7 @@ export default function ExternalRankingsSection() {
   const [source, setSource] = useState('')
   const [combo, setCombo] = useState('')
   const [expanded, setExpanded] = useState(false)
+  const [requestTarget, setRequestTarget] = useState(null) // { url, title } | null
   useEffect(() => {
     let alive = true
     const controller = new AbortController()
@@ -67,6 +69,17 @@ export default function ExternalRankingsSection() {
               {item.author && <small>{item.author}</small>}
               {item.stat_label && <small>{fmtStatLabel(item.stat_label)}</small>}
             </div>
+            {safeUrl(item.source_url) && (
+              <button
+                type="button"
+                className="epub-filter-chip"
+                style={{ minHeight: '34px', padding: '0 10px', fontSize: '0.74rem', marginLeft: 'auto' }}
+                title="Đề cử dịch truyện này lên hàng chờ"
+                onClick={() => setRequestTarget({ url: item.source_url, title: item.title })}
+              >
+                <Send size={12} aria-hidden="true" /> Yêu cầu dịch
+              </button>
+            )}
           </li>)}
         </ol>
         {group.items.length > MOBILE_VISIBLE && (
@@ -76,6 +89,13 @@ export default function ExternalRankingsSection() {
           </button>
         )}
       </div>}
+      {requestTarget && (
+        <RequestNovelModal
+          onClose={() => setRequestTarget(null)}
+          initialUrl={requestTarget.url}
+          initialTitle={requestTarget.title}
+        />
+      )}
     </section>
   )
 }

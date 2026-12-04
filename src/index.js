@@ -787,8 +787,8 @@ async function handleApi(request, url, env, ctx) {
   const commentsMatch = path.match(/^\/api\/novels\/([^/]+)\/comments$/);
   if (commentsMatch && method === 'GET') {
     // Khách (không Authorization) dùng chung bản cache 60 giây theo ?chapter=;
-    // người đã đăng nhập luôn BYPASS nên thấy ngay bình luận mình vừa gửi.
-    return cachedJsonResponse(request, ctx, 60, () => commentsList(env, commentsMatch[1], url), { cacheParams: ['chapter'] });
+    // người đã đăng nhập luôn BYPASS nên thấy ngay bình luận & trạng thái like.
+    return cachedJsonResponse(request, ctx, 60, () => commentsList(env, commentsMatch[1], url, request), { cacheParams: ['chapter'] });
   }
   if (commentsMatch && method === 'POST') {
     return commentCreate(request, env, commentsMatch[1]);
@@ -804,11 +804,45 @@ async function handleApi(request, url, env, ctx) {
   if (commentDelMatch && method === 'DELETE') {
     return commentDelete(request, env, parseInt(commentDelMatch[1]));
   }
+  // POST /api/comments/:id/like | /report (Migration 021)
+  const commentActionMatch = path.match(/^\/api\/comments\/(\d+)\/(like|report)$/);
+  if (commentActionMatch && method === 'POST') {
+    const cid = parseInt(commentActionMatch[1]);
+    return commentActionMatch[2] === 'like'
+      ? commentLikeToggle(request, env, cid)
+      : commentReportCreate(request, env, cid);
+  }
+  // POST /api/admin/comments/:id/pin | /hide
+  const adminCommentActionMatch = path.match(/^\/api\/admin\/comments\/(\d+)\/(pin|hide)$/);
+  if (adminCommentActionMatch && method === 'POST') {
+    const cid = parseInt(adminCommentActionMatch[1]);
+    return adminCommentActionMatch[2] === 'pin'
+      ? adminCommentPinToggle(request, env, cid)
+      : adminCommentHide(request, env, cid);
+  }
+  // GET /api/admin/comment-reports
+  if (path === '/api/admin/comment-reports' && method === 'GET') {
+    return adminCommentReportsList(request, env, url);
+  }
+  // POST /api/admin/comment-reports/:id/resolve
+  const adminReportResolveMatch = path.match(/^\/api\/admin\/comment-reports\/(\d+)\/resolve$/);
+  if (adminReportResolveMatch && method === 'POST') {
+    return adminCommentReportResolve(request, env, parseInt(adminReportResolveMatch[1]));
+  }
 
-  // ── Request Novel — độc giả gợi ý truyện muốn dịch, admin duyệt ─────
+  // ── Request Novel — độc giả gợi ý truyện muốn dịch, hàng đợi công khai + vote ─────
   // POST /api/novel-requests
   if (path === '/api/novel-requests' && method === 'POST') {
     return novelRequestCreate(request, env);
+  }
+  // GET /api/novel-requests/public?sort=votes|recent (Migration 022)
+  if (path === '/api/novel-requests/public' && method === 'GET') {
+    return cachedJsonResponse(request, ctx, 60, () => novelRequestsPublic(request, env, url), { sMaxAge: 180, cacheParams: ['sort'] });
+  }
+  // POST /api/novel-requests/:id/vote
+  const novelReqVoteMatch = path.match(/^\/api\/novel-requests\/(\d+)\/vote$/);
+  if (novelReqVoteMatch && method === 'POST') {
+    return novelRequestVoteToggle(request, env, parseInt(novelReqVoteMatch[1]));
   }
   // GET /api/novel-requests/mine
   if (path === '/api/novel-requests/mine' && method === 'GET') {
@@ -4961,9 +4995,13 @@ async function userHistoryRemove(request, env, slug, url) {
   return jsonResponse({ ok: true, hidden: true });
 }
 
-// ── Comments ──────────────────────────────────────────────────────────────────
+// ── Comments (v2: cấp truyện/chương, trả lời 1 cấp, thích, ghim, báo cáo, cảnh giới) ──
 
-async function commentsList(env, slug, url) {
+function isMissingColumnError(err) {
+  return /no such column/i.test(String(err?.message || err || ''));
+}
+
+async function commentsList(env, slug, url, request = null) {
   if (!SLUG_RE.test(slug)) return jsonResponse({ error: 'Slug không hợp lệ' }, 400);
   // F03: truyện bị gỡ/không tồn tại → 404, không lộ bình luận cũ.
   if (!(await isPublishedNovel(env, slug))) return jsonResponse({ error: 'Novel not found' }, 404);
@@ -4972,56 +5010,128 @@ async function commentsList(env, slug, url) {
   let chapNum = null;
   if (chapterParam !== null) {
     if (/^\d+$/.test(chapterParam)) {
-      chapNum = parseInt(chapterParam);
+      chapNum = parseInt(chapterParam, 10);
     } else {
       const m = chapterParam.match(/(?:Chương|第)\s*(\d+)/i) || chapterParam.match(/(\d+)/);
-      if (m) chapNum = parseInt(m[1]);
+      if (m) chapNum = parseInt(m[1], 10);
     }
   }
 
+  const viewer = request ? await getUserFromRequest(request, env) : null;
+
   try {
-    let stmt;
-    if (chapNum !== null) {
-      stmt = env.DB.prepare(`
-        SELECT c.id, u.name AS user_name, c.chapter, c.content, c.created_at
-        FROM comments c JOIN users u ON u.id = c.user_id
-        WHERE c.slug = ? AND c.chapter = ?
-        ORDER BY c.id DESC LIMIT 100
-      `).bind(slug, chapNum);
-    } else {
-      stmt = env.DB.prepare(`
-        SELECT c.id, u.name AS user_name, c.chapter, c.content, c.created_at
-        FROM comments c JOIN users u ON u.id = c.user_id
-        WHERE c.slug = ?
-        ORDER BY c.id DESC LIMIT 100
-      `).bind(slug);
+    // V2 query: top-level comments (parent_id IS NULL), ghim lên đầu, ẩn hidden=1.
+    const whereChap = chapNum !== null ? 'AND c.chapter = ?' : '';
+    const binds = chapNum !== null ? [slug, chapNum] : [slug];
+    const { results: roots } = await env.DB.prepare(`
+      SELECT c.id, c.user_id, u.name AS user_name, c.chapter, c.content, c.created_at,
+             c.parent_id, c.reading_chapter, c.pinned_at,
+             COALESCE(c.likes_count, 0) AS likes_count,
+             COALESCE((SELECT SUM(rp.chapters_read) FROM reading_progress rp WHERE rp.user_id = c.user_id), 0) AS user_chapters_read
+      FROM comments c JOIN users u ON u.id = c.user_id
+      WHERE c.slug = ? ${whereChap} AND c.parent_id IS NULL AND COALESCE(c.hidden, 0) = 0
+      ORDER BY (c.pinned_at IS NOT NULL) DESC, c.pinned_at DESC, c.id DESC
+      LIMIT 100
+    `).bind(...binds).all();
+
+    const list = roots || [];
+    if (!list.length) return jsonResponse([]);
+
+    const rootIds = list.map(r => r.id);
+    const placeholders = rootIds.map(() => '?').join(',');
+    const { results: replyRows } = await env.DB.prepare(`
+      SELECT c.id, c.user_id, u.name AS user_name, c.chapter, c.content, c.created_at,
+             c.parent_id, c.reading_chapter,
+             COALESCE(c.likes_count, 0) AS likes_count,
+             COALESCE((SELECT SUM(rp.chapters_read) FROM reading_progress rp WHERE rp.user_id = c.user_id), 0) AS user_chapters_read
+      FROM comments c JOIN users u ON u.id = c.user_id
+      WHERE c.parent_id IN (${placeholders}) AND COALESCE(c.hidden, 0) = 0
+      ORDER BY c.id ASC
+      LIMIT 300
+    `).bind(...rootIds).all();
+
+    const allIds = [...rootIds, ...(replyRows || []).map(r => r.id)];
+    const likedSet = new Set();
+    if (viewer && allIds.length) {
+      try {
+        const lp = allIds.map(() => '?').join(',');
+        const { results: likedRows } = await env.DB.prepare(`
+          SELECT comment_id FROM comment_reactions WHERE user_id = ? AND comment_id IN (${lp})
+        `).bind(viewer.id, ...allIds).all();
+        for (const row of likedRows || []) likedSet.add(row.comment_id);
+      } catch { /* bảng comment_reactions chưa có → bỏ qua */ }
     }
-    const { results } = await stmt.all();
-    return jsonResponse(results || []);
+
+    const repliesByParent = new Map();
+    for (const r of replyRows || []) {
+      const arr = repliesByParent.get(r.parent_id) || [];
+      arr.push({ ...r, liked_by_me: likedSet.has(r.id) });
+      repliesByParent.set(r.parent_id, arr);
+    }
+
+    const shaped = list.map(c => {
+      const replies = repliesByParent.get(c.id) || [];
+      return {
+        ...c,
+        liked_by_me: likedSet.has(c.id),
+        replies_count: replies.length,
+        replies,
+      };
+    });
+    return jsonResponse(shaped);
   } catch (err) {
-    return jsonResponse([]);
+    // Fallback v1 khi DB chưa chạy migration 021
+    if (!isMissingColumnError(err) && !isMissingTableError(err)) return jsonResponse([]);
+    try {
+      const stmt = chapNum !== null
+        ? env.DB.prepare(`
+            SELECT c.id, c.user_id, u.name AS user_name, c.chapter, c.content, c.created_at
+            FROM comments c JOIN users u ON u.id = c.user_id
+            WHERE c.slug = ? AND c.chapter = ?
+            ORDER BY c.id DESC LIMIT 100
+          `).bind(slug, chapNum)
+        : env.DB.prepare(`
+            SELECT c.id, c.user_id, u.name AS user_name, c.chapter, c.content, c.created_at
+            FROM comments c JOIN users u ON u.id = c.user_id
+            WHERE c.slug = ?
+            ORDER BY c.id DESC LIMIT 100
+          `).bind(slug);
+      const { results } = await stmt.all();
+      return jsonResponse(results || []);
+    } catch {
+      return jsonResponse([]);
+    }
   }
 }
 
-// Bình luận mới nhất TOÀN SITE cho trang chủ — dữ liệu vốn đã công khai qua
-// GET /api/novels/:slug/comments (không auth), chỉ gộp lại theo thời gian nên
-// không phát sinh rò rỉ thông tin mới.
+// Bình luận mới nhất TOÀN SITE cho trang chủ — bỏ qua bình luận bị ẩn (hidden=1).
 async function recentComments(env, url) {
   const limit = Math.min(20, Math.max(1, parseInt(url.searchParams.get('limit') || '5', 10) || 5));
   try {
-    // CROSS JOIN giữ comments làm bảng ngoài theo khoá chính c.id DESC, tránh
-    // SQLite quét ngược từ novels (idx_novels_published_chapters) hết 28,5k dòng.
     const { results } = await env.DB.prepare(`
       SELECT c.id, c.slug, n.title AS novel_title, u.name AS user_name, c.chapter, c.content, c.created_at
       FROM comments c
       CROSS JOIN users u ON u.id = c.user_id
       CROSS JOIN novels n ON n.slug = c.slug
-      WHERE n.published = 1
+      WHERE n.published = 1 AND COALESCE(c.hidden, 0) = 0
       ORDER BY c.id DESC LIMIT ?
     `).bind(limit).all();
     return jsonResponse(results || []);
   } catch (err) {
-    return jsonResponse([]);
+    if (!isMissingColumnError(err)) return jsonResponse([]);
+    try {
+      const { results } = await env.DB.prepare(`
+        SELECT c.id, c.slug, n.title AS novel_title, u.name AS user_name, c.chapter, c.content, c.created_at
+        FROM comments c
+        CROSS JOIN users u ON u.id = c.user_id
+        CROSS JOIN novels n ON n.slug = c.slug
+        WHERE n.published = 1
+        ORDER BY c.id DESC LIMIT ?
+      `).bind(limit).all();
+      return jsonResponse(results || []);
+    } catch {
+      return jsonResponse([]);
+    }
   }
 }
 
@@ -5033,28 +5143,188 @@ async function commentCreate(request, env, slug) {
 
   const __parsed = await readLimitedJson(request, DEFAULT_JSON_MAX_BYTES);
   if (!__parsed.ok) return jsonResponse({ error: 'Invalid JSON body or payload too large' }, __parsed.status);
-  const body = __parsed.body;
+  const body = __parsed.body || {};
 
   const content = String(body.content || '').trim();
-  const chapter = Number.isInteger(body.chapter) ? body.chapter : 0;
+  let chapter = Number.isInteger(body.chapter) && body.chapter >= 0 ? body.chapter : 0;
+  const readingChapter = Number.isInteger(body.reading_chapter) && body.reading_chapter > 0 && body.reading_chapter <= 1_000_000
+    ? body.reading_chapter
+    : null;
+  const parentId = Number.isInteger(body.parent_id) && body.parent_id > 0 ? body.parent_id : null;
+
   if (!content || content.length > 2000) {
     return jsonResponse({ error: 'Nội dung phải từ 1 đến 2000 ký tự' }, 400);
   }
 
-  // F01: cooldown 1 comment / 20 giây / user PHẢI nguyên tử — kiểm tra rồi
-  // insert bằng 2 statement riêng (bản cũ) có race: 2 request đồng thời có thể
-  // cùng đọc "chưa có comment gần đây" trước khi bên nào insert xong. Gộp
-  // thành 1 câu INSERT...SELECT...WHERE NOT EXISTS để toàn bộ kiểm tra + ghi
-  // xảy ra trong một statement duy nhất.
-  const { meta } = await env.DB.prepare(`
-    INSERT INTO comments (user_id, slug, chapter, content)
-    SELECT ?, ?, ?, ?
-    WHERE NOT EXISTS (
-      SELECT 1 FROM comments WHERE user_id = ? AND created_at > datetime('now', '-20 seconds')
-    )
-  `).bind(user.id, slug, chapter, content, user.id).run();
-  if (!meta.changes) return jsonResponse({ error: 'Bình luận quá nhanh, thử lại sau 20 giây' }, 429);
-  return jsonResponse({ id: meta.last_row_id }, 201);
+  if (parentId !== null) {
+    try {
+      const parent = await env.DB.prepare(
+        `SELECT id, slug, chapter, parent_id, COALESCE(hidden, 0) AS hidden FROM comments WHERE id = ?`,
+      ).bind(parentId).first();
+      if (!parent || parent.slug !== slug || parent.hidden) {
+        return jsonResponse({ error: 'Bình luận gốc không tồn tại' }, 404);
+      }
+      if (parent.parent_id !== null) {
+        return jsonResponse({ error: 'Chỉ hỗ trợ trả lời tối đa 1 cấp' }, 400);
+      }
+      chapter = Number.isInteger(parent.chapter) ? parent.chapter : chapter;
+    } catch (err) {
+      if (isMissingColumnError(err)) return jsonResponse({ error: 'Tính năng trả lời chưa sẵn sàng' }, 503);
+      throw err;
+    }
+  }
+
+  // F01: cooldown 1 comment / 20 giây / user nguyên tử trong 1 statement.
+  try {
+    const { meta } = await env.DB.prepare(`
+      INSERT INTO comments (user_id, slug, chapter, content, parent_id, reading_chapter)
+      SELECT ?, ?, ?, ?, ?, ?
+      WHERE NOT EXISTS (
+        SELECT 1 FROM comments WHERE user_id = ? AND created_at > datetime('now', '-20 seconds')
+      )
+    `).bind(user.id, slug, chapter, content, parentId, readingChapter, user.id).run();
+    if (!meta.changes) return jsonResponse({ error: 'Bình luận quá nhanh, thử lại sau 20 giây' }, 429);
+    return jsonResponse({ id: meta.last_row_id }, 201);
+  } catch (err) {
+    if (!isMissingColumnError(err)) throw err;
+    const { meta } = await env.DB.prepare(`
+      INSERT INTO comments (user_id, slug, chapter, content)
+      SELECT ?, ?, ?, ?
+      WHERE NOT EXISTS (
+        SELECT 1 FROM comments WHERE user_id = ? AND created_at > datetime('now', '-20 seconds')
+      )
+    `).bind(user.id, slug, chapter, content, user.id).run();
+    if (!meta.changes) return jsonResponse({ error: 'Bình luận quá nhanh, thử lại sau 20 giây' }, 429);
+    return jsonResponse({ id: meta.last_row_id }, 201);
+  }
+}
+
+async function commentLikeToggle(request, env, id) {
+  const user = await getUserFromRequest(request, env);
+  if (!user) return jsonResponse({ error: 'Unauthorized' }, 401);
+  try {
+    const comment = await env.DB.prepare(`SELECT id, COALESCE(hidden, 0) AS hidden FROM comments WHERE id = ?`).bind(id).first();
+    if (!comment || comment.hidden) return jsonResponse({ error: 'Comment not found' }, 404);
+    const existing = await env.DB.prepare(
+      `SELECT 1 FROM comment_reactions WHERE comment_id = ? AND user_id = ?`,
+    ).bind(id, user.id).first();
+    if (existing) {
+      await env.DB.batch([
+        env.DB.prepare(`DELETE FROM comment_reactions WHERE comment_id = ? AND user_id = ?`).bind(id, user.id),
+        env.DB.prepare(`UPDATE comments SET likes_count = MAX(0, COALESCE(likes_count, 0) - 1) WHERE id = ?`).bind(id),
+      ]);
+    } else {
+      await env.DB.batch([
+        env.DB.prepare(`INSERT OR IGNORE INTO comment_reactions (comment_id, user_id, kind) VALUES (?, ?, 'like')`).bind(id, user.id),
+        env.DB.prepare(`UPDATE comments SET likes_count = (SELECT COUNT(*) FROM comment_reactions WHERE comment_id = ?) WHERE id = ?`).bind(id, id),
+      ]);
+    }
+    const updated = await env.DB.prepare(`SELECT COALESCE(likes_count, 0) AS likes_count FROM comments WHERE id = ?`).bind(id).first();
+    return jsonResponse({ ok: true, liked: !existing, likes_count: updated?.likes_count ?? 0 });
+  } catch (err) {
+    if (isMissingTableError(err) || isMissingColumnError(err)) {
+      return jsonResponse({ error: 'Tính năng thích bình luận chưa sẵn sàng' }, 503);
+    }
+    throw err;
+  }
+}
+
+async function commentReportCreate(request, env, id) {
+  const user = await getUserFromRequest(request, env);
+  if (!user) return jsonResponse({ error: 'Unauthorized' }, 401);
+  const __parsed = await readLimitedJson(request, 4 * 1024);
+  if (!__parsed.ok && __parsed.status === 413) return jsonResponse({ error: 'Payload too large' }, 413);
+  const reason = String((__parsed.ok && __parsed.body?.reason) || '').trim().slice(0, 300);
+  try {
+    const comment = await env.DB.prepare(`SELECT id FROM comments WHERE id = ?`).bind(id).first();
+    if (!comment) return jsonResponse({ error: 'Comment not found' }, 404);
+    await env.DB.prepare(
+      `INSERT OR IGNORE INTO comment_reports (comment_id, user_id, reason) VALUES (?, ?, ?)`,
+    ).bind(id, user.id, reason || 'Vi phạm nội quy').run();
+    return jsonResponse({ ok: true }, 201);
+  } catch (err) {
+    if (isMissingTableError(err)) return jsonResponse({ error: 'Tính năng báo cáo chưa sẵn sàng' }, 503);
+    throw err;
+  }
+}
+
+async function adminCommentPinToggle(request, env, id) {
+  if (!(await isAdminRequest(request, env))) return jsonResponse({ error: 'Unauthorized' }, 403);
+  try {
+    const comment = await env.DB.prepare(`SELECT id, pinned_at, parent_id FROM comments WHERE id = ?`).bind(id).first();
+    if (!comment) return jsonResponse({ error: 'Comment not found' }, 404);
+    if (comment.parent_id !== null) return jsonResponse({ error: 'Chỉ ghim được bình luận gốc' }, 400);
+    const nextPinned = !comment.pinned_at;
+    await env.DB.prepare(`UPDATE comments SET pinned_at = ? WHERE id = ?`)
+      .bind(nextPinned ? new Date().toISOString().replace('T', ' ').slice(0, 19) : null, id).run();
+    return jsonResponse({ ok: true, pinned: nextPinned });
+  } catch (err) {
+    if (isMissingColumnError(err)) return jsonResponse({ error: 'Cần chạy migration 021' }, 503);
+    throw err;
+  }
+}
+
+async function adminCommentHide(request, env, id) {
+  if (!(await isAdminRequest(request, env))) return jsonResponse({ error: 'Unauthorized' }, 403);
+  const __parsed = await readLimitedJson(request, 2 * 1024);
+  const hidden = __parsed.ok && __parsed.body && typeof __parsed.body.hidden === 'boolean' ? __parsed.body.hidden : true;
+  try {
+    const { meta } = await env.DB.prepare(`UPDATE comments SET hidden = ? WHERE id = ?`).bind(hidden ? 1 : 0, id).run();
+    if (!meta.changes) return jsonResponse({ error: 'Comment not found' }, 404);
+    return jsonResponse({ ok: true, hidden });
+  } catch (err) {
+    if (isMissingColumnError(err)) return jsonResponse({ error: 'Cần chạy migration 021' }, 503);
+    throw err;
+  }
+}
+
+async function adminCommentReportsList(request, env, url) {
+  if (!(await isAdminRequest(request, env))) return jsonResponse({ error: 'Unauthorized' }, 403);
+  const status = url.searchParams.get('status') || 'pending';
+  try {
+    const where = status && status !== 'all' ? 'WHERE r.status = ?' : '';
+    const binds = status && status !== 'all' ? [status] : [];
+    const { results } = await env.DB.prepare(`
+      SELECT r.id, r.comment_id, r.reason, r.status, r.created_at,
+             COALESCE(ru.email, '') AS reporter_email,
+             c.slug, c.chapter, c.content, COALESCE(c.hidden, 0) AS comment_hidden,
+             COALESCE(cu.name, '') AS author_name
+      FROM comment_reports r
+      LEFT JOIN users ru ON ru.id = r.user_id
+      LEFT JOIN comments c ON c.id = r.comment_id
+      LEFT JOIN users cu ON cu.id = c.user_id
+      ${where}
+      ORDER BY r.id DESC
+      LIMIT 100
+    `).bind(...binds).all();
+    return jsonResponse(results || []);
+  } catch (err) {
+    if (isMissingTableError(err)) return jsonResponse([]);
+    throw err;
+  }
+}
+
+async function adminCommentReportResolve(request, env, id) {
+  if (!(await isAdminRequest(request, env))) return jsonResponse({ error: 'Unauthorized' }, 403);
+  const __parsed = await readLimitedJson(request, 2 * 1024);
+  const body = (__parsed.ok && __parsed.body) || {};
+  const action = body.action === 'hide' ? 'hide' : 'dismiss';
+  const nextStatus = action === 'hide' ? 'resolved' : 'dismissed';
+  try {
+    const report = await env.DB.prepare(`SELECT id, comment_id FROM comment_reports WHERE id = ?`).bind(id).first();
+    if (!report) return jsonResponse({ error: 'Report not found' }, 404);
+    const stmts = [
+      env.DB.prepare(`UPDATE comment_reports SET status = ? WHERE comment_id = ? AND status = 'pending'`).bind(nextStatus, report.comment_id),
+    ];
+    if (action === 'hide') {
+      stmts.push(env.DB.prepare(`UPDATE comments SET hidden = 1 WHERE id = ?`).bind(report.comment_id));
+    }
+    await env.DB.batch(stmts);
+    return jsonResponse({ ok: true, status: nextStatus, hidden: action === 'hide' });
+  } catch (err) {
+    if (isMissingTableError(err) || isMissingColumnError(err)) return jsonResponse({ error: 'Cần chạy migration 021' }, 503);
+    throw err;
+  }
 }
 
 async function commentDelete(request, env, id) {
@@ -5072,15 +5342,27 @@ async function commentDelete(request, env, id) {
   return jsonResponse({ ok: true });
 }
 
-// ── Request Novel ──────────────────────────────────────────────────────────────
-// Độc giả đã đăng nhập gửi URL truyện muốn dịch; admin xem danh sách và duyệt/
-// từ chối. Duyệt CHỈ đổi status trong D1 — KHÔNG tự động gọi scraper/import
-// (tránh SSRF/rủi ro tự động hóa); admin vẫn phải tự chạy `python main.py import
-// --url ...` thủ công. Hợp đồng API này phải khớp với routers/users.py.
+// ── Request Novel (v2: hàng đợi công khai /cho-dich + vote ưu tiên dịch) ─────
 const MAX_REQUEST_URL_LENGTH = 500;
 const MAX_REQUEST_NOTE_LENGTH = 500;
+const MAX_REQUEST_TITLE_LENGTH = 200;
 const MAX_PENDING_NOVEL_REQUESTS = 3;
 const NOVEL_REQUEST_STATUSES = new Set(['approved', 'rejected']);
+
+function detectSourceSite(rawUrl) {
+  try {
+    const host = new URL(rawUrl).hostname.toLowerCase().replace(/^www\./, '');
+    if (host.includes('qidian')) return 'Qidian';
+    if (host.includes('69shu')) return '69shuba';
+    if (host.includes('fanqie')) return 'Fanqie';
+    if (host.includes('faloo')) return 'Faloo';
+    if (host.includes('novel543')) return 'Novel543';
+    if (host.includes('biquge')) return 'Biquge';
+    return host.slice(0, 60);
+  } catch {
+    return '';
+  }
+}
 
 async function novelRequestCreate(request, env) {
   const user = await getUserFromRequest(request, env);
@@ -5088,10 +5370,12 @@ async function novelRequestCreate(request, env) {
 
   const __parsed = await readLimitedJson(request, DEFAULT_JSON_MAX_BYTES);
   if (!__parsed.ok) return jsonResponse({ error: 'Invalid JSON body or payload too large' }, __parsed.status);
-  const body = __parsed.body;
+  const body = __parsed.body || {};
 
   const requestUrl = String(body.url || '').trim();
   const note = String(body.note || '').trim();
+  const title = String(body.title || '').trim().slice(0, MAX_REQUEST_TITLE_LENGTH);
+  const sourceSite = String(body.source_site || '').trim().slice(0, 60) || detectSourceSite(requestUrl);
 
   if (!(requestUrl.startsWith('http://') || requestUrl.startsWith('https://'))) {
     return jsonResponse({ error: 'URL phải bắt đầu bằng http:// hoặc https://' }, 400);
@@ -5103,25 +5387,118 @@ async function novelRequestCreate(request, env) {
     return jsonResponse({ error: `Ghi chú tối đa ${MAX_REQUEST_NOTE_LENGTH} ký tự` }, 400);
   }
 
-  // F01: quota "tối đa N pending / user" PHẢI nguyên tử — bản cũ dùng
-  // SELECT COUNT rồi INSERT rồi SELECT COUNT lại để "tự sửa sai" là 3
-  // statement rời rạc, vẫn còn khe hở giữa các bước. Gộp kiểm tra + ghi vào
-  // MỘT câu INSERT...SELECT...WHERE (subquery đếm pending) < MAX, chạy như
-  // một statement duy nhất nên không có 2 request nào cùng "lọt qua" check.
-  const { meta } = await env.DB.prepare(`
-    INSERT INTO novel_requests (user_id, url, note)
-    SELECT ?, ?, ?
-    WHERE (SELECT COUNT(*) FROM novel_requests WHERE user_id = ? AND status = 'pending') < ?
-  `).bind(user.id, requestUrl, note, user.id, MAX_PENDING_NOVEL_REQUESTS).run();
+  // F01: quota nguyên tử trong 1 statement.
+  try {
+    const { meta } = await env.DB.prepare(`
+      INSERT INTO novel_requests (user_id, url, note, title, source_site, vote_count)
+      SELECT ?, ?, ?, ?, ?, 1
+      WHERE (SELECT COUNT(*) FROM novel_requests WHERE user_id = ? AND status = 'pending') < ?
+    `).bind(user.id, requestUrl, note, title, sourceSite, user.id, MAX_PENDING_NOVEL_REQUESTS).run();
 
-  if (!meta.changes) {
-    return jsonResponse({
-      error: `Bạn đang có ${MAX_PENDING_NOVEL_REQUESTS} yêu cầu chờ duyệt. `
-        + 'Vui lòng đợi admin xử lý trước khi gửi thêm.',
-    }, 429);
+    if (!meta.changes) {
+      return jsonResponse({
+        error: `Bạn đang có ${MAX_PENDING_NOVEL_REQUESTS} yêu cầu chờ duyệt. `
+          + 'Vui lòng đợi admin xử lý trước khi gửi thêm.',
+      }, 429);
+    }
+    // Tự động ghi phiếu ủng hộ đầu tiên của người gửi (best-effort)
+    try {
+      await env.DB.prepare(
+        `INSERT OR IGNORE INTO novel_request_votes (request_id, user_id) VALUES (?, ?)`,
+      ).bind(meta.last_row_id, user.id).run();
+    } catch { /* bảng vote chưa có */ }
+    return jsonResponse({ id: meta.last_row_id }, 201);
+  } catch (err) {
+    if (!isMissingColumnError(err)) throw err;
+    const { meta } = await env.DB.prepare(`
+      INSERT INTO novel_requests (user_id, url, note)
+      SELECT ?, ?, ?
+      WHERE (SELECT COUNT(*) FROM novel_requests WHERE user_id = ? AND status = 'pending') < ?
+    `).bind(user.id, requestUrl, note, user.id, MAX_PENDING_NOVEL_REQUESTS).run();
+    if (!meta.changes) {
+      return jsonResponse({
+        error: `Bạn đang có ${MAX_PENDING_NOVEL_REQUESTS} yêu cầu chờ duyệt. `
+          + 'Vui lòng đợi admin xử lý trước khi gửi thêm.',
+      }, 429);
+    }
+    return jsonResponse({ id: meta.last_row_id }, 201);
   }
+}
 
-  return jsonResponse({ id: meta.last_row_id }, 201);
+async function novelRequestsPublic(request, env, url) {
+  const sort = url.searchParams.get('sort') === 'recent' ? 'recent' : 'votes';
+  const viewer = await getUserFromRequest(request, env);
+  try {
+    const orderSql = sort === 'recent' ? 'id DESC' : 'COALESCE(vote_count, 1) DESC, id DESC';
+    const { results } = await env.DB.prepare(`
+      SELECT id, url, COALESCE(title, '') AS title, COALESCE(source_site, '') AS source_site,
+             note, status, COALESCE(vote_count, 1) AS vote_count, created_at
+      FROM novel_requests
+      WHERE status IN ('pending', 'approved')
+      ORDER BY ${orderSql}
+      LIMIT 100
+    `).all();
+    const list = results || [];
+    const votedSet = new Set();
+    if (viewer && list.length) {
+      try {
+        const ids = list.map(r => r.id);
+        const ph = ids.map(() => '?').join(',');
+        const { results: vRows } = await env.DB.prepare(
+          `SELECT request_id FROM novel_request_votes WHERE user_id = ? AND request_id IN (${ph})`,
+        ).bind(viewer.id, ...ids).all();
+        for (const row of vRows || []) votedSet.add(row.request_id);
+      } catch { /* bỏ qua nếu bảng chưa có */ }
+    }
+    return jsonResponse(list.map(r => ({ ...r, voted_by_me: votedSet.has(r.id) })));
+  } catch (err) {
+    if (!isMissingColumnError(err)) return jsonResponse([]);
+    try {
+      const { results } = await env.DB.prepare(`
+        SELECT id, url, '' AS title, '' AS source_site, note, status, 1 AS vote_count, created_at
+        FROM novel_requests
+        WHERE status IN ('pending', 'approved')
+        ORDER BY id DESC LIMIT 100
+      `).all();
+      return jsonResponse((results || []).map(r => ({ ...r, voted_by_me: false })));
+    } catch {
+      return jsonResponse([]);
+    }
+  }
+}
+
+async function novelRequestVoteToggle(request, env, id) {
+  const user = await getUserFromRequest(request, env);
+  if (!user) return jsonResponse({ error: 'Unauthorized' }, 401);
+  try {
+    const reqRow = await env.DB.prepare(
+      `SELECT id, status FROM novel_requests WHERE id = ?`,
+    ).bind(id).first();
+    if (!reqRow || reqRow.status === 'rejected') {
+      return jsonResponse({ error: 'Không tìm thấy yêu cầu này' }, 404);
+    }
+    const existing = await env.DB.prepare(
+      `SELECT 1 FROM novel_request_votes WHERE request_id = ? AND user_id = ?`,
+    ).bind(id, user.id).first();
+    if (existing) {
+      await env.DB.batch([
+        env.DB.prepare(`DELETE FROM novel_request_votes WHERE request_id = ? AND user_id = ?`).bind(id, user.id),
+        env.DB.prepare(`UPDATE novel_requests SET vote_count = MAX(1, COALESCE(vote_count, 1) - 1) WHERE id = ?`).bind(id),
+      ]);
+    } else {
+      await env.DB.batch([
+        env.DB.prepare(`INSERT OR IGNORE INTO novel_request_votes (request_id, user_id) VALUES (?, ?)`).bind(id, user.id),
+        env.DB.prepare(`UPDATE novel_requests SET vote_count = MAX(1, COALESCE(vote_count, 1) + 1) WHERE id = ?`).bind(id),
+      ]);
+    }
+    const updated = await env.DB.prepare(`SELECT COALESCE(vote_count, 1) AS vote_count FROM novel_requests WHERE id = ?`).bind(id).first();
+    return jsonResponse({ ok: true, voted: !existing, vote_count: updated?.vote_count ?? 1 });
+  } catch (err) {
+    if (isMissingTableError(err) || isMissingColumnError(err)) {
+      return jsonResponse({ error: 'Tính năng ủng hộ chưa sẵn sàng' }, 503);
+    }
+    throw err;
+  }
 }
 
 async function novelRequestsMine(request, env) {

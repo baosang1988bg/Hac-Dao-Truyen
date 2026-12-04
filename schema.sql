@@ -133,20 +133,45 @@ CREATE TABLE IF NOT EXISTS reading_progress (
   FOREIGN KEY (slug) REFERENCES novels(slug)
 );
 
--- Bình luận theo truyện/chương
+-- Bình luận theo truyện/chương (Migration 021: reply 1 cấp, ghim, thích, ẩn, badge chương)
 CREATE TABLE IF NOT EXISTS comments (
-  id         INTEGER PRIMARY KEY AUTOINCREMENT,
-  user_id    INTEGER NOT NULL,
-  slug       TEXT NOT NULL,
-  chapter    INTEGER,
-  content    TEXT NOT NULL,
-  created_at TEXT DEFAULT (datetime('now')),
+  id              INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id         INTEGER NOT NULL,
+  slug            TEXT NOT NULL,
+  chapter         INTEGER,
+  content         TEXT NOT NULL,
+  created_at      TEXT DEFAULT (datetime('now')),
+  parent_id       INTEGER DEFAULT NULL,
+  reading_chapter INTEGER DEFAULT NULL,
+  pinned_at       TEXT DEFAULT NULL,
+  likes_count     INTEGER DEFAULT 0,
+  hidden          INTEGER DEFAULT 0,
   FOREIGN KEY (user_id) REFERENCES users(id),
   FOREIGN KEY (slug) REFERENCES novels(slug)
 );
 
+CREATE TABLE IF NOT EXISTS comment_reactions (
+  comment_id INTEGER NOT NULL,
+  user_id    INTEGER NOT NULL,
+  kind       TEXT NOT NULL DEFAULT 'like',
+  created_at TEXT DEFAULT (datetime('now')),
+  PRIMARY KEY (comment_id, user_id)
+);
+
+CREATE TABLE IF NOT EXISTS comment_reports (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  comment_id INTEGER NOT NULL,
+  user_id    INTEGER NOT NULL,
+  reason     TEXT NOT NULL DEFAULT '',
+  status     TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'resolved', 'dismissed')),
+  created_at TEXT DEFAULT (datetime('now')),
+  UNIQUE(comment_id, user_id)
+);
+
 -- Index phục vụ query danh sách comment theo chương và dọn session hết hạn
 CREATE INDEX IF NOT EXISTS idx_comments_slug_chapter ON comments(slug, chapter);
+CREATE INDEX IF NOT EXISTS idx_comments_slug_parent ON comments(slug, chapter, parent_id, id DESC);
+CREATE INDEX IF NOT EXISTS idx_comment_reports_status ON comment_reports(status, id DESC);
 CREATE INDEX IF NOT EXISTS idx_sessions_expires ON user_sessions(expires_at);
 
 -- HacDaoTruyen — Migration 003: Request Novel (độc giả gợi ý truyện muốn dịch)
@@ -165,12 +190,23 @@ CREATE TABLE IF NOT EXISTS novel_requests (
   admin_note  TEXT DEFAULT '',
   created_at  TEXT DEFAULT (datetime('now')),
   reviewed_at TEXT,
+  title       TEXT DEFAULT '',
+  source_site TEXT DEFAULT '',
+  vote_count  INTEGER DEFAULT 1,
   FOREIGN KEY (user_id) REFERENCES users(id)
 );
 
--- Index phục vụ query "đếm pending của user" (chống spam) và lọc theo status
+CREATE TABLE IF NOT EXISTS novel_request_votes (
+  request_id INTEGER NOT NULL,
+  user_id    INTEGER NOT NULL,
+  created_at TEXT DEFAULT (datetime('now')),
+  PRIMARY KEY (request_id, user_id)
+);
+
+-- Index phục vụ query "đếm pending của user" (chống spam), lọc theo status và xếp hạng vote
 CREATE INDEX IF NOT EXISTS idx_novel_requests_user_status ON novel_requests(user_id, status);
 CREATE INDEX IF NOT EXISTS idx_novel_requests_status ON novel_requests(status);
+CREATE INDEX IF NOT EXISTS idx_novel_requests_votes ON novel_requests(status, vote_count DESC, id DESC);
 
 CREATE INDEX IF NOT EXISTS idx_novels_views ON novels(views DESC);
 CREATE INDEX IF NOT EXISTS idx_novels_chapter_count ON novels(updated_at);

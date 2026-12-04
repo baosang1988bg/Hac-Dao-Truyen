@@ -1,5 +1,6 @@
-import { useState } from 'react';
-import { Ticket, Send } from 'lucide-react'
+import { useState } from 'react'
+import { Link } from 'react-router-dom'
+import { Ticket, Send, Flame } from 'lucide-react'
 import RequestNovelModal from '../../components/RequestNovelModal'
 
 /**
@@ -46,7 +47,14 @@ export default function TruyThuNoticeSection() {
         </div>
       </div>
 
-      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+        <Link
+          to="/cho-dich"
+          className="btn btn-secondary"
+          style={{ fontSize: '0.78rem', padding: 'var(--space-2, 8px) var(--space-3, 12px)', minHeight: 'var(--tap-target-min, 44px)', textDecoration: 'none' }}
+        >
+          <Flame size={13} aria-hidden="true" /> Truyện chờ dịch
+        </Link>
         <button
           type="button"
           className="btn btn-primary"
