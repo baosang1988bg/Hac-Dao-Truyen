@@ -10,10 +10,12 @@
 import { execSync } from 'node:child_process';
 
 function parseArgs(argv) {
-  const opts = { url: 'https://hacdaotruyen.com', expected: null };
+  const opts = { url: 'https://hacdaotruyen.com', expected: null, retries: 5, delayMs: 3000 };
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === '--url' && argv[i + 1]) opts.url = argv[++i].replace(/\/+$/, '');
     else if (argv[i] === '--expected' && argv[i + 1]) opts.expected = argv[++i].trim();
+    else if (argv[i] === '--retries' && argv[i + 1]) opts.retries = Math.max(1, parseInt(argv[++i], 10) || 1);
+    else if (argv[i] === '--delay-ms' && argv[i + 1]) opts.delayMs = Math.max(0, parseInt(argv[++i], 10) || 0);
   }
   return opts;
 }
@@ -29,9 +31,33 @@ function gitSha(ref) {
 }
 
 async function fetchJson(url) {
-  const res = await fetch(url, { headers: { 'Cache-Control': 'no-cache' } });
+  const sep = url.includes('?') ? '&' : '?';
+  const res = await fetch(`${url}${sep}t=${Date.now()}`, {
+    headers: { 'Cache-Control': 'no-cache, no-store', Pragma: 'no-cache' },
+  });
   if (!res.ok) throw new Error(`HTTP ${res.status} from ${url}`);
   return res.json();
+}
+
+function sleep(ms) {
+  return new Promise(resolve => setTimeout(resolve, ms));
+}
+
+async function checkOnce(baseUrl) {
+  const [workerRes, assetsRes] = await Promise.allSettled([
+    fetchJson(`${baseUrl}/api/version`),
+    fetchJson(`${baseUrl}/version.json`),
+  ]);
+  const worker = workerRes.status === 'fulfilled' ? workerRes.value : null;
+  const assets = assetsRes.status === 'fulfilled' ? assetsRes.value : null;
+  return {
+    workerRes,
+    assetsRes,
+    worker,
+    assets,
+    workerSha: worker?.commit_sha || null,
+    assetsSha: assets?.commit_sha || null,
+  };
 }
 
 async function main() {
@@ -39,16 +65,21 @@ async function main() {
   const localHead = gitSha('HEAD');
   const originProd = gitSha('origin/prod');
 
-  const [workerRes, assetsRes] = await Promise.allSettled([
-    fetchJson(`${opts.url}/api/version`),
-    fetchJson(`${opts.url}/version.json`),
-  ]);
+  const maxAttempts = opts.expected ? opts.retries : 1;
+  let result = null;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    result = await checkOnce(opts.url);
+    if (!opts.expected) break;
+    if (result.workerSha === opts.expected && result.assetsSha === opts.expected) break;
+    if (attempt < maxAttempts) {
+      console.log(
+        `Attempt ${attempt}/${maxAttempts}: Worker=${result.workerSha || '—'}, Assets=${result.assetsSha || '—'} (expected ${opts.expected}) — retrying in ${opts.delayMs}ms...`
+      );
+      await sleep(opts.delayMs);
+    }
+  }
 
-  const worker = workerRes.status === 'fulfilled' ? workerRes.value : null;
-  const assets = assetsRes.status === 'fulfilled' ? assetsRes.value : null;
-
-  const workerSha = worker?.commit_sha || null;
-  const assetsSha = assets?.commit_sha || null;
+  const { workerRes, assetsRes, worker, workerSha, assetsSha } = result;
 
   console.log(`Target URL   : ${opts.url}`);
   console.log(`Local HEAD   : ${localHead || '—'}`);
