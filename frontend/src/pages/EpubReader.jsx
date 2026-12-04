@@ -1,20 +1,71 @@
 import PropTypes from 'prop-types'
-import { useEffect, useRef, useState, useCallback } from 'react';
+import { useEffect, useRef, useState, useCallback, useMemo } from 'react'
 import { useParams, Link } from 'react-router-dom'
-import { ArrowLeft, ChevronLeft, ChevronRight, Settings, BookOpen, List, X } from 'lucide-react';
+import {
+  ArrowLeft, ChevronLeft, ChevronRight, Settings, BookOpen, List, X,
+  Volume2, Pause, Play, Square, SkipBack, SkipForward,
+} from 'lucide-react'
 import api from '../api'
 import userApi, { isLoggedIn } from '../userApi'
 import ReaderSettingsPanel from '../components/ReaderSettingsPanel'
+import InlineGlossaryModal from '../components/InlineGlossaryModal'
+import ReplacementsManagerModal from '../components/ReplacementsManagerModal'
 import { trackEvent } from '../utils/analytics'
 import useReaderSettings, { THEMES } from '../hooks/useReaderSettings'
 import useRealReadTracking from '../hooks/useRealReadTracking'
+import useTextToSpeech from '../hooks/useTextToSpeech'
 import { clearBootTheme } from '../utils/bootTheme'
+import { customThemeStyle } from '../utils/contrast'
+import { fetchPublicReplacements } from '../engagementApi'
+import {
+  getReplacements, saveReplacement, removeReplacement, applyReplacements,
+  mergeReplacementRules, mergeImportedRules, writeReplacements,
+} from '../utils/readerReplacements'
+import { schedulePrefsPush, subscribePrefsSync } from '../utils/prefsSyncClient'
 import '../styles/library-epub.css'
+import '../styles/novel-reader.css'
 
 const API_BASE = import.meta.env.VITE_API_URL || ''
 
+// Ghi nhớ text gốc của từng TextNode trong iframe EPUB để khi sửa/xoá quy tắc
+// có thể áp lại từ đầu mà không bị thay đè chồng chéo.
+const origTextMap = new WeakMap()
+
+function applyRulesToDocument(doc, rules) {
+  if (!doc?.body || typeof doc.createTreeWalker !== 'function') return
+  const walker = doc.createTreeWalker(doc.body, 4 /* NodeFilter.SHOW_TEXT */)
+  let node = walker.nextNode()
+  while (node) {
+    if (!origTextMap.has(node)) origTextMap.set(node, node.nodeValue || '')
+    const base = origTextMap.get(node)
+    const next = rules.length ? applyReplacements(base, rules) : base
+    if (node.nodeValue !== next) node.nodeValue = next
+    node = walker.nextNode()
+  }
+}
+
+function extractEpubParagraphs(rendition) {
+  const contentsList = rendition?.getContents?.() || []
+  const texts = []
+  for (const c of contentsList) {
+    const doc = c?.document
+    if (!doc?.body) continue
+    const nodes = doc.querySelectorAll('h1, h2, h3, p')
+    if (nodes.length) {
+      for (const el of nodes) {
+        const t = (el.textContent || '').replace(/\s+/g, ' ').trim()
+        if (t) texts.push(t)
+      }
+    } else {
+      const raw = (doc.body.textContent || '').split(/\n+/).map(s => s.trim()).filter(Boolean)
+      texts.push(...raw)
+    }
+  }
+  return texts
+}
+
 /**
- * EpubReader — Đọc EPUB trực tiếp trên trình duyệt.
+ * EpubReader — Đọc EPUB trực tiếp trên trình duyệt (kèm TTS & Sửa Name ngang hàng Reader).
  * Sử dụng epub.js (https://github.com/futurepress/epub.js)
  * EPUB được stream từ Cloudflare R2 qua /api/novels/:slug/epub
  */
@@ -33,8 +84,44 @@ export default function EpubReader() {
   const [showSettings, setShowSettings] = useState(false)
   const [progress, setProgress]   = useState(0) // 0-100%
 
-  // GA4: mốc tiến độ EPUB (25/50/75/100%) — chỉ mốc vượt qua TRONG phiên này
-  // (mở lại ở 60% không bắn lại 25/50), mỗi mốc 1 lần.
+  // ── Sửa Name (đồng bộ cùng hệ thống với Reader.jsx) ───────────────────────
+  const [replacements, setReplacements] = useState(() => getReplacements(slug))
+  const [publicRules, setPublicRules] = useState({ slug: null, rules: [] })
+  const [selectedText, setSelectedText] = useState('')
+  const [showSelectionBtn, setShowSelectionBtn] = useState(false)
+  const [isInlineGlossaryOpen, setIsInlineGlossaryOpen] = useState(false)
+  const [isReplacementsManagerOpen, setIsReplacementsManagerOpen] = useState(false)
+
+  useEffect(() => { setReplacements(getReplacements(slug)) }, [slug])
+  useEffect(() => {
+    let alive = true
+    fetchPublicReplacements(slug)
+      .then(rules => { if (alive) setPublicRules({ slug, rules: Array.isArray(rules) ? rules : [] }) })
+      .catch(() => {})
+    return () => { alive = false }
+  }, [slug])
+  useEffect(() => subscribePrefsSync((evt) => {
+    if (evt?.type === 'replacements' && Array.isArray(evt.slugs) && evt.slugs.includes(slug)) {
+      setReplacements(getReplacements(slug))
+    }
+  }), [slug])
+
+  const effectiveRules = useMemo(
+    () => mergeReplacementRules(publicRules.slug === slug ? publicRules.rules : [], replacements),
+    [publicRules, slug, replacements],
+  )
+  const effectiveRulesRef = useRef(effectiveRules)
+  effectiveRulesRef.current = effectiveRules
+
+  // Áp lại quy tắc sửa name vào nội dung đang mở ngay khi người dùng thêm/xoá quy tắc
+  useEffect(() => {
+    const list = renditionRef.current?.getContents?.() || []
+    for (const c of list) {
+      if (c?.document) applyRulesToDocument(c.document, effectiveRules)
+    }
+  }, [effectiveRules])
+
+  // GA4: mốc tiến độ EPUB (25/50/75/100%)
   const epubMilestonesRef = useRef({ slug: null, baseline: null, sent: new Set() })
   useEffect(() => {
     const st = epubMilestonesRef.current
@@ -49,40 +136,90 @@ export default function EpubReader() {
     }
   }, [progress, slug])
   const touchStartX = useRef(null)
-  const lastSyncedCfiRef = useRef(null) // debounce: chỉ sync progress khi CFI thực sự đổi
+  const lastSyncedCfiRef = useRef(null)
 
   const { settings, onChange } = useReaderSettings()
-  const { fontSize, fontFamily, contentWidth, lineHeight } = settings
+  const { fontSize, fontFamily, contentWidth, lineHeight, textAlign, paragraphSpacing, customBg, customFg } = settings
   const theme = THEMES[settings.theme] ? settings.theme : 'sepia'
+
+  // ── TTS (Text-to-Speech) cho EPUB ─────────────────────────────────────────
+  const ttsAutoTurnRef = useRef(false)
+  const ttsHandlersRef = useRef({})
+  const tts = useTextToSpeech({
+    onEnd: () => ttsHandlersRef.current.onEnd?.(),
+    media: {
+      onNextTrack: () => { renditionRef.current?.next() },
+      onPrevTrack: () => { renditionRef.current?.prev() },
+    },
+  })
+  const { stop: ttsStop, playParagraphs: ttsPlayParagraphs, pause: ttsPause, resume: ttsResume, setVoiceOptions } = tts
+
+  useEffect(() => {
+    setVoiceOptions({ voiceName: settings.ttsVoice, rate: settings.ttsRate })
+  }, [setVoiceOptions, settings.ttsVoice, settings.ttsRate])
+
+  const startTts = useCallback(() => {
+    const texts = extractEpubParagraphs(renditionRef.current)
+    if (!texts.length) return
+    trackEvent('tts_start', { novel_slug: slug, tts_rate: settings.ttsRate, has_custom_voice: Boolean(settings.ttsVoice), source: 'epub' })
+    ttsPlayParagraphs(texts, { voiceName: settings.ttsVoice, rate: settings.ttsRate, startParagraph: 0 })
+  }, [slug, settings.ttsVoice, settings.ttsRate, ttsPlayParagraphs])
+
+  const toggleTts = useCallback(() => {
+    if (tts.isPlaying && !tts.isPaused) ttsPause()
+    else if (tts.isPaused) ttsResume()
+    else startTts()
+  }, [tts.isPlaying, tts.isPaused, ttsPause, ttsResume, startTts])
+
+  ttsHandlersRef.current = {
+    onEnd: () => {
+      if (settings.ttsAutoNext === false || !renditionRef.current) return
+      ttsAutoTurnRef.current = true
+      Promise.resolve(renditionRef.current.next()).then(() => {
+        setTimeout(() => {
+          ttsAutoTurnRef.current = false
+          const nextTexts = extractEpubParagraphs(renditionRef.current)
+          if (nextTexts.length) {
+            ttsPlayParagraphs(nextTexts, { voiceName: settings.ttsVoice, rate: settings.ttsRate, startParagraph: 0 })
+          }
+        }, 550)
+      }).catch(() => { ttsAutoTurnRef.current = false })
+    },
+  }
 
   const applyTheme = useCallback((rendition) => {
     if (!rendition || !viewerRef.current) return
-    // Biến CSS ở trang cha không tự xuyên iframe: lấy màu đã resolve.
     const colors = getComputedStyle(viewerRef.current)
+    const bgVal = theme === 'custom' ? customThemeStyle(customBg, customFg)['--reader-bg'] : colors.getPropertyValue('--reader-bg').trim()
+    const textVal = theme === 'custom' ? customThemeStyle(customBg, customFg)['--reader-text'] : colors.getPropertyValue('--reader-text').trim()
     rendition.themes.register(theme, {
       body: {
-        background: `${colors.getPropertyValue('--reader-bg').trim()} !important`,
-        color: `${colors.getPropertyValue('--reader-text').trim()} !important`,
+        background: `${bgVal} !important`,
+        color: `${textVal} !important`,
       },
-      'p, li, div': { 'font-size': `${fontSize}px !important`, 'line-height': `${lineHeight} !important`, 'font-family': `${fontFamily} !important` },
+      'p, li, div': {
+        'font-size': `${fontSize}px !important`,
+        'line-height': `${lineHeight} !important`,
+        'font-family': `${fontFamily} !important`,
+        'text-align': `${textAlign || 'left'} !important`,
+      },
+      p: {
+        'margin-bottom': `${paragraphSpacing ?? 1.0}em !important`,
+      },
       'h1, h2, h3': { 'font-size': `${fontSize + 4}px !important`, 'font-family': `${fontFamily} !important` },
     })
     rendition.themes.select(theme)
-  }, [theme, fontSize, fontFamily, lineHeight])
+  }, [theme, fontSize, fontFamily, lineHeight, textAlign, paragraphSpacing, customBg, customFg])
 
   const applyThemeRef = useRef(applyTheme)
   useEffect(() => { applyThemeRef.current = applyTheme }, [applyTheme])
 
-  // Nền tạm theo theme đọc do index.html đặt (chống nháy) — Reader đã tự tô nền.
   useEffect(() => { clearBootTheme() }, [])
 
-  // Load novel info
   useEffect(() => {
     api.get(`/novels/${slug}`).then(r => setNovel(r.data)).catch(() => {})
   }, [slug])
 
-  // Lượt đọc thật: xin token khi EPUB mở xong, đủ 30 giây tab hiển thị mới báo
-  // (chapter = 0, không xét cuộn — EPUB lật trang trong iframe).
   useRealReadTracking({
     slug,
     chapterKey: 'epub',
@@ -104,8 +241,6 @@ export default function EpubReader() {
     const initEpub = async () => {
       try {
         const ePub = (await import('epubjs')).default
-
-        // Fetch EPUB as ArrayBuffer
         const res = await fetch(`${API_BASE}/api/novels/${slug}/epub`, { signal: controller.signal })
         if (!res.ok) throw new Error(`EPUB chưa có trên R2 (${res.status})`)
         const buffer = await res.arrayBuffer()
@@ -123,7 +258,26 @@ export default function EpubReader() {
         renditionRef.current = rendition
         applyThemeRef.current(rendition)
 
-        // Restore last position — ưu tiên vị trí trên server nếu mới hơn localStorage
+        // Áp quy tắc sửa name mỗi khi một phần chương EPUB được render
+        rendition.hooks.content.register((contents) => {
+          if (contents?.document && effectiveRulesRef.current.length) {
+            applyRulesToDocument(contents.document, effectiveRulesRef.current)
+          }
+        })
+
+        // Chọn chữ trong iframe EPUB → hiện nút "✏️ Sửa từ"
+        rendition.on('selected', (_cfiRange, contents) => {
+          if (destroyed) return
+          const t = String(contents?.window?.getSelection?.() || '').trim()
+          if (t.length >= 1 && t.length <= 80) {
+            setSelectedText(t)
+            setShowSelectionBtn(true)
+          } else {
+            setShowSelectionBtn(false)
+          }
+        })
+
+        // Restore last position
         let savedCfi = localStorage.getItem(`epub_cfi_${slug}`)
         if (isLoggedIn()) {
           try {
@@ -138,12 +292,14 @@ export default function EpubReader() {
                 lastSyncedCfiRef.current = remote.position
               }
             }
-          } catch { /* offline hoặc lỗi mạng — dùng localStorage */ }
+          } catch { /* offline hoặc lỗi mạng */ }
         }
         if (destroyed) return
-        // Track location + progress
+
         rendition.on('relocated', (loc) => {
           if (destroyed) return
+          setShowSelectionBtn(false)
+          if (!ttsAutoTurnRef.current) ttsStop()
           if (loc?.start?.cfi) {
             const cfi = loc.start.cfi
             localStorage.setItem(`epub_cfi_${slug}`, cfi)
@@ -156,21 +312,14 @@ export default function EpubReader() {
               userApi.put(`/user/progress/${slug}`, { type: 'epub', position: cfi }).catch(() => {})
             }
           }
-          // Tính % tiến trình — chỉ chính xác SAU KHI book.locations đã generate
-          // (xem khối generate/cache bên dưới). Trước đó bỏ qua, không hiện % sai.
           try {
             if (book.locations?.length?.() > 0 && loc?.start?.cfi) {
               const pct = book.locations.percentageFromCfi(loc.start.cfi)
               if (Number.isFinite(pct) && pct >= 0) setProgress(Math.round(pct * 100))
             }
-          } catch { /* CFI không khớp locations (vd bản EPUB đã đổi) — bỏ qua, giữ % cũ */ }
+          } catch { /* bỏ qua */ }
         })
 
-        // C06: epub.js cần book.locations.generate() TRƯỚC KHI
-        // percentageFromCfi() trả kết quả đúng (nếu chưa generate, hàm này
-        // luôn trả giá trị vô nghĩa) — cache kết quả vào localStorage theo
-        // slug để không phải generate lại (tốn thời gian) mỗi lần mở lại.
-        // Chạy sau khi hiển thị trang đầu, không chặn thời gian tải ban đầu.
         const locKey = `epub_locations_${slug}`
         ;(async () => {
           try {
@@ -179,23 +328,17 @@ export default function EpubReader() {
               await book.locations.load(cached)
             } else {
               await book.locations.generate(1000)
-              try { localStorage.setItem(locKey, book.locations.save()) } catch { /* quota đầy — bỏ qua cache */ }
+              try { localStorage.setItem(locKey, book.locations.save()) } catch { /* quota đầy */ }
             }
             if (destroyed) return
-            // Cập nhật % ngay khi vừa có locations, dùng vị trí hiện tại.
             const currentCfi = renditionRef.current?.currentLocation?.()?.start?.cfi
             if (currentCfi) {
               const pct = book.locations.percentageFromCfi(currentCfi)
               if (Number.isFinite(pct) && pct >= 0 && !destroyed) setProgress(Math.round(pct * 100))
             }
-          } catch { /* generate lỗi (epub bất thường) — % không hiển thị, không crash */ }
+          } catch { /* bỏ qua */ }
         })()
 
-        // Đăng ký listener trước display để lưu cả vị trí vừa restore.
-        // Fallback (C06): CFI cũ có thể hỏng hoặc không còn khớp nếu EPUB đã
-        // được build lại (offset/nội dung đổi) — display() khi đó ném lỗi;
-        // dọn CFI hỏng khỏi localStorage và mở lại từ đầu sách thay vì crash
-        // cả trang đọc.
         try {
           await rendition.display(savedCfi || undefined)
         } catch (displayErr) {
@@ -207,15 +350,14 @@ export default function EpubReader() {
 
         trackEvent('epub_open', { novel_slug: slug, resumed: Boolean(savedCfi) })
 
-        // Build TOC
         await book.loaded.navigation
         if (destroyed) return
-        const nav = book.navigation.toc
-        setToc(nav)
+        setToc(book.navigation.toc)
         setLoading(false)
 
-        // Keyboard navigation
         const onKey = (e) => {
+          const tag = e.target?.tagName
+          if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
           if (e.key === 'ArrowRight' || e.key === ' ') rendition.next()
           if (e.key === 'ArrowLeft') rendition.prev()
         }
@@ -233,23 +375,52 @@ export default function EpubReader() {
     initEpub()
     return () => {
       destroyed = true
+      ttsStop()
       controller.abort()
       removeKeyboard()
       bookRef.current?.destroy()
       bookRef.current = null
       renditionRef.current = null
     }
-  }, [slug])
+  }, [slug, ttsStop])
 
-  // Apply theme/font changes live
   useEffect(() => {
     if (renditionRef.current) applyTheme(renditionRef.current)
   }, [applyTheme])
 
   useEffect(() => {
-    // epub.js chỉ tự nghe window resize; cần dàn trang lại khi đổi độ rộng.
     renditionRef.current?.resize()
   }, [contentWidth])
+
+  const handleApplyReplacement = useCallback(({ from, to, scope, whole }) => {
+    if (scope === 'all') {
+      const updated = saveReplacement(slug, { from, to, whole })
+      setReplacements(updated)
+      schedulePrefsPush()
+    } else {
+      const list = renditionRef.current?.getContents?.() || []
+      for (const c of list) {
+        if (c?.document) applyRulesToDocument(c.document, [...effectiveRules, { from, to, whole: whole === true }])
+      }
+    }
+    setShowSelectionBtn(false)
+  }, [slug, effectiveRules])
+
+  const handleDeleteReplacement = useCallback((id) => {
+    const updated = removeReplacement(slug, id)
+    setReplacements(updated)
+    schedulePrefsPush()
+  }, [slug])
+
+  const handleImportReplacements = useCallback((rules) => {
+    const res = mergeImportedRules(getReplacements(slug), rules)
+    if (res.added || res.updated) {
+      writeReplacements(slug, res.list)
+      setReplacements(res.list)
+      schedulePrefsPush()
+    }
+    return res
+  }, [slug])
 
   const next = () => renditionRef.current?.next()
   const prev = () => renditionRef.current?.prev()
@@ -258,13 +429,22 @@ export default function EpubReader() {
   const bgColor = 'var(--reader-bg)'
   const textColor = 'var(--reader-text)'
   const panelBg = 'var(--reader-panel)'
+  const rootStyle = {
+    display: 'flex',
+    flexDirection: 'column',
+    height: '100dvh',
+    background: bgColor,
+    color: textColor,
+    transition: 'background 0.3s, color 0.3s',
+    ...(theme === 'custom' ? customThemeStyle(customBg, customFg) : {}),
+  }
 
   return (
-    <div className={`reader-root reader--${theme}`} style={{ display: 'flex', flexDirection: 'column', height: '100dvh', background: bgColor, color: textColor, transition: 'background 0.3s, color 0.3s' }}>
+    <div className={`reader-root reader--${theme}`} style={rootStyle}>
 
-      {/* ── Top bar (chừa vùng an toàn tai thỏ qua .epub-reader__topbar) ── */}
+      {/* ── Top bar ── */}
       <div className="epub-reader__topbar" style={{
-        display: 'flex', alignItems: 'center', gap: '12px',
+        display: 'flex', alignItems: 'center', gap: '8px',
         padding: '10px 16px', borderBottom: `1px solid ${theme === 'dark' ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.1)'}`,
         background: panelBg, backdropFilter: 'blur(12px)', flexShrink: 0, zIndex: 10,
       }}>
@@ -276,6 +456,17 @@ export default function EpubReader() {
           {novel?.title || slug}
         </div>
 
+        {tts.supported && !loading && !error && (
+          <button
+            type="button"
+            aria-label={tts.isPlaying && !tts.isPaused ? 'Tạm dừng nghe' : 'Nghe trang này'}
+            className="epub-reader__icon-btn"
+            onClick={toggleTts}
+            style={iconBtnStyle(textColor)}
+          >
+            {tts.isPlaying && !tts.isPaused ? <Pause size={18} /> : <Volume2 size={18} />}
+          </button>
+        )}
         <button type="button" aria-label="Mục lục" aria-expanded={showToc} className="epub-reader__icon-btn" onClick={() => { setShowToc(t => !t); setShowSettings(false) }} style={iconBtnStyle(textColor)}>
           <List size={18} />
         </button>
@@ -322,6 +513,19 @@ export default function EpubReader() {
               if (dx < 0) next(); else prev()
             }}
           />
+
+          {/* Nút "✏️ Sửa từ" khi người đọc bôi đen văn bản trong EPUB */}
+          {showSelectionBtn && selectedText && (
+            <div style={{ position: 'absolute', bottom: '1rem', left: '50%', transform: 'translateX(-50%)', zIndex: 18 }}>
+              <button
+                type="button"
+                className="reader-selection-btn"
+                onClick={() => { setShowSelectionBtn(false); setIsInlineGlossaryOpen(true) }}
+              >
+                ✏️ Sửa “{selectedText.slice(0, 24)}{selectedText.length > 24 ? '…' : ''}”
+              </button>
+            </div>
+          )}
         </div>
 
         {/* Next button */}
@@ -342,17 +546,43 @@ export default function EpubReader() {
           </div>
         )}
 
-        {/* ── Settings Panel ── */}
+        {/* ── Settings Panel (đồng bộ TTS + Sửa Name + WCAG) ── */}
         {showSettings && (
-          <div className="epub-reader__panel" role="dialog" aria-label="Tùy chỉnh" style={{ position: 'absolute', top: 0, right: 0, bottom: 0, width: 'min(280px, 85vw)', background: panelBg, backdropFilter: 'blur(16px)', borderLeft: `1px solid ${theme === 'dark' ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.1)'}`, overflowY: 'auto', zIndex: 20, boxShadow: '-8px 0 24px rgba(0,0,0,0.3)' }}>
+          <div className="epub-reader__panel" role="dialog" aria-label="Tùy chỉnh" style={{ position: 'absolute', top: 0, right: 0, bottom: 0, width: 'min(300px, 88vw)', background: panelBg, backdropFilter: 'blur(16px)', borderLeft: `1px solid ${theme === 'dark' ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.1)'}`, overflowY: 'auto', zIndex: 20, boxShadow: '-8px 0 24px rgba(0,0,0,0.3)' }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '14px 16px', borderBottom: `1px solid ${theme === 'dark' ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.1)'}` }}>
               <span style={{ fontWeight: 700, fontSize: '0.9rem' }}>Tùy chỉnh</span>
               <button type="button" aria-label="Đóng tùy chỉnh" className="epub-reader__icon-btn" onClick={() => setShowSettings(false)} style={iconBtnStyle(textColor)}><X size={18} /></button>
             </div>
-            <ReaderSettingsPanel settings={settings} onChange={onChange} />
+            <div style={{ padding: '12px' }}>
+              <ReaderSettingsPanel
+                settings={settings}
+                onChange={onChange}
+                ttsVoices={tts.supported ? tts.voices : undefined}
+                customReplacementsCount={replacements.length}
+                onOpenReplacementsManager={() => { setShowSettings(false); setIsReplacementsManagerOpen(true) }}
+              />
+            </div>
           </div>
         )}
       </div>
+
+      {/* Thanh điều khiển TTS nổi cho EPUB */}
+      {tts.isPlaying && (
+        <div className="reader-tts-bar" role="group" aria-label="Điều khiển nghe truyện EPUB" style={{ bottom: '3.2rem' }}>
+          <button type="button" className="reader-tts-bar__btn" onClick={tts.prevParagraph} aria-label="Đọc đoạn trước">
+            <SkipBack size={20} aria-hidden="true" />
+          </button>
+          <button type="button" className="reader-tts-bar__btn" onClick={toggleTts} aria-label={tts.isPaused ? 'Tiếp tục đọc' : 'Tạm dừng đọc'}>
+            {tts.isPaused ? <Play size={20} aria-hidden="true" /> : <Pause size={20} aria-hidden="true" />}
+          </button>
+          <button type="button" className="reader-tts-bar__btn" onClick={tts.nextParagraph} aria-label="Đọc đoạn sau">
+            <SkipForward size={20} aria-hidden="true" />
+          </button>
+          <button type="button" className="reader-tts-bar__btn" onClick={ttsStop} aria-label="Dừng nghe">
+            <Square size={18} aria-hidden="true" />
+          </button>
+        </div>
+      )}
 
       {/* ── Progress bar ── */}
       {!loading && !error && (
@@ -365,6 +595,23 @@ export default function EpubReader() {
           </div>
         </div>
       )}
+
+      <InlineGlossaryModal
+        isOpen={isInlineGlossaryOpen}
+        onClose={() => setIsInlineGlossaryOpen(false)}
+        initialFrom={selectedText}
+        onApply={handleApplyReplacement}
+        slug={slug}
+      />
+
+      <ReplacementsManagerModal
+        isOpen={isReplacementsManagerOpen}
+        onClose={() => setIsReplacementsManagerOpen(false)}
+        replacements={replacements}
+        onDelete={handleDeleteReplacement}
+        slug={slug}
+        onImport={handleImportReplacements}
+      />
     </div>
   )
 }
@@ -401,8 +648,7 @@ TocItem.propTypes = {
   textColor: PropTypes.string,
   theme: PropTypes.string,
   depth: PropTypes.number,
-};
-
+}
 
 function iconBtnStyle(textColor, size = '44px') {
   return {
@@ -415,7 +661,6 @@ function iconBtnStyle(textColor, size = '44px') {
 
 function navBtnStyle(side, textColor) {
   return {
-    // transform: translateY(-50%) nằm ở .epub-reader__nav (CSS) để :active co lại được
     position: 'absolute', [side]: 0, top: '50%',
     zIndex: 5, background: 'transparent', border: 'none', cursor: 'pointer',
     color: textColor, opacity: 0.3, padding: '16px 8px',

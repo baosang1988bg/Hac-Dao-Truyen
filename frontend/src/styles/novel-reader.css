@@ -528,7 +528,370 @@
 @media (max-width: 600px) {
   .reader-root .hide-mobile { display: none; }
   .reader-content { padding: 0.75rem 0 2.5rem; }
-  .reader-p { text-align: left; text-indent: 0.6em; }
+  .reader-p { text-align: var(--reader-align, left); text-indent: 0.6em; }
+}
+
+.reader-p {
+  text-align: var(--reader-align, left);
+  margin-bottom: var(--reader-p-gap, 1em);
+}
+
+/* Chống in/xuất PDF nhanh — giữ nguyên user-select:text để không phá bôi đen sửa name */
+@media print {
+  .reader-content { display: none !important; }
+}
+
+/* Nút mở Mục lục trong ReaderNavBar */
+.reader-nav__chapter-index--btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  background: transparent;
+  border: 1px solid var(--reader-border);
+  border-radius: 10px;
+  color: inherit;
+  cursor: pointer;
+  min-height: 44px;
+  padding: 0 10px;
+  font: inherit;
+  transition: border-color var(--dur-2) var(--ease-out), background var(--dur-2) var(--ease-out);
+}
+.reader-nav__chapter-index--btn:hover {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+
+/* Drawer Mục lục trong Reader */
+.reader-toc-drawer__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--reader-border);
+}
+.reader-toc-drawer__tools {
+  display: flex;
+  gap: 8px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--reader-border);
+}
+.reader-toc-drawer__search {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+.reader-toc-drawer__search-icon {
+  position: absolute;
+  left: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  opacity: 0.55;
+  pointer-events: none;
+}
+.reader-toc-drawer__input {
+  width: 100%;
+  min-height: 40px;
+  padding: 6px 32px 6px 32px;
+  border-radius: 10px;
+  border: 1px solid var(--reader-border);
+  background: transparent;
+  color: inherit;
+  font-size: 0.95rem;
+  box-sizing: border-box;
+}
+.reader-toc-drawer__clear {
+  position: absolute;
+  right: 4px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 32px;
+  height: 32px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  opacity: 0.65;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.reader-toc-drawer__sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 10px;
+  min-height: 40px;
+  border-radius: 10px;
+  border: 1px solid var(--reader-border);
+  background: transparent;
+  color: inherit;
+  font-size: 0.8125rem;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.reader-toc-drawer__groups {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--reader-border);
+  scrollbar-width: none;
+}
+.reader-toc-drawer__groups::-webkit-scrollbar { display: none; }
+.reader-toc-drawer__group-btn {
+  flex-shrink: 0;
+  min-height: 34px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid var(--reader-border);
+  background: transparent;
+  color: inherit;
+  opacity: 0.78;
+  font-size: 0.78rem;
+  cursor: pointer;
+}
+.reader-toc-drawer__group-btn.is-active {
+  background: rgba(201, 147, 46, 0.2);
+  border-color: var(--accent);
+  color: var(--accent);
+  opacity: 1;
+  font-weight: 600;
+}
+.reader-toc-drawer__list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 6px 8px 24px;
+  overscroll-behavior: contain;
+}
+.reader-toc-drawer__item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  text-decoration: none;
+  color: inherit;
+  font-size: 0.875rem;
+  transition: background 0.15s ease;
+}
+.reader-toc-drawer__item:hover {
+  background: color-mix(in srgb, var(--reader-text) 8%, transparent);
+}
+.reader-toc-drawer__item.is-read { opacity: 0.68; }
+.reader-toc-drawer__item.is-current {
+  opacity: 1;
+  background: rgba(201, 147, 46, 0.18);
+  color: var(--accent);
+  font-weight: 600;
+}
+.reader-toc-drawer__num {
+  font-size: 0.75rem;
+  opacity: 0.65;
+  min-width: 38px;
+  flex-shrink: 0;
+}
+.reader-toc-drawer__title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.reader-toc-drawer__mark {
+  font-size: 0.72rem;
+  font-weight: 600;
+  flex-shrink: 0;
+  color: var(--accent);
+}
+
+/* Pill "Đã về chỗ đọc dở · Lên đầu chương" */
+.reader-resume-pill {
+  position: fixed;
+  left: 50%;
+  bottom: calc(1.25rem + env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%);
+  z-index: 93;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px 6px 14px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--reader-panel) 94%, transparent);
+  color: var(--reader-text);
+  border: 1px solid var(--reader-border);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+  backdrop-filter: blur(12px);
+  font-size: 0.8125rem;
+  white-space: nowrap;
+  max-width: calc(100vw - 2rem);
+}
+.reader-resume-pill__btn {
+  border: 0;
+  background: rgba(201, 147, 46, 0.2);
+  color: var(--accent);
+  font-weight: 600;
+  font-size: 0.8rem;
+  padding: 4px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+  min-height: 32px;
+}
+.reader-resume-pill__close {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  opacity: 0.6;
+  cursor: pointer;
+  width: 28px;
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Thanh công cụ nhanh khi chạm giữa màn hình */
+.reader-quick-bar {
+  position: fixed;
+  left: 50%;
+  bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%);
+  z-index: 95;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 10px;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--reader-panel) 95%, transparent);
+  color: var(--reader-text);
+  border: 1px solid var(--reader-border);
+  box-shadow: 0 10px 32px rgba(0, 0, 0, 0.36);
+  backdrop-filter: blur(14px);
+  max-width: calc(100vw - 1.5rem);
+  overflow-x: auto;
+}
+.reader-quick-bar__btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.reader-quick-bar__btn:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--reader-text) 10%, transparent);
+}
+.reader-quick-bar__btn:disabled { opacity: 0.35; cursor: not-allowed; }
+.reader-quick-bar__select {
+  min-height: 38px;
+  border-radius: 8px;
+  border: 1px solid var(--reader-border);
+  background: transparent;
+  color: inherit;
+  font-size: 0.8rem;
+  padding: 0 6px;
+  max-width: 130px;
+}
+
+/* Phân cách chương nối tiếp (Infinite Scroll) */
+.reader-inf-divider {
+  margin: 2.5rem 0 1.5rem;
+  padding: 0.75rem 1rem;
+  border-top: 1px dashed var(--reader-border);
+  border-bottom: 1px dashed var(--reader-border);
+  text-align: center;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--reader-muted);
+}
+.reader-inf-sentinel {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 1rem 0;
+  font-size: 0.85rem;
+  color: var(--reader-muted);
+}
+
+/* WCAG Color Swatch Picker & Alignment trong ReaderSettingsPanel */
+.reader-wcag-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.reader-wcag-picker__group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.reader-wcag-picker__label {
+  font-size: 0.78rem;
+  opacity: 0.75;
+}
+.reader-wcag-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.reader-wcag-swatch {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 2px solid var(--reader-border);
+  cursor: pointer;
+  padding: 0;
+  position: relative;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+.reader-wcag-swatch.is-selected {
+  box-shadow: 0 0 0 2px var(--reader-panel), 0 0 0 4px var(--accent);
+  transform: scale(1.08);
+}
+.reader-wcag-swatch.is-blocked {
+  opacity: 0.25;
+  cursor: not-allowed;
+}
+.reader-wcag-swatch.is-blocked::after {
+  content: '';
+  position: absolute;
+  inset: 4px;
+  border-top: 2px solid #ef4444;
+  transform: rotate(-45deg);
+  top: 50%;
+}
+.reader-wcag-picker__ratio {
+  font-size: 0.78rem;
+  opacity: 0.85;
+}
+.reader-settings-align {
+  display: flex;
+  gap: 8px;
+}
+.reader-align-btn {
+  flex: 1;
+  min-height: 40px;
+  border-radius: 10px;
+  border: 1px solid var(--reader-border);
+  background: transparent;
+  color: inherit;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+.reader-align-btn[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: rgba(201, 147, 46, 0.18);
+  color: var(--accent);
+  font-weight: 600;
 }
 
 /* Selection Quick-Edit Popover */

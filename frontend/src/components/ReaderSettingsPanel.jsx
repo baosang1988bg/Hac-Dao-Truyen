@@ -1,5 +1,9 @@
 import PropTypes from 'prop-types'
 import { THEMES, READER_FONTS } from '../hooks/useReaderSettings'
+import {
+  CUSTOM_BG_SWATCHES, CUSTOM_FG_SWATCHES, contrastRatio, readableCombo,
+  bestReadableFg, customThemeStyle,
+} from '../utils/contrast'
 
 // Literata/Noto Serif tải từ Google Fonts (index.html, subset vietnamese) —
 // hiển thị dấu tiếng Việt chuẩn hơn các font hệ thống.
@@ -14,13 +18,17 @@ const FONTS = [
   ['sans-serif', 'Không chân (Sans)'],
 ]
 
-// C08: chỉ hiện mục Giọng đọc khi trang gọi truyền `ttsVoices` (Reader.jsx —
-// EpubReader.jsx chưa có tính năng TTS, không tự thêm ở đợt này).
-export default function ReaderSettingsPanel({ settings, onChange, ttsVoices, customReplacementsCount = 0, onOpenReplacementsManager }) {
+export default function ReaderSettingsPanel({
+  settings,
+  onChange,
+  ttsVoices,
+  customReplacementsCount = 0,
+  onOpenReplacementsManager,
+  showReaderExtras = false,
+}) {
   const themeId = THEMES[settings.theme] ? settings.theme : 'sepia'
   const previewLineHeight = Math.max(settings.lineHeight, 1.5)
   const showTts = Array.isArray(ttsVoices)
-  // Ưu tiên hiện giọng tiếng Việt lên đầu danh sách cho dễ chọn.
   const sortedVoices = showTts
     ? [...ttsVoices].sort((a, b) => {
         const aVi = (a.lang || '').toLowerCase().startsWith('vi') ? 0 : 1
@@ -29,11 +37,27 @@ export default function ReaderSettingsPanel({ settings, onChange, ttsVoices, cus
       })
     : []
   const hasVietnameseVoice = sortedVoices.some(v => (v.lang || '').toLowerCase().startsWith('vi'))
+  const customBg = settings.customBg || '#f8f1e3'
+  const customFg = settings.customFg || '#3d2c1e'
+  const currentRatio = contrastRatio(customBg, customFg)
+  const previewStyle = {
+    fontSize: `${settings.fontSize}px`,
+    fontFamily: settings.fontFamily,
+    lineHeight: previewLineHeight,
+    textAlign: settings.textAlign || 'left',
+    ...(themeId === 'custom' ? customThemeStyle(customBg, customFg) : {}),
+  }
+
+  const handleSelectCustomBg = (bgHex) => {
+    onChange('customBg', bgHex)
+    if (!readableCombo(bgHex, customFg)) {
+      onChange('customFg', bestReadableFg(bgHex))
+    }
+  }
+
   return (
     <div className="reader-settings-panel">
-      <div className={`reader-settings-preview reader--${themeId}`} style={{
-        fontSize: `${settings.fontSize}px`, fontFamily: settings.fontFamily, lineHeight: previewLineHeight,
-      }}>
+      <div className={`reader-settings-preview reader--${themeId}`} style={previewStyle}>
         Hắc phong gào thét, trăng lạnh treo cao. Hắn khoác áo bào đen, một mình bước vào màn đêm.
       </div>
       <fieldset>
@@ -47,6 +71,54 @@ export default function ReaderSettingsPanel({ settings, onChange, ttsVoices, cus
           ))}
         </div>
       </fieldset>
+
+      {themeId === 'custom' && (
+        <fieldset className="reader-wcag-picker">
+          <legend>Màu tuỳ chỉnh (kiểm tra tương phản WCAG ≥ 4.5:1)</legend>
+          <div className="reader-wcag-picker__group">
+            <span className="reader-wcag-picker__label">Màu nền</span>
+            <div className="reader-wcag-swatches">
+              {CUSTOM_BG_SWATCHES.map(sw => (
+                <button
+                  key={sw.hex}
+                  type="button"
+                  className={`reader-wcag-swatch${customBg.toLowerCase() === sw.hex ? ' is-selected' : ''}`}
+                  style={{ background: sw.hex }}
+                  aria-label={`Màu nền ${sw.label}`}
+                  aria-pressed={customBg.toLowerCase() === sw.hex}
+                  title={sw.label}
+                  onClick={() => handleSelectCustomBg(sw.hex)}
+                />
+              ))}
+            </div>
+          </div>
+          <div className="reader-wcag-picker__group">
+            <span className="reader-wcag-picker__label">Màu chữ</span>
+            <div className="reader-wcag-swatches">
+              {CUSTOM_FG_SWATCHES.map(sw => {
+                const ok = readableCombo(customBg, sw.hex)
+                return (
+                  <button
+                    key={sw.hex}
+                    type="button"
+                    disabled={!ok}
+                    className={`reader-wcag-swatch${customFg.toLowerCase() === sw.hex ? ' is-selected' : ''}${ok ? '' : ' is-blocked'}`}
+                    style={{ background: sw.hex }}
+                    aria-label={ok ? `Màu chữ ${sw.label}` : `Màu chữ ${sw.label} (tương phản quá thấp)`}
+                    aria-pressed={customFg.toLowerCase() === sw.hex}
+                    title={ok ? sw.label : `${sw.label} — tương phản quá thấp (< 4.5:1)`}
+                    onClick={() => ok && onChange('customFg', sw.hex)}
+                  />
+                )
+              })}
+            </div>
+          </div>
+          <div className="reader-wcag-picker__ratio">
+            Độ tương phản: <strong>{currentRatio.toFixed(1)}:1</strong> {currentRatio >= 4.5 ? '✓ Đạt chuẩn dễ đọc' : '⚠ Thấp'}
+          </div>
+        </fieldset>
+      )}
+
       <label>
         Font chữ
         <select aria-label="Font chữ" value={settings.fontFamily} onChange={event => onChange('fontFamily', event.target.value)}>
@@ -54,17 +126,64 @@ export default function ReaderSettingsPanel({ settings, onChange, ttsVoices, cus
           {FONTS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </select>
       </label>
+
+      <fieldset>
+        <legend>Căn lề văn bản</legend>
+        <div className="reader-settings-align" role="group" aria-label="Căn lề">
+          {[
+            ['left', 'Căn trái'],
+            ['justify', 'Căn đều hai bên'],
+          ].map(([val, label]) => (
+            <button
+              key={val}
+              type="button"
+              className="reader-align-btn"
+              aria-pressed={(settings.textAlign || 'left') === val}
+              onClick={() => onChange('textAlign', val)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </fieldset>
+
       {[
         ['fontSize', 'Cỡ chữ', 12, 36, 1, 'px'],
         ['contentWidth', 'Độ rộng', 400, 1200, 50, 'px'],
         ['lineHeight', 'Giãn dòng', 1.5, 3, 0.1, ''],
-      ].map(([key, label, min, max, step, unit]) => (
-        <label key={key}>
-          {label}: {settings[key]}{unit}
-          <input type="range" aria-label={label} min={Math.min(min, settings[key])} max={Math.max(max, settings[key])}
-            step={step} value={settings[key]} onChange={event => onChange(key, Number(event.target.value))} />
-        </label>
-      ))}
+        ['paragraphSpacing', 'Khoảng cách đoạn', 0.6, 2.0, 0.2, 'em'],
+      ].map(([key, label, min, max, step, unit]) => {
+        const val = Number(settings[key] ?? min)
+        return (
+          <label key={key}>
+            {label}: {val}{unit}
+            <input type="range" aria-label={label} min={Math.min(min, val)} max={Math.max(max, val)}
+              step={step} value={val} onChange={event => onChange(key, Number(event.target.value))} />
+          </label>
+        )
+      })}
+
+      {showReaderExtras && (
+        <fieldset>
+          <legend>Trải nghiệm đọc</legend>
+          <label className="reader-settings-check">
+            <input
+              type="checkbox"
+              checked={settings.infiniteScroll === true}
+              onChange={event => onChange('infiniteScroll', event.target.checked)}
+            />
+            Đọc liền mạch (tự nối chương kế khi cuộn cuối)
+          </label>
+          <label className="reader-settings-check">
+            <input
+              type="checkbox"
+              checked={settings.doubleTapEditName === true}
+              onChange={event => onChange('doubleTapEditName', event.target.checked)}
+            />
+            Nhấp đúp từ để mở nhanh hộp Sửa name
+          </label>
+        </fieldset>
+      )}
 
       {showTts && (
         <fieldset>
@@ -155,14 +274,20 @@ ReaderSettingsPanel.propTypes = {
     theme: PropTypes.string.isRequired,
     contentWidth: PropTypes.number.isRequired,
     lineHeight: PropTypes.number.isRequired,
+    textAlign: PropTypes.string,
+    paragraphSpacing: PropTypes.number,
+    customBg: PropTypes.string,
+    customFg: PropTypes.string,
+    infiniteScroll: PropTypes.bool,
+    doubleTapEditName: PropTypes.bool,
     ttsVoice: PropTypes.string,
     ttsRate: PropTypes.number,
     ttsAutoNext: PropTypes.bool,
     ttsAutoScroll: PropTypes.bool,
   }).isRequired,
   onChange: PropTypes.func.isRequired,
-  // Danh sách SpeechSynthesisVoice — chỉ truyền từ Reader.jsx (có TTS).
   ttsVoices: PropTypes.array,
   customReplacementsCount: PropTypes.number,
   onOpenReplacementsManager: PropTypes.func,
+  showReaderExtras: PropTypes.bool,
 }

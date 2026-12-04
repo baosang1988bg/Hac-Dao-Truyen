@@ -47,6 +47,7 @@ export default function InlineGlossaryModal({
   const [note, setNote] = useState('')
   const [sending, setSending] = useState(false)
   const [notice, setNotice] = useState(null) // { type: 'success'|'error', text }
+  const [copiedZh, setCopiedZh] = useState(false)
   const closeTimerRef = useRef(null)
   const { user, requireLogin } = useAuth()
   const loggedIn = isOpen ? Boolean(user) : false
@@ -280,10 +281,39 @@ export default function InlineGlossaryModal({
             )}
           </div>
           {zhList.length > 0 && (
-            <p className="ne-zh" lang="zh">
-              <span lang="vi">Chữ Hán: </span>
-              <strong>{zhList.join(' · ')}</strong>
-            </p>
+            <div className="ne-zh" lang="zh" style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '6px' }}>
+              <span>
+                <span lang="vi">Chữ Hán: </span>
+                <strong>{zhList.join(' · ')}</strong>
+              </span>
+              <button
+                type="button"
+                lang="vi"
+                className="ne-chip"
+                onClick={() => {
+                  const text = zhList[0] || ''
+                  if (!text || typeof navigator === 'undefined' || !navigator.clipboard) return
+                  navigator.clipboard.writeText(text).then(() => {
+                    setCopiedZh(true)
+                    setTimeout(() => setCopiedZh(false), 1500)
+                  }).catch(() => {})
+                }}
+                title="Sao chép chữ Hán"
+              >
+                {copiedZh ? 'Đã chép' : 'Copy'}
+              </button>
+              <a
+                lang="vi"
+                className="ne-chip"
+                href={`https://translate.google.com/?sl=zh-CN&tl=vi&text=${encodeURIComponent(zhList[0] || '')}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                style={{ textDecoration: 'none' }}
+                title="Mở Google Dịch cho chữ Hán này"
+              >
+                Google Dịch ↗
+              </a>
+            </div>
           )}
         </div>
 

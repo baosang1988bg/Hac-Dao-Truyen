@@ -1,20 +1,22 @@
 import PropTypes from 'prop-types'
 import { memo, useEffect, useMemo, useState, useCallback, useRef } from 'react';
 import { useParams, useNavigate, useSearchParams, Link } from 'react-router-dom'
-import { ArrowLeft, ArrowRight, Home, ChevronUp, Settings, Download, Volume2, Pause, Play, Square, SkipBack, SkipForward, Loader2, Check, AlertTriangle, RefreshCw } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Home, ChevronUp, Settings, Download, Volume2, Pause, Play, Square, SkipBack, SkipForward, Loader2, Check, AlertTriangle, RefreshCw, List, X } from 'lucide-react'
 import ReactMarkdown from 'react-markdown'
 import userApi, { isLoggedIn, getIdentityNamespace } from '../userApi'
 import ChapterComments from '../components/ChapterComments'
 import Modal from '../components/ui/Modal'
 import ReaderSettingsPanel from '../components/ReaderSettingsPanel'
+import ReaderChapterDrawer from '../components/ReaderChapterDrawer'
 import InlineGlossaryModal from '../components/InlineGlossaryModal'
 import ReplacementsManagerModal from '../components/ReplacementsManagerModal'
 import { getReplacements, saveReplacement, removeReplacement, applyReplacements, mergeReplacementRules, mergeImportedRules, writeReplacements } from '../utils/readerReplacements'
 import useReaderSettings, { THEMES } from '../hooks/useReaderSettings'
 import useRealReadTracking from '../hooks/useRealReadTracking'
 import { clearBootTheme } from '../utils/bootTheme'
+import { customThemeStyle } from '../utils/contrast'
 import { contentScrollRatio } from '../utils/readTracking'
-import { fetchPublicReplacements } from '../engagementApi'
+import { fetchPublicReplacements, fetchEditions } from '../engagementApi'
 import { markChapterReadSynced, flushReadChapters } from '../utils/historySyncClient'
 import { schedulePrefsPush, subscribePrefsSync } from '../utils/prefsSyncClient'
 import useTextToSpeech from '../hooks/useTextToSpeech'
@@ -23,11 +25,11 @@ import {
 } from '../utils/ttsQueue'
 import useDocumentTitle from '../hooks/useDocumentTitle'
 import {
-  saveReadProgress, updateHistoryMeta, fmtChapterLabel, saveReadParagraph, getReadParagraph, setStoredEdition,
+  saveReadProgress, updateHistoryMeta, fmtChapterLabel, saveReadParagraph, getReadParagraph, setStoredEdition, getReadChapters,
 } from '../utils/readingHistory'
 import {
   normalizeChapterCatalog, getChapNum, chapterIdentifier, chapterUrl, findChapterIndex, chapterRequestId,
-  normalizeEditionCode, chapterListPath, chapterContentPath,
+  normalizeEditionCode, chapterListPath, chapterContentPath, DEFAULT_EDITION_CODE, withEditionQuery,
 } from '../utils/chapters'
 import { fmtChapterDate, fmtNovelTitle } from '../utils/format'
 import { cachedGet, peekCache } from '../utils/apiCache'
@@ -65,7 +67,9 @@ const TAP_IGNORE_SELECTOR = [
   'a', 'button', 'input', 'textarea', 'select', 'label', 'summary',
   '[role="button"]', '[role="dialog"]', '[contenteditable="true"]',
   '.reader-topbar', '.reader-nav', '.chapter-comments', '.reader-fab',
+  '.reader-quick-bar', '.reader-resume-pill', '.reader-tts-bar', '.reader-selection-popover',
 ].join(',')
+const INF_SCROLL_MAX_APPENDED = 10
 
 // Theme áp dụng bằng CSS class `reader--<id>` (biến định nghĩa trong index.css,
 // chỉ ảnh hưởng trang đọc). Màu/viền các khối của Reader dùng thẳng
@@ -264,7 +268,7 @@ function scrollAllTo(top, smooth = false) {
  */
 const ReaderNavBar = memo(function ReaderNavBar({
   position, slug, chaptersLoadError, indexLabel,
-  hasPrev, hasNext, onPrev, onNext, onOpenSettings,
+  hasPrev, hasNext, onPrev, onNext, onOpenSettings, onOpenToc,
   ttsSupported, ttsPlaying, ttsPaused, onToggleTts, onStopTts,
 }) {
   const isBottom = position === 'bottom'
@@ -298,9 +302,16 @@ const ReaderNavBar = memo(function ReaderNavBar({
             <span className="hide-mobile">Trước</span>
           </button>
 
-          <div className="reader-nav__chapter-index" aria-label="Vị trí chương">
-            {indexLabel}
-          </div>
+          <button
+            type="button"
+            className="reader-nav__chapter-index reader-nav__chapter-index--btn"
+            onClick={onOpenToc}
+            title="Mở mục lục chương"
+            aria-label={`Vị trí chương ${indexLabel} — bấm để mở mục lục`}
+          >
+            <List size={15} aria-hidden="true" />
+            <span>{indexLabel}</span>
+          </button>
 
           <button
             type="button"
@@ -361,6 +372,7 @@ ReaderNavBar.propTypes = {
   onPrev: PropTypes.func.isRequired,
   onNext: PropTypes.func.isRequired,
   onOpenSettings: PropTypes.func.isRequired,
+  onOpenToc: PropTypes.func.isRequired,
   ttsSupported: PropTypes.bool,
   ttsPlaying: PropTypes.bool,
   ttsPaused: PropTypes.bool,
@@ -470,6 +482,15 @@ export default function Reader() {
   const [showScrollTop, setShowScrollTop] = useState(false)
   const [hideTopNav, setHideTopNav] = useState(false)
   const [syncStatus, setSyncStatus] = useState(null) // null | 'saving' | 'saved' | 'error'
+  const [showToc, setShowToc] = useState(false)
+  const [showQuickBar, setShowQuickBar] = useState(false)
+  const [resumePill, setResumePill] = useState(false)
+  const [editions, setEditions] = useState(null)
+  const [appendedChapters, setAppendedChapters] = useState([])
+  const [infLoading, setInfLoading] = useState(false)
+  const infSentinelRef = useRef(null)
+  const infBusyRef = useRef(false)
+  const quickBarScrollAnchorRef = useRef(0)
 
   const progressBarRef = useRef(null)
   const contentRef = useRef(null) // khối .reader-content (đo đoạn văn + tỉ lệ đã đọc)
@@ -726,6 +747,29 @@ export default function Reader() {
     return () => { alive = false }
   }, [slug])
 
+  // Nhiều bản dịch (?ban=): tải danh sách bản dịch khi truyện có bản phụ để đổi nhanh trong Reader.
+  const editionCount = Number(novel?.edition_count) || 0
+  useEffect(() => {
+    if (editionCount <= 0) { setEditions(null); return undefined }
+    let alive = true
+    fetchEditions(slug).then(list => { if (alive) setEditions(list) }).catch(() => {})
+    return () => { alive = false }
+  }, [slug, editionCount])
+
+  const switchEdition = useCallback((code) => {
+    const nextBan = normalizeEditionCode(code)
+    setStoredEdition(slug, nextBan)
+    setShowQuickBar(false)
+    navigate(withEditionQuery(`/novel/${slug}/read/${encodeURIComponent(chapter)}`, nextBan))
+  }, [slug, chapter, navigate])
+
+  // Chuyển chương bình thường → xoá danh sách chương nối tiếp (Infinite Scroll) & đóng thanh nhanh.
+  useEffect(() => {
+    setAppendedChapters([])
+    setShowQuickBar(false)
+    setResumePill(false)
+  }, [contentUrl])
+
   // ── Khôi phục vị trí cuộn (localStorage theo slug, chỉ chương gần nhất) ───
   // Ưu tiên đoạn văn đã lưu (lịch sử đọc); không có → vị trí cuộn % như cũ.
   useEffect(() => {
@@ -733,6 +777,7 @@ export default function Reader() {
     // Bản dịch phụ: chỉ số đoạn đã lưu thuộc bản mặc định → không dùng, về đầu chương.
     const savedParagraph = banRef.current ? null : getReadParagraph(slug, chapter)
     const savedPct = banRef.current ? NaN : readSavedScroll(slug, chapter)
+    let hidePillTimer = null
     const raf = requestAnimationFrame(() => {
       const target = savedParagraph !== null && savedParagraph > 0
         ? chapterParagraphs(contentRef.current)[savedParagraph]
@@ -742,6 +787,8 @@ export default function Reader() {
         scrollAllTo(top)
         lastScrollRef.current = top
         lastParagraphRef.current = savedParagraph
+        setResumePill(true)
+        hidePillTimer = setTimeout(() => setResumePill(false), 7000)
       } else if (!isNaN(savedPct) && savedPct > 0.005) {
         const { max } = readScroll()
         scrollAllTo(savedPct * max)
@@ -752,7 +799,10 @@ export default function Reader() {
       }
       setHideTopNav(false)
     })
-    return () => cancelAnimationFrame(raf)
+    return () => {
+      cancelAnimationFrame(raf)
+      if (hidePillTimer) clearTimeout(hidePillTimer)
+    }
   }, [ready, contentUrl, slug, chapter])
 
   // ── Dấu ✓ chương đã đọc (đồng bộ tài khoản qua utils/historySyncClient.js) ──
@@ -800,6 +850,7 @@ export default function Reader() {
       const last = lastScrollRef.current
       if (top > last + 8 && top > 120) setHideTopNav(true)
       else if (top < last - 8 || top <= 120) setHideTopNav(false)
+      if (Math.abs(top - quickBarScrollAnchorRef.current) > 120) setShowQuickBar(false)
       lastScrollRef.current = top
 
       // Lưu vị trí đọc (throttle ~500ms) — chỉ khi do người dùng cuộn; bản dịch
@@ -966,7 +1017,68 @@ export default function Reader() {
   }, [ready, nextChapter, slug, ban])
 
   const scrollToTop = () => scrollAllTo(0, true)
-  const openSettings = useCallback(() => setShowSettings(true), [])
+  const openSettings = useCallback(() => { setShowQuickBar(false); setShowSettings(true) }, [])
+  const openToc = useCallback(() => { setShowQuickBar(false); setShowToc(true) }, [])
+
+  // ── Cuộn vô hạn (Infinite Scroll — học từ SangTacViet cfg_infscroll) ──────
+  // Khi bật trong Cài đặt và cuộn chạm sentinel cuối chương → nạp chương kế
+  // nối tiếp xuống dưới + cập nhật URL qua history.replaceState.
+  const lastLoadedIndex = appendedChapters.length > 0
+    ? appendedChapters[appendedChapters.length - 1].index
+    : currentChapterIndex
+  const nextInfChapter = settings.infiniteScroll && lastLoadedIndex >= 0 && lastLoadedIndex + 1 < chapters.length && appendedChapters.length < INF_SCROLL_MAX_APPENDED
+    ? chapters[lastLoadedIndex + 1]
+    : null
+  const nextInfIndex = lastLoadedIndex + 1
+
+  useEffect(() => {
+    const el = infSentinelRef.current
+    if (!settings.infiniteScroll || !ready || loadError || !nextInfChapter || !el || typeof IntersectionObserver !== 'function') {
+      return undefined
+    }
+    let alive = true
+    const io = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting || infBusyRef.current) return
+      const nextId = chapterIdentifier(nextInfChapter)
+      if (!nextId) return
+      infBusyRef.current = true
+      setInfLoading(true)
+      const url = chapterContentPath(slug, nextId, ban)
+      cachedGet(url, { ttl: CHAPTER_TTL })
+        .then(data => {
+          if (!alive || typeof data?.content !== 'string') return
+          markReadRef.current()
+          setAppendedChapters(prev => {
+            if (prev.some(item => item.key === url)) return prev
+            return [...prev, {
+              key: url,
+              id: nextId,
+              title: nextInfChapter.title || `Chương ${nextId}`,
+              date: nextInfChapter.created_at ? fmtChapterDate(nextInfChapter.created_at) : '',
+              content: data.content,
+              index: nextInfIndex,
+            }]
+          })
+          // Cập nhật URL & lịch sử đọc mà không unmount Reader
+          const nextUrl = chapterUrl(slug, nextInfChapter, ban)
+          try { window.history.replaceState(window.history.state, '', nextUrl) } catch { /* ignore */ }
+          saveReadProgress(slug, String(nextId), {
+            ...(novelRef.current ? {
+              title: fmtNovelTitle(novelRef.current.title_is_slug ? '' : novelRef.current.title, novelRef.current.slug || slug),
+              cover_url: novelRef.current.cover_url,
+            } : {}),
+            ban: banRef.current,
+          })
+        })
+        .catch(() => { /* bỏ qua — người dùng vẫn bấm nút Chương tiếp bình thường */ })
+        .finally(() => {
+          infBusyRef.current = false
+          if (alive) setInfLoading(false)
+        })
+    }, { rootMargin: '360px 0px' })
+    io.observe(el)
+    return () => { alive = false; io.disconnect() }
+  }, [settings.infiniteScroll, ready, loadError, nextInfChapter, nextInfIndex, slug, ban])
 
   // ── TTS: tô sáng/tự cuộn/tiến độ theo đoạn + tự sang chương ───────────────
   const { playParagraphs: ttsPlayParagraphs, setVoiceOptions: ttsSetVoiceOptions } = tts
@@ -1259,6 +1371,39 @@ export default function Reader() {
     setSelectionCoords(null)
   }, [])
 
+  const handleDoubleClick = useCallback(() => {
+    if (!settings.doubleTapEditName || ban || typeof window === 'undefined') return
+    const sel = window.getSelection()
+    if (!sel || sel.isCollapsed) return
+    const t = sel.toString().trim()
+    if (t.length >= 1 && t.length <= 80) {
+      try {
+        const range = sel.getRangeAt(0)
+        setSelectedText(t)
+        setSelectedContext(selectionParagraphContext(range, t))
+        setSelectionCoords(null)
+        setIsInlineGlossaryOpen(true)
+      } catch { /* ignore */ }
+    }
+  }, [settings.doubleTapEditName, ban])
+
+  // Chạm giữa màn hình → bật/tắt thanh công cụ nhanh (không đụng vùng chọn chữ hay mép lật trang)
+  const handleContentClick = useCallback((e) => {
+    if (typeof window === 'undefined') return
+    if (e.target?.closest?.(TAP_IGNORE_SELECTOR)) return
+    const sel = window.getSelection && String(window.getSelection()).trim()
+    if (sel) return
+    const zoneW = Math.min(window.innerWidth * TAP_ZONE_RATIO, TAP_ZONE_MAX_PX)
+    if (e.clientX <= zoneW || e.clientX >= window.innerWidth - zoneW) return
+    quickBarScrollAnchorRef.current = readScroll().top
+    setShowQuickBar(v => !v)
+  }, [])
+
+  const readChaptersSet = useMemo(() => (showToc ? getReadChapters(slug, ban) : new Set()), [showToc, slug, ban])
+  const rootStyle = useMemo(() => ({
+    '--reader-max-w': `${settings.contentWidth}px`,
+    ...(themeId === 'custom' ? customThemeStyle(settings.customBg, settings.customFg) : {}),
+  }), [settings.contentWidth, settings.customBg, settings.customFg, themeId])
   const handleApplyReplacement = useCallback(({ from, to, scope, whole }) => {
     if (scope === 'all') {
       const updated = saveReplacement(slug, { from, to, whole })
@@ -1317,6 +1462,7 @@ export default function Reader() {
     onPrev: goPrev,
     onNext: goNext,
     onOpenSettings: openSettings,
+    onOpenToc: openToc,
     ttsSupported: Boolean(tts.supported),
     ttsPlaying: Boolean(tts.isPlaying),
     ttsPaused: Boolean(tts.isPaused),
@@ -1327,7 +1473,7 @@ export default function Reader() {
   return (
     <div
       className={`reader-root reader--${themeId}`}
-      style={{ '--reader-max-w': `${settings.contentWidth}px` }}
+      style={rootStyle}
     >
       {/* Thanh tiến độ đọc (3px, trên cùng) — cập nhật qua ref + rAF */}
       <div ref={progressBarRef} className="reader-progress" aria-hidden="true" />
@@ -1341,12 +1487,16 @@ export default function Reader() {
         <div
           ref={contentRef}
           className="reader-content"
+          onClick={handleContentClick}
+          onDoubleClick={handleDoubleClick}
           onMouseUp={handleSelection}
           onTouchEnd={handleSelection}
           style={{
             fontSize: `${settings.fontSize}px`,
             fontFamily: settings.fontFamily,
             lineHeight: readerLineHeight,
+            '--reader-align': settings.textAlign || 'left',
+            '--reader-p-gap': `${settings.paragraphSpacing ?? 1.0}em`,
           }}
         >
           {/* key theo chương → mỗi lần đổi chương (hoặc skeleton → nội dung)
@@ -1382,6 +1532,19 @@ export default function Reader() {
           ) : (
             <div key={`doc:${contentUrl}`} className="reader-fade">
               {renderedContent}
+              {appendedChapters.map(ch => (
+                <div key={ch.key} className="reader-inf-chapter">
+                  <div className="reader-inf-divider">{ch.title}</div>
+                  <ReactMarkdown components={makeMarkdownComponents(ch.date)}>
+                    {applyReplacements(ch.content, effectiveRules)}
+                  </ReactMarkdown>
+                </div>
+              ))}
+              {settings.infiniteScroll && nextInfChapter && (
+                <div ref={infSentinelRef} className="reader-inf-sentinel" aria-live="polite">
+                  {infLoading && <><Loader2 size={15} className="spin" /> Đang tải chương kế tiếp...</>}
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -1417,12 +1580,30 @@ export default function Reader() {
           </div>
 
           <div className="reader-settings-sheet__body">
+            {Array.isArray(editions) && editions.length > 1 && (
+              <div style={{ marginBottom: '1rem', paddingBottom: '0.85rem', borderBottom: '1px solid var(--reader-border)' }}>
+                <label style={{ display: 'flex', flexDirection: 'column', gap: '6px', fontSize: '0.85rem', fontWeight: 600 }}>
+                  <span>Chuyển nhanh bản dịch</span>
+                  <select
+                    className="input-field"
+                    value={ban || DEFAULT_EDITION_CODE}
+                    onChange={e => switchEdition(e.target.value)}
+                    style={{ minHeight: '42px', fontSize: '0.95rem' }}
+                  >
+                    {editions.map(ed => (
+                      <option key={ed.code} value={ed.code}>{ed.name}{ed.default ? ' (mặc định)' : ''}</option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+            )}
             <ReaderSettingsPanel
               settings={settings}
               onChange={onChange}
               ttsVoices={tts.voices}
               customReplacementsCount={replacements.length}
               onOpenReplacementsManager={() => setIsReplacementsManagerOpen(true)}
+              showReaderExtras={true}
             />
 
             {/* Đọc offline: tải trước N chương kế tiếp để service worker cache */}
@@ -1544,6 +1725,77 @@ export default function Reader() {
           </button>
         </div>
       )}
+
+      {/* Pill "Đã về chỗ đọc dở · Lên đầu chương" (học từ TruyenTrung) */}
+      {resumePill && !showQuickBar && !tts.isPlaying && (
+        <div className="reader-resume-pill" role="status" aria-live="polite">
+          <span>Đã về chỗ đọc dở</span>
+          <button
+            type="button"
+            className="reader-resume-pill__btn"
+            onClick={() => {
+              setResumePill(false)
+              saveReadParagraph(slug, chapter, 0)
+              scrollAllTo(0, true)
+            }}
+          >
+            Lên đầu chương
+          </button>
+          <button
+            type="button"
+            className="reader-resume-pill__close"
+            onClick={() => setResumePill(false)}
+            aria-label="Đóng thông báo"
+          >
+            <X size={14} aria-hidden="true" />
+          </button>
+        </div>
+      )}
+
+      {/* Thanh công cụ nhanh khi chạm giữa màn hình (học từ TruyenOn .footter-fix) */}
+      {showQuickBar && !tts.isPlaying && (
+        <div className="reader-quick-bar" role="toolbar" aria-label="Thanh công cụ đọc nhanh">
+          <button type="button" className="reader-quick-bar__btn" onClick={openToc} aria-label="Mở mục lục">
+            <List size={18} aria-hidden="true" /> <span>Mục lục</span>
+          </button>
+          <button type="button" className="reader-quick-bar__btn" onClick={() => goPrev('quickbar')} disabled={!prevChapter} aria-label="Chương trước">
+            <ArrowLeft size={18} aria-hidden="true" />
+          </button>
+          <button type="button" className="reader-quick-bar__btn" onClick={() => goNext('quickbar')} disabled={!nextChapter} aria-label="Chương tiếp">
+            <ArrowRight size={18} aria-hidden="true" />
+          </button>
+          {tts.supported && (
+            <button type="button" className="reader-quick-bar__btn" onClick={() => { setShowQuickBar(false); toggleTts() }} aria-label="Nghe chương này">
+              <Volume2 size={18} aria-hidden="true" /> <span>Nghe</span>
+            </button>
+          )}
+          {Array.isArray(editions) && editions.length > 1 && (
+            <select
+              aria-label="Đổi bản dịch"
+              className="reader-quick-bar__select"
+              value={ban || DEFAULT_EDITION_CODE}
+              onChange={e => switchEdition(e.target.value)}
+            >
+              {editions.map(ed => (
+                <option key={ed.code} value={ed.code}>{ed.name}</option>
+              ))}
+            </select>
+          )}
+          <button type="button" className="reader-quick-bar__btn" onClick={openSettings} aria-label="Cài đặt đọc">
+            <Settings size={18} aria-hidden="true" />
+          </button>
+        </div>
+      )}
+
+      <ReaderChapterDrawer
+        isOpen={showToc}
+        onClose={() => setShowToc(false)}
+        slug={slug}
+        chapters={chapters}
+        currentIndex={currentChapterIndex}
+        ban={ban}
+        readChapters={readChaptersSet}
+      />
 
       <InlineGlossaryModal
         isOpen={isInlineGlossaryOpen}

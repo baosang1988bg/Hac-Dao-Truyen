@@ -22,11 +22,11 @@
 | 1.3 Trang tác giả `/tac-gia/:author` + nâng cấp `NovelPage` (link tác giả, `#tag`, Huy hiệu Top, Cùng tác giả, Tương tự) | 1 | ✅ Xong | `AuthorPage.jsx` + `NovelPage.jsx` |
 | 1.4 Nâng cấp `/epub` thành trang lọc nâng cao (số chương, `#tag`, loại dịch/EPUB, Lưới/Danh sách, đồng bộ URL) | 1 | ✅ Xong | `EpubCatalogPage.jsx` |
 | 1.5 Khối "Gợi ý cho bạn" trên Trang chủ (theo lịch sử đọc × Catalog R2) | 1 | ✅ Xong | `RecommendedSection.jsx` + `HomePage.jsx` |
-| 2.1 Drawer Mục lục nhanh ngay trong `Reader` (bấm chỉ số chương `12/1500`) | 2 | ⬜ Chưa làm | Học từ TruyenOn/TruyenTrung |
-| 2.2 Pill "Đã về chỗ đọc dở · Lên đầu chương" khi khôi phục đoạn | 2 | ⬜ Chưa làm | Học từ TruyenTrung |
-| 2.3 Chạm giữa màn hình bật/tắt công cụ + Đổi bản dịch `?ban=` + Cuộn vô hạn (Infinite Scroll) | 2 | ⬜ Chưa làm | Học từ TruyenOn/SangTacViet |
-| 2.4 Cài đặt Reader nâng cao: căn lề, giãn đoạn, chọn màu tuỳ biến có kiểm tra tương phản WCAG ≥ 4.5:1 | 2 | ⬜ Chưa làm | Học từ TruyenTrung/SangTacViet |
-| 2.5 Nhấp đúp sửa name (tuỳ chọn), nút Copy/Tra Google chữ Hán + mang TTS & Sửa Name lên `EpubReader` | 2 | ⬜ Chưa làm | Học từ SangTacViet |
+| 2.1 Drawer Mục lục nhanh ngay trong `Reader` (bấm chỉ số chương `12/1500`) | 2 | ✅ Xong | `ReaderChapterDrawer.jsx` + `Reader.jsx` |
+| 2.2 Pill "Đã về chỗ đọc dở · Lên đầu chương" khi khôi phục đoạn | 2 | ✅ Xong | `Reader.jsx` |
+| 2.3 Chạm giữa màn hình bật/tắt công cụ + Đổi bản dịch `?ban=` + Cuộn vô hạn (Infinite Scroll) | 2 | ✅ Xong | `Reader.jsx` |
+| 2.4 Cài đặt Reader nâng cao: căn lề, giãn đoạn, chọn màu tuỳ biến có kiểm tra tương phản WCAG ≥ 4.5:1 | 2 | ✅ Xong | `contrast.js` + `ReaderSettingsPanel.jsx` |
+| 2.5 Nhấp đúp sửa name (tuỳ chọn), nút Copy/Tra Google chữ Hán + mang TTS & Sửa Name lên `EpubReader` | 2 | ✅ Xong | `Reader.jsx` + `InlineGlossaryModal.jsx` + `EpubReader.jsx` |
 | 3.1 Bình luận v2 (Migration 021): bình luận cấp Truyện (`NovelPage`), trả lời 1 cấp, Like, Badge "Đang đọc Ch. N", Ghim & Báo cáo | 3 | ⬜ Chưa làm | Học từ TruyenTrung/TruyenOn |
 | 3.2 Trang "Truyện Chờ Dịch" (`/cho-dich`) + Vote ưu tiên (Migration 022) + nút "Yêu cầu dịch" trên BXH nguồn Trung | 3 | ⬜ Chưa làm | Học từ TruyenTrung |
 | 3.3 *(Tuỳ chọn)* Cảnh giới đọc truyện từ dữ liệu thật (`read_chapters` + góp ý name) | 3 | ⬜ Chưa làm | Không tiền ảo/số giả |
