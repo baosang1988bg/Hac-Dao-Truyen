@@ -1,5 +1,5 @@
 {
-  "revision": 586,
+  "revision": 607,
   "conflicts": [
     {
       "term": "坤鼎",
@@ -70,6 +70,13 @@
       "suggested_value": "Thương Minh đế triều",
       "revision_seen": 586,
       "ts": "2026-12-05T13:55:48"
+    },
+    {
+      "term": "骸骨军",
+      "current_value": "Hài Cốt Quân",
+      "suggested_value": "Đại quân hài cốt",
+      "revision_seen": 590,
+      "ts": "2026-12-05T23:11:18"
     }
   ]
 }
