@@ -1,5 +1,5 @@
 {
-  "revision": 582,
+  "revision": 586,
   "conflicts": [
     {
       "term": "坤鼎",
@@ -63,6 +63,13 @@
       "suggested_value": "Diệp Tự",
       "revision_seen": 570,
       "ts": "2026-12-03T03:35:37"
+    },
+    {
+      "term": "苍冥帝朝",
+      "current_value": "Thương Minh Đế Triều",
+      "suggested_value": "Thương Minh đế triều",
+      "revision_seen": 586,
+      "ts": "2026-12-05T13:55:48"
     }
   ]
 }
