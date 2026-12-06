@@ -1,0 +1,307 @@
+"""Unit tests for tools/catalog_gap.py, tools/crawl_wikisource.py,
+tools/crawl_gutenberg.py, and tools/pd_sources.json schema integrity."""
+import json
+from pathlib import Path
+from unittest.mock import patch
+
+import pytest
+
+from tools import catalog_gap, crawl_gutenberg, crawl_wikisource
+
+ROOT = Path(__file__).resolve().parent.parent
+PD_SOURCES = ROOT / 'tools' / 'pd_sources.json'
+
+
+# ── pd_sources.json schema integrity ──────────────────────────────────────────
+
+def test_pd_sources_schema_and_vietnamese_titles():
+    data = json.loads(PD_SOURCES.read_text(encoding='utf-8'))
+    assert data.get('version') == 1
+    seen_slugs = set()
+
+    for bucket in ('epub_extract_priority', 'wikisource', 'gutenberg'):
+        items = data.get(bucket)
+        assert isinstance(items, list) and len(items) > 0, f'{bucket} must be non-empty'
+        for item in items:
+            slug = item.get('slug', '')
+            title = item.get('title', '')
+            assert slug and slug == slug.lower() and ' ' not in slug
+            assert slug not in seen_slugs, f'Duplicate slug: {slug}'
+            seen_slugs.add(slug)
+            assert title.strip(), f'Missing title for {slug}'
+            # Quy tắc AGENTS.md: title không bao giờ là chữ Hán
+            assert not any('\u4e00' <= ch <= '\u9fff' for ch in title), f'CJK in title: {title}'
+
+    for item in data['wikisource']:
+        assert item.get('wikisource_page')
+        assert item.get('rights')
+
+    for item in data['gutenberg']:
+        assert isinstance(item.get('gutenberg_id'), int) and item['gutenberg_id'] > 0
+        assert item.get('rights')
+
+
+# ── catalog_gap.py ────────────────────────────────────────────────────────────
+
+def test_fold_text_vietnamese():
+    assert catalog_gap.fold_text('Đông Chu Liệt Quốc') == 'dong chu liet quoc'
+    assert catalog_gap.fold_text('Tắt Đèn — Ngô Tất Tố!') == 'tat den ngo tat to'
+    assert catalog_gap.fold_text('  Việt Nam Sử Lược  ') == 'viet nam su luoc'
+
+
+def test_analyze_gap_classifies_and_deduplicates():
+    hd_novels = [
+        {'slug': 'dau-pha', 'title': 'Đấu Phá Thương Khung', 'chapter_count': 1648, 'has_epub': 1},
+        {'slug': 'kiem-lai', 'title': 'Kiếm Lai', 'chapter_count': 0, 'has_epub': 1},
+        {'slug': 'muc-than-ky', 'title': 'Mục Thần Ký', 'chapter_count': 0, 'has_epub': 1},
+    ]
+    targets = [
+        {'slug': 'dau-pha', 'title': 'Đấu Phá Thương Khung', '_bucket': 'x'},
+        {'slug': 'dau-pha', 'title': 'Đấu Phá Thương Khung', '_bucket': 'x'},  # duplicate
+        {'slug': 'alt-slug', 'title': 'Kiếm Lai', '_bucket': 'epub_extract_priority'},  # match by folded title
+        {'slug': 'muc-than-ky', 'title': 'Mục Thần Ký', '_bucket': 'epub_extract_priority'},
+        {'slug': 'tat-den', 'title': 'Tắt Đèn', 'author': 'Ngô Tất Tố', '_bucket': 'wikisource', 'wikisource_page': 'Tắt đèn'},
+    ]
+    report = catalog_gap.analyze_gap(targets, hd_novels)
+    assert report['hd_total'] == 3
+    assert report['target_total'] == 4
+    assert [x['hd_slug'] for x in report['already_online']] == ['dau-pha']
+    assert sorted(x['hd_slug'] for x in report['epub_only']) == ['kiem-lai', 'muc-than-ky']
+    assert [x['slug'] for x in report['missing']] == ['tat-den']
+
+
+def test_load_targets_supports_pd_sources_and_csv(tmp_path):
+    pd_targets = catalog_gap.load_targets(str(PD_SOURCES))
+    assert len(pd_targets) >= 25
+    assert any(t['_bucket'] == 'wikisource' for t in pd_targets)
+    assert any(t['_bucket'] == 'gutenberg' for t in pd_targets)
+
+    csv_file = tmp_path / 'targets.csv'
+    csv_file.write_text('slug,title,author\ntat-den,Tắt Đèn,Ngô Tất Tố\n', encoding='utf-8')
+    csv_targets = catalog_gap.load_targets(str(csv_file))
+    assert csv_targets == [{'slug': 'tat-den', 'title': 'Tắt Đèn', 'author': 'Ngô Tất Tố'}]
+
+
+def test_load_hacdao_catalog_from_local_snapshot(tmp_path):
+    snap = tmp_path / 'index.json'
+    snap.write_text(json.dumps({
+        'fields': ['slug', 'title', 'original_title', 'author', 'chapter_count', 'has_epub', 'views'],
+        'rows': [
+            ['kiem-lai', 'Kiếm Lai', '剑来', 'Phong Hỏa', 0, 1, 1200],
+            ['', 'Skip Empty Slug', '', '', 0, 0, 0],
+        ],
+    }), encoding='utf-8')
+    novels = catalog_gap.load_hacdao_catalog(catalog_file=str(snap))
+    assert len(novels) == 1
+    assert novels[0]['slug'] == 'kiem-lai'
+    assert novels[0]['has_epub'] == 1
+    assert novels[0]['_folded'] == 'kiem lai'
+
+
+# ── crawl_wikisource.py ───────────────────────────────────────────────────────
+
+def test_natural_chapter_sort_key_handles_roman_and_arabic():
+    pages = [
+        'Tắt đèn/Chương X',
+        'Tắt đèn/Chương II',
+        'Tắt đèn/Chương IX',
+        'Tắt đèn/Chương I',
+        'Tắt đèn/Chương IV',
+        'Tắt đèn/Chương 12',
+        'Tắt đèn/Chương 3',
+    ]
+    ordered = sorted(pages, key=crawl_wikisource.natural_chapter_sort_key)
+    assert ordered == [
+        'Tắt đèn/Chương I',
+        'Tắt đèn/Chương II',
+        'Tắt đèn/Chương 3',
+        'Tắt đèn/Chương IV',
+        'Tắt đèn/Chương IX',
+        'Tắt đèn/Chương X',
+        'Tắt đèn/Chương 12',
+    ]
+
+
+def test_extract_toc_links_preserves_order_and_skips_chrome():
+    html = """
+    <div class="headertemplate"><a href="/wiki/T%E1%BA%AFt_%C4%91%C3%A8n/SkipMe">Header</a></div>
+    <ul>
+      <li><a href="/wiki/T%E1%BA%AFt_%C4%91%C3%A8n/Ch%C6%B0%C6%A1ng_I">Chương I</a></li>
+      <li><a class="new" href="/wiki/T%E1%BA%AFt_%C4%91%C3%A8n/Ch%C6%B0%C6%A1ng_Redlink">Missing</a></li>
+      <li><a href="/wiki/Th%E1%BB%83_lo%E1%BA%A1i:V%C4%83n_h%E1%BB%8Dc">Category</a></li>
+      <li><a href="/wiki/T%E1%BA%AFt_%C4%91%C3%A8n/Ch%C6%B0%C6%A1ng_II#top">Chương II</a></li>
+      <li><a href="/wiki/T%E1%BA%AFt_%C4%91%C3%A8n/Ch%C6%B0%C6%A1ng_I">Duplicate</a></li>
+    </ul>
+    <div class="navbox"><a href="/wiki/T%E1%BA%AFt_%C4%91%C3%A8n/NavSkip">Nav</a></div>
+    """
+    links = crawl_wikisource.extract_toc_links(html, 'Tắt đèn')
+    assert links == [
+        {'page': 'Tắt đèn/Chương I', 'label': 'Chương I'},
+        {'page': 'Tắt đèn/Chương II', 'label': 'Chương II'},
+    ]
+
+
+def test_wikisource_html_to_markdown_cleans_chrome_and_keeps_poem_and_tables():
+    html = """
+    <div class="ws-noexport">Bỏ qua phần này</div>
+    <div class="headertemplate">Header rác</div>
+    <span class="mw-editsection">[sửa]</span>
+    <table><tr><td>Yến vườn đào, anh hùng kết nghĩa</td><td>Chém khăn vàng, hào kiệt lập công</td></tr></table>
+    <p>Đoạn mở đầu có <b>in đậm</b> và <i>in nghiêng</i><sup class="reference">[1]</sup>.</p>
+    <div class="poem">Trăm năm trong cõi người ta,<br/>Chữ tài chữ mệnh khéo là ghét nhau.</div>
+    <div class="catlinks">Thể loại: Test</div>
+    """
+    md = crawl_wikisource.wikisource_html_to_markdown(html)
+    assert 'Bỏ qua phần này' not in md
+    assert 'Header rác' not in md
+    assert '[sửa]' not in md
+    assert '[1]' not in md
+    assert 'Thể loại' not in md
+    assert 'Yến vườn đào, anh hùng kết nghĩa\nChém khăn vàng, hào kiệt lập công' in md
+    assert 'Đoạn mở đầu có **in đậm** và *in nghiêng*.' in md
+    assert 'Trăm năm trong cõi người ta,\nChữ tài chữ mệnh khéo là ghét nhau.' in md
+
+
+def test_crawl_wikisource_one_work_and_resume(tmp_path):
+    class FakeClient:
+        def __init__(self):
+            self.parsed = []
+
+        def parse_html(self, page_title):
+            self.parsed.append(page_title)
+            if page_title == 'Tắt đèn':
+                return (
+                    '<a href="/wiki/T%E1%BA%AFt_%C4%91%C3%A8n/I">I</a>'
+                    '<a href="/wiki/T%E1%BA%AFt_%C4%91%C3%A8n/II">II</a>'
+                )
+            return f'<p>Nội dung sạch của trang {page_title} đủ dài để làm mô tả tóm tắt tác phẩm.</p>'
+
+        def list_subpages(self, root_page):
+            return []
+
+    spec = {
+        'slug': 'tat-den',
+        'title': 'Tắt Đèn',
+        'author': 'Ngô Tất Tố',
+        'genre': 'Văn Học',
+        'wikisource_page': 'Tắt đèn',
+        'mode': 'toc',
+        'rights': 'Phạm vi công cộng — Ngô Tất Tố.',
+    }
+    client = FakeClient()
+    res1 = crawl_wikisource.crawl_one_work(spec, client, tmp_path, resume=True, build_epub=False)
+    assert res1['chapters'] == 2
+    assert res1['written'] == 2
+    assert res1['skipped'] == 0
+
+    novel_meta = json.loads((tmp_path / 'tat-den' / 'novel.json').read_text(encoding='utf-8'))
+    assert novel_meta['title'] == 'Tắt Đèn'
+    assert novel_meta['total_chapters'] == 2
+    assert novel_meta['last_chapter_number'] == 2
+    assert 'Phạm vi công cộng' in novel_meta['notes']
+
+    catalog = json.loads((tmp_path / 'tat-den' / 'catalog.json').read_text(encoding='utf-8'))
+    assert [c['number'] for c in catalog] == [1, 2]
+    assert all(c['filename'].endswith('_VI.md') for c in catalog)
+    assert (tmp_path / 'tat-den' / 'translated' / '0001_VI.md').read_text(encoding='utf-8').startswith('# Chương 1: I\n')
+
+    # Chạy lại với resume=True: không gọi parse_html lại cho các chương đã tồn tại
+    client2 = FakeClient()
+    res2 = crawl_wikisource.crawl_one_work(spec, client2, tmp_path, resume=True, build_epub=False)
+    assert res2['written'] == 0
+    assert res2['skipped'] == 2
+    assert client2.parsed == ['Tắt đèn']
+
+
+# ── crawl_gutenberg.py ────────────────────────────────────────────────────────
+
+def test_strip_gutenberg_boilerplate():
+    raw = (
+        'Header info\n'
+        '*** START OF THE PROJECT GUTENBERG EBOOK TEST ***\n\n'
+        'Actual book body.\n\n'
+        '*** END OF THE PROJECT GUTENBERG EBOOK TEST ***\n'
+        'Footer license\n'
+    )
+    assert crawl_gutenberg.strip_gutenberg_boilerplate(raw) == 'Actual book body.'
+
+
+def test_split_gutenberg_chapters_roman_does_not_match_prose():
+    body = (
+        'Contents\n\n'
+        '   I.   A Scandal in Bohemia\n'
+        '   II.  The Red-Headed League\n\n'
+        'I. A SCANDAL IN BOHEMIA\n\n'
+        'I.\n\n'
+        'To Sherlock Holmes she is always _the_ woman. ' + ('Watson observes carefully. ' * 25) + '\n\n'
+        'II. THE RED-HEADED LEAGUE\n\n'
+        'I had called upon my friend Mr. Sherlock Holmes. ' + ('Red hair mystery unfolds. ' * 25) + '\n'
+    )
+    chapters = crawl_gutenberg.split_gutenberg_chapters(body)
+    assert len(chapters) == 2
+    assert chapters[0]['title'] == 'I. A SCANDAL IN BOHEMIA'
+    assert 'To Sherlock Holmes she is always _the_ woman.' in chapters[0]['content']
+    assert chapters[1]['title'] == 'II. THE RED-HEADED LEAGUE'
+
+
+def test_split_gutenberg_chapters_merges_subtitle_line():
+    body = (
+        'Contents\n\n'
+        ' Chapter 1 Mr. Sherlock Holmes\n'
+        ' Chapter 2 The Curse\n\n'
+        'Chapter 1.\n'
+        'Mr. Sherlock Holmes\n\n'
+        + ('Breakfast table stick deduction. ' * 25) + '\n\n'
+        'Chapter 2.\n'
+        'The Curse of the Baskervilles\n\n'
+        + ('An old manuscript from 1742. ' * 25) + '\n'
+    )
+    chapters = crawl_gutenberg.split_gutenberg_chapters(body)
+    assert len(chapters) == 2
+    assert chapters[0]['title'] == 'Chapter 1. Mr. Sherlock Holmes'
+    assert chapters[1]['title'] == 'Chapter 2. The Curse of the Baskervilles'
+
+
+def test_split_gutenberg_chapters_allcaps_anthology_fallback():
+    body = (
+        'CONTENTS:\n\n'
+        '  THE GOLDEN BIRD\n'
+        '  HANS IN LUCK\n\n'
+        'THE GOLDEN BIRD\n\n'
+        + ('A certain king had a beautiful garden with golden apples. ' * 25) + '\n\n'
+        'HANS IN LUCK\n\n'
+        + ('Hans had served his master for seven years and went home. ' * 25) + '\n'
+    )
+    chapters = crawl_gutenberg.split_gutenberg_chapters(body)
+    assert [c['title'] for c in chapters] == ['THE GOLDEN BIRD', 'HANS IN LUCK']
+
+
+def test_crawl_gutenberg_work_writes_standard_layout(tmp_path):
+    sample_book = (
+        '*** START OF THE PROJECT GUTENBERG EBOOK DEMO ***\n\n'
+        'CHAPTER I\n\n'
+        + ('First chapter narrative text here. ' * 25) + '\n\n'
+        'CHAPTER II\n\n'
+        + ('Second chapter narrative text here. ' * 25) + '\n\n'
+        '*** END OF THE PROJECT GUTENBERG EBOOK DEMO ***\n'
+    )
+    spec = {
+        'slug': 'demo-book',
+        'title': 'Sách Mẫu',
+        'original_title': 'Demo Book',
+        'author': 'Author A',
+        'gutenberg_id': 9999,
+        'rights': 'Phạm vi công cộng.',
+    }
+    with patch.object(crawl_gutenberg, 'download_gutenberg_text', return_value=(sample_book, 'https://www.gutenberg.org/cache/epub/9999/pg9999.txt')):
+        res = crawl_gutenberg.crawl_gutenberg_work(spec, tmp_path)
+
+    assert res == {'slug': 'demo-book', 'chapters': 2, 'written': 2}
+    meta = json.loads((tmp_path / 'demo-book' / 'novel.json').read_text(encoding='utf-8'))
+    assert meta['title'] == 'Sách Mẫu'
+    assert meta['original_title'] == 'Demo Book'
+    assert meta['total_chapters'] == 2
+    assert meta['last_chapter_number'] == 0
+    catalog = json.loads((tmp_path / 'demo-book' / 'catalog.json').read_text(encoding='utf-8'))
+    assert [c['number'] for c in catalog] == [1, 2]
+    assert (tmp_path / 'demo-book' / 'raw_en' / '0001_EN.md').exists()
