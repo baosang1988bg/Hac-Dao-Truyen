@@ -1123,6 +1123,8 @@
 
 .reader-book-shell {
   position: relative;
+  width: 100%;
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1305,9 +1307,98 @@
 }
 
 .reader-book-page-indicator {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   font-size: 0.82rem;
   font-variant-numeric: tabular-nums;
   color: color-mix(in srgb, var(--reader-text) 68%, transparent);
   font-weight: 600;
 }
+
+.reader-book-fs-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--reader-text) 16%, transparent);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  padding: 0;
+  transition: background var(--dur-2) var(--ease-out), border-color var(--dur-2) var(--ease-out);
+}
+.reader-book-fs-btn:hover {
+  background: color-mix(in srgb, var(--reader-text) 8%, transparent);
+  border-color: var(--accent, #d97706);
+}
+
+.reader-book-stage.is-fullscreen {
+  background: var(--reader-bg);
+  padding: 16px 24px;
+  margin: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.reader-book-stage[data-turn] .reader-book-spine {
+  width: 58px;
+  opacity: 0.95;
+  transition: width 220ms ease, opacity 220ms ease;
+}
+@media (prefers-reduced-motion: reduce) {
+  .reader-book-stage[data-turn] .reader-book-spine {
+    width: 44px;
+    transition: none;
+  }
+}
+
+/* ── Đọc thử chương đầu trên NovelPage ──────────────────────────────────── */
+.novel-sample-box {
+  margin-bottom: var(--space-4, 16px);
+  padding: 12px 16px;
+  border-radius: 14px;
+}
+.novel-sample-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  background: transparent;
+  border: none;
+  color: var(--text-main);
+  font-size: 0.92rem;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 4px 0;
+  gap: 8px;
+}
+.novel-sample-body {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  font-family: 'Literata', 'Noto Serif', Georgia, serif;
+  font-size: 0.96rem;
+  line-height: 1.75;
+  color: var(--text-main);
+}
+.novel-sample-body p {
+  margin: 0 0 0.85em;
+  text-indent: 1.4em;
+}
+.novel-sample-body p:last-of-type {
+  margin-bottom: 0.75em;
+}
+.novel-sample-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding-top: 8px;
+}
+
 

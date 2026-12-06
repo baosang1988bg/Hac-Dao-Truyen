@@ -218,9 +218,16 @@ def run_all():
                     expect(has_js, '<html> phải có class .js ngay từ đầu')
                     reader_fonts = pg.evaluate("Boolean(document.getElementById('hd-reader-fonts-css'))")
                     expect(not reader_fonts, 'Trang chủ KHÔNG được tải trước font đọc Literata/Noto Serif')
-                    # Cuộn xuống kích hoạt LazyMount RecommendedSection
+                    # Phím tắt '/' focus ô tìm kiếm
+                    pg.keyboard.press('/')
+                    focused = pg.evaluate("document.activeElement?.getAttribute('aria-label') || ''")
+                    expect('Tìm kiếm' in focused, f'Phím / phải focus ô tìm kiếm, nhận: {focused}')
+                    pg.keyboard.press('Escape')
+                    # Cuộn xuống kích hoạt LazyMount RecommendedSection + chuyển tab kệ biên tập
                     pg.evaluate('window.scrollTo(0, document.body.scrollHeight * 0.55)')
                     pg.get_by_text('Tinh Chọn Hôm Nay').first.wait_for(timeout=10000)
+                    pg.get_by_role('tab', name='Trọn Bộ Đáng Đọc').click()
+                    pg.get_by_text('Mục Thần Ký E2E').first.wait_for(timeout=8000)
                 finally:
                     ctx.close()
 
@@ -238,6 +245,10 @@ def run_all():
                 try:
                     pg.goto(f'/novel/{SLUG_MAIN}', wait_until='networkidle')
                     expect(pg.locator('.hd-ssr').count() == 0, 'Sau khi React mount, .hd-ssr không còn trong DOM')
+                    # Huy hiệu ước lượng thời gian đọc + Đọc thử chương đầu
+                    pg.get_by_text(re.compile(r'~\d+\s+(?:phút|giờ) đọc')).first.wait_for(timeout=8000)
+                    pg.get_by_role('button', name=re.compile('Đọc thử:')).click()
+                    pg.locator('.novel-sample-body').get_by_text(re.compile('Mồng hai tháng hai')).first.wait_for(timeout=8000)
                 finally:
                     ctx.close()
 
@@ -329,6 +340,13 @@ def run_all():
                     # Chuyển sang chương 2
                     pg.get_by_role('button', name='Trang sau').click()
                     pg.wait_for_function("document.querySelector('.epub-stream-body')?.innerText?.includes('Ly Châu')", timeout=8000)
+
+                    # Bật chế độ Lật trang sách 2 cột ngay trong EpubReader
+                    pg.get_by_role('button', name='Cài đặt giao diện').click()
+                    pg.get_by_role('button', name='Lật trang sách').click()
+                    pg.get_by_role('button', name='Đóng tùy chỉnh').click()
+                    pg.locator('.reader-book-stage.is-spread').wait_for(timeout=8000)
+                    pg.screenshot(path=str(OUT_DIR / 'hacdao_epub_paged.png'))
                 finally:
                     ctx.close()
 

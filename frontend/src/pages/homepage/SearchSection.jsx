@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import PropTypes from 'prop-types'
 import { novelType } from '../../utils/propTypes'
 
@@ -6,14 +7,7 @@ import { EpubCard } from '../../components/EpubCard'
 
 /**
  * SearchSection – Thanh tìm kiếm trang chủ + hiển thị kết quả trực tiếp.
- * Props:
- *   searchQuery     – string
- *   setSearchQuery  – setter
- *   searchResults   – array | null
- *   searchLoading   – boolean
- *   inputRef        – ref gắn vào ô input (HomePage dùng để focus khi
- *                     header mobile gửi state.focusSearch)
- *   placeholder     – placeholder tuỳ chỉnh (mobile dùng bản ngắn)
+ * Hỗ trợ phím tắt `/` để focus nhanh ô tìm kiếm và `Escape` để xóa/thoát focus.
  */
 const DEFAULT_PLACEHOLDER = 'Tìm kiếm truyện, EPUB theo tên, tác giả (ví dụ: Xích Tâm, Huyền Giám...)'
 
@@ -25,6 +19,19 @@ export default function SearchSection({
   inputRef,
   placeholder = DEFAULT_PLACEHOLDER,
 }) {
+  useEffect(() => {
+    const onKey = (e) => {
+      if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey) return
+      const t = e.target
+      if (t && (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName))) return
+      if (!inputRef?.current) return
+      e.preventDefault()
+      inputRef.current.focus()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [inputRef])
+
   return (
     <>
       {/* Thanh tìm kiếm */}
@@ -47,7 +54,30 @@ export default function SearchSection({
             placeholder={placeholder}
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') {
+                if (searchQuery) setSearchQuery('')
+                else e.currentTarget.blur()
+              }
+            }}
           />
+          {!searchQuery && (
+            <kbd
+              className="hide-mobile"
+              aria-hidden="true"
+              style={{
+                fontSize: '0.72rem',
+                padding: '2px 7px',
+                borderRadius: '6px',
+                border: '1px solid rgba(148,163,184,0.28)',
+                color: 'var(--text-muted)',
+                fontFamily: 'inherit',
+                flexShrink: 0,
+              }}
+            >
+              /
+            </kbd>
+          )}
           {searchQuery && (
             <button
               type="button"

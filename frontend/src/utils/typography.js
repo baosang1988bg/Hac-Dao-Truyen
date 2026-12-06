@@ -79,3 +79,39 @@ export function computePaperEdges(pageIndex, totalPages) {
   const rightPx = Math.round(2 + (1 - ratio) * 12)
   return { leftPx, rightPx }
 }
+
+/**
+ * Ước lượng thời gian đọc từ số chương (trung bình ~6,5 phút / chương dịch ~2.600 chữ).
+ * Trả chuỗi gọn như "~45 phút đọc" hoặc "~13 giờ đọc"; <= 0 → chuỗi rỗng.
+ */
+export function estimateReadingTimeLabel(chapterCount) {
+  const n = Number(chapterCount)
+  if (!Number.isFinite(n) || n <= 0) return ''
+  const totalMins = Math.round(n * 6.5)
+  if (totalMins < 60) return `~${Math.max(5, totalMins)} phút đọc`
+  const hours = Math.round(totalMins / 60)
+  return `~${hours.toLocaleString('vi-VN')} giờ đọc`
+}
+
+/**
+ * Trích tối đa `maxParagraphs` đoạn mở đầu sạch từ nội dung markdown chương 1
+ * để hiển thị khung "Đọc thử" trên trang chi tiết truyện (bỏ tiêu đề/ký tự markdown/dòng Hán tự đơn).
+ */
+export function extractSampleParagraphs(markdown, maxParagraphs = 4) {
+  const raw = String(markdown ?? '').replace(/\r\n/g, '\n')
+  if (!raw.trim()) return []
+  const out = []
+  for (const block of raw.split(/\n{2,}/)) {
+    const trimmed = block.trim()
+    if (!trimmed || /^#{1,6}\s/.test(trimmed) || /^[-*_]{3,}$/.test(trimmed)) continue
+    const clean = trimmed
+      .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+      .replace(/[*_`>#~]/g, '')
+      .replace(/\s+/g, ' ')
+      .trim()
+    if (!clean || clean.length < 10 || isCjkOnlyLine(clean)) continue
+    out.push(clean)
+    if (out.length >= maxParagraphs) break
+  }
+  return out
+}

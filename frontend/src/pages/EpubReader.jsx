@@ -8,6 +8,7 @@ import {
 import api from '../api'
 import userApi, { isLoggedIn } from '../userApi'
 import ReaderSettingsPanel from '../components/ReaderSettingsPanel'
+import PagedBookSpread from '../components/PagedBookSpread'
 import InlineGlossaryModal from '../components/InlineGlossaryModal'
 import ReplacementsManagerModal from '../components/ReplacementsManagerModal'
 import { trackEvent } from '../utils/analytics'
@@ -18,7 +19,7 @@ import useTextToSpeech from '../hooks/useTextToSpeech'
 import { clearBootTheme } from '../utils/bootTheme'
 import { ensureReaderFonts } from '../utils/readerFonts'
 import { formatReaderCopy } from '../utils/copyAttribution'
-import { polishVietnameseJustify } from '../utils/typography'
+import { polishVietnameseJustify, isCjkOnlyLine } from '../utils/typography'
 import { openRangeEpub, RangeEpubUnsupportedError } from '../utils/rangeEpub'
 import { customThemeStyle } from '../utils/contrast'
 import { fetchPublicReplacements } from '../engagementApi'
@@ -156,6 +157,9 @@ export default function EpubReader() {
   const { settings, onChange } = useReaderSettings()
   const { fontSize, fontFamily, contentWidth, lineHeight, textAlign, paragraphSpacing, customBg, customFg } = settings
   const theme = THEMES[settings.theme] ? settings.theme : 'sepia'
+  const isPagedStream = streamMode && settings.readMode === 'paged'
+  const isPagedStreamRef = useRef(isPagedStream)
+  isPagedStreamRef.current = isPagedStream
 
   // ── TTS (Text-to-Speech) cho EPUB ─────────────────────────────────────────
   const ttsAutoTurnRef = useRef(false)
@@ -228,7 +232,7 @@ export default function EpubReader() {
     let texts = []
     if (streamBookRef.current && streamChapterRef.current) {
       texts = streamChapterRef.current.paragraphs
-        .map(p => applyReplacements(p, effectiveRulesRef.current))
+        .map(p => (isCjkOnlyLine(p) ? '' : applyReplacements(p, effectiveRulesRef.current)))
         .filter(Boolean)
     } else {
       texts = extractEpubParagraphs(renditionRef.current)
@@ -362,6 +366,7 @@ export default function EpubReader() {
         trackEvent('epub_open', { novel_slug: slug, resumed: startIdx > 0, mode: rangeBook.streamed ? 'range_stream' : 'range_mem' })
 
         const onKey = (e) => {
+          if (isPagedStreamRef.current) return
           const tag = e.target?.tagName
           if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
           if (e.key === 'ArrowRight') {
@@ -380,8 +385,12 @@ export default function EpubReader() {
         if (destroyed) return
         if (!(rangeErr instanceof RangeEpubUnsupportedError)) {
           // Lỗi HTTP thật (404/429/mạng) → không thử kéo lại nguyên file vô ích.
-          trackEvent('epub_load_error', { novel_slug: slug, description: String(rangeErr.message || rangeErr) })
-          setError(rangeErr.message || 'Không thể tải EPUB')
+          const msg = String(rangeErr.message || rangeErr)
+          const friendly = /\b429\b/.test(msg)
+            ? 'Bạn mở chương EPUB hơi nhanh — chờ vài giây rồi thử lại nhé.'
+            : msg
+          trackEvent('epub_load_error', { novel_slug: slug, description: msg })
+          setError(friendly || 'Không thể tải EPUB')
           setLoading(false)
           return
         }
@@ -683,13 +692,15 @@ export default function EpubReader() {
       {/* ── Main area ── */}
       <div style={{ flex: 1, display: 'flex', position: 'relative', overflow: 'hidden' }}>
 
-        {/* Prev button */}
-        <button type="button" aria-label="Trang trước" className="epub-reader__nav" onClick={prev} style={navBtnStyle('left', textColor)}>
-          <ChevronLeft size={24} />
-        </button>
+        {/* Prev button (ẩn khi đang ở chế độ sách 2 trang vì PagedBookSpread có sẵn vùng chạm mép + nút lật trang) */}
+        {!isPagedStream && (
+          <button type="button" aria-label="Trang trước" className="epub-reader__nav" onClick={prev} style={navBtnStyle('left', textColor)}>
+            <ChevronLeft size={24} />
+          </button>
+        )}
 
         {/* EPUB Viewer */}
-        <div style={{ flex: 1, position: 'relative' }}>
+        <div style={{ flex: 1, minWidth: 0, position: 'relative' }}>
           {loading && (
             <div className="epub-reader__loading" role="status" style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '16px', opacity: 0.7 }}>
               <div className="spin" style={{ width: 40, height: 40, border: '3px solid currentColor', borderTopColor: 'transparent', borderRadius: '50%' }} />
@@ -706,7 +717,57 @@ export default function EpubReader() {
               </div>
             </div>
           )}
-          {streamMode ? (
+          {isPagedStream ? (
+            <div style={{ width: '100%', maxWidth: '1240px', height: '100%', margin: '0 auto', overflowY: 'auto', padding: '4px 16px', boxSizing: 'border-box' }}>
+              <PagedBookSpread
+                slug={slug}
+                coverUrl={novel?.cover_url || ''}
+                novelTitle={novel?.title || slug}
+                chapterLabel={streamChapter?.title || ''}
+                contentKey={`epub:${streamChapter?.index ?? 0}`}
+                hasPrevChapter={(streamChapter?.index ?? 0) > 0}
+                hasNextChapter={Boolean(streamBookRef.current && streamChapter && streamChapter.index + 1 < streamBookRef.current.spine.length)}
+                onPrevChapter={prev}
+                onNextChapter={next}
+                onMouseUp={handleStreamSelection}
+                onTouchEnd={handleStreamSelection}
+                onCopy={handleStreamCopy}
+                activeParagraph={tts.paragraph}
+                viewportHeightOffset={215}
+                disabled={showSettings || showToc || isInlineGlossaryOpen || isReplacementsManagerOpen}
+                typographyStyle={{
+                  fontSize: `${fontSize}px`,
+                  fontFamily,
+                  lineHeight,
+                  '--reader-align': textAlign || 'left',
+                  '--reader-p-gap': `${paragraphSpacing ?? 1.0}em`,
+                }}
+              >
+                <div className="epub-stream-body" style={{ opacity: streamLoading ? 0.55 : 1 }}>
+                  {streamChapter?.title && <h1 className="reader-h1">{streamChapter.title}</h1>}
+                  {(streamChapter?.paragraphs || []).map((p, idx) => {
+                    if (isCjkOnlyLine(p)) {
+                      return (
+                        <p key={`${streamChapter?.index ?? 0}-${idx}`} className="reader-p reader-p--cjk-sub" data-noread="1" lang="zh-Hans">
+                          {p}
+                        </p>
+                      )
+                    }
+                    const text = applyReplacements(p, effectiveRules)
+                    const displayed = polishVietnameseJustify(text)
+                    return (
+                      <p
+                        key={`${streamChapter?.index ?? 0}-${idx}`}
+                        className={`reader-p${tts.paragraph === idx ? ' reader-tts-active' : ''}`}
+                      >
+                        {displayed}
+                      </p>
+                    )
+                  })}
+                </div>
+              </PagedBookSpread>
+            </div>
+          ) : streamMode ? (
             <div
               ref={streamScrollRef}
               className="epub-stream-viewport"
@@ -750,6 +811,13 @@ export default function EpubReader() {
                   <h1 className="reader-h1" style={{ marginBottom: '1.2em' }}>{streamChapter.title}</h1>
                 )}
                 {(streamChapter?.paragraphs || []).map((p, idx) => {
+                  if (isCjkOnlyLine(p)) {
+                    return (
+                      <p key={`${streamChapter?.index ?? 0}-${idx}`} className="reader-p reader-p--cjk-sub" data-noread="1" lang="zh-Hans">
+                        {p}
+                      </p>
+                    )
+                  }
                   const text = applyReplacements(p, effectiveRules)
                   const displayed = textAlign === 'justify' ? polishVietnameseJustify(text) : text
                   return (
@@ -793,9 +861,11 @@ export default function EpubReader() {
         </div>
 
         {/* Next button */}
-        <button type="button" aria-label="Trang sau" className="epub-reader__nav" onClick={next} style={navBtnStyle('right', textColor)}>
-          <ChevronRight size={24} />
-        </button>
+        {!isPagedStream && (
+          <button type="button" aria-label="Trang sau" className="epub-reader__nav" onClick={next} style={navBtnStyle('right', textColor)}>
+            <ChevronRight size={24} />
+          </button>
+        )}
 
         {/* ── TOC Panel ── */}
         {showToc && (
@@ -824,6 +894,7 @@ export default function EpubReader() {
                 ttsVoices={tts.supported ? tts.voices : undefined}
                 customReplacementsCount={replacements.length}
                 onOpenReplacementsManager={() => { setShowSettings(false); setIsReplacementsManagerOpen(true) }}
+                showReadModeToggle={streamMode}
               />
             </div>
           </div>

@@ -1619,7 +1619,9 @@ export default function Reader() {
                 <div className="hd-error-block__desc">
                   {loadError?.response?.status === 404
                     ? 'Chương này chưa sẵn sàng hoặc không tồn tại.'
-                    : 'Nội dung chưa sẵn sàng hoặc lỗi kết nối. Vui lòng thử lại.'}
+                    : loadError?.response?.status === 429
+                      ? 'Bạn lật chương hơi nhanh — chờ vài giây rồi bấm Thử lại nhé.'
+                      : 'Nội dung chưa sẵn sàng hoặc lỗi kết nối. Vui lòng thử lại.'}
                 </div>
                 <div className="hd-error-block__actions">
                   <button type="button" className="btn btn-primary" onClick={retryLoad}>

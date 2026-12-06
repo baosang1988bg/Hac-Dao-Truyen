@@ -8,6 +8,8 @@ import {
   isCjkOnlyLine,
   computePagedMetrics,
   computePaperEdges,
+  estimateReadingTimeLabel,
+  extractSampleParagraphs,
 } from '../src/utils/typography.js'
 import { sanitizeSettings } from '../src/utils/readerSettingsSchema.js'
 import { syncableReaderSettings, applyRemoteReaderSettings } from '../src/utils/userPrefsSync.js'
@@ -73,6 +75,18 @@ test('typography: polishVietnameseJustify, isCjkOnlyLine, computePagedMetrics, c
   const eEnd = computePaperEdges(9, 10)
   assert.ok(eStart.leftPx < eStart.rightPx, 'trang đầu: mép giấy trái mỏng hơn mép phải')
   assert.ok(eEnd.leftPx > eEnd.rightPx, 'trang cuối: mép giấy trái dày hơn mép phải')
+
+  assert.equal(estimateReadingTimeLabel(0), '')
+  assert.equal(estimateReadingTimeLabel(5), '~33 phút đọc')
+  assert.equal(estimateReadingTimeLabel(120), '~13 giờ đọc')
+
+  const sample = extractSampleParagraphs(
+    '# Chương 1: Kinh trập\n\n惊蛰\n\n---\n\n**Mồng hai tháng hai**, rồng ngẩng đầu.\n\n[Trần Bình An](https://x) cầm nến bước ra.\n\nĐoạn thứ ba đủ dài để hiển thị.\n\nĐoạn thứ tư kết thúc trích đoạn.\n\nĐoạn thứ năm không nằm trong 4 đoạn đầu.',
+    4,
+  )
+  assert.equal(sample.length, 4)
+  assert.equal(sample[0], 'Mồng hai tháng hai, rồng ngẩng đầu.')
+  assert.equal(sample[1], 'Trần Bình An cầm nến bước ra.')
 })
 
 // ── 3. Reader Settings Schema & Prefs Sync (readMode) ────────────────────────

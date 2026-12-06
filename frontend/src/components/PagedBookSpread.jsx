@@ -1,6 +1,6 @@
 import PropTypes from 'prop-types'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Maximize2, Minimize2 } from 'lucide-react'
 import { computePagedMetrics, computePaperEdges } from '../utils/typography'
 import { DEFAULT_BOARD_PALETTE, extractBookBoardPalette } from '../utils/coverPalette'
 
@@ -31,16 +31,20 @@ export default function PagedBookSpread({
   contentRef,
   activeParagraph = -1,
   typographyStyle,
+  viewportHeightOffset = 210,
   disabled = false,
   children,
 }) {
   const stageRef = useRef(null)
   const flowRef = useRef(null)
   const touchSwipeRef = useRef(null)
+  const turnTimerRef = useRef(null)
   const [stageSize, setStageSize] = useState({ width: 1024, height: 620 })
   const [pageIndex, setPageIndex] = useState(0)
   const [totalPages, setTotalPages] = useState(1)
   const [palette, setPalette] = useState(DEFAULT_BOARD_PALETTE)
+  const [turnDir, setTurnDir] = useState('')
+  const [isFullscreen, setIsFullscreen] = useState(false)
 
   // Trích màu bìa cứng từ ảnh bìa (cached localStorage, fallback vàng cổ điển).
   useEffect(() => {
@@ -58,19 +62,32 @@ export default function PagedBookSpread({
     const measure = () => {
       const rect = el.getBoundingClientRect()
       const vw = Math.max(280, Math.floor(rect.width))
-      const vh = Math.max(380, Math.min(760, Math.floor((window.innerHeight || 820) - 210)))
+      const offset = document.fullscreenElement === el ? 120 : viewportHeightOffset
+      const vh = Math.max(360, Math.min(820, Math.floor((window.innerHeight || 820) - offset)))
       setStageSize(prev => (prev.width === vw && prev.height === vh ? prev : { width: vw, height: vh }))
     }
     measure()
+    const onFsChange = () => {
+      setIsFullscreen(document.fullscreenElement === el)
+      measure()
+    }
+    document.addEventListener('fullscreenchange', onFsChange)
     if (typeof ResizeObserver === 'function') {
       const ro = new ResizeObserver(measure)
       ro.observe(el)
       window.addEventListener('resize', measure, { passive: true })
-      return () => { ro.disconnect(); window.removeEventListener('resize', measure) }
+      return () => {
+        ro.disconnect()
+        window.removeEventListener('resize', measure)
+        document.removeEventListener('fullscreenchange', onFsChange)
+      }
     }
     window.addEventListener('resize', measure, { passive: true })
-    return () => window.removeEventListener('resize', measure)
-  }, [])
+    return () => {
+      window.removeEventListener('resize', measure)
+      document.removeEventListener('fullscreenchange', onFsChange)
+    }
+  }, [viewportHeightOffset])
 
   const metrics = computePagedMetrics({
     containerWidth: stageSize.width,
@@ -118,21 +135,58 @@ export default function PagedBookSpread({
     if (targetPage !== pageIndex) setPageIndex(targetPage)
   }, [activeParagraph, metrics.stepPx, pageIndex, totalPages])
 
+  const pulseTurn = useCallback((dir) => {
+    setTurnDir(dir)
+    if (turnTimerRef.current) clearTimeout(turnTimerRef.current)
+    turnTimerRef.current = setTimeout(() => { turnTimerRef.current = null; setTurnDir('') }, 260)
+  }, [])
+
+  useEffect(() => () => { if (turnTimerRef.current) clearTimeout(turnTimerRef.current) }, [])
+
   const goNextPage = useCallback((method = 'button') => {
     if (pageIndex < totalPages - 1) {
+      pulseTurn('next')
       setPageIndex(p => Math.min(totalPages - 1, p + 1))
       return
     }
     if (hasNextChapter) onNextChapter?.(method)
-  }, [pageIndex, totalPages, hasNextChapter, onNextChapter])
+  }, [pageIndex, totalPages, hasNextChapter, onNextChapter, pulseTurn])
 
   const goPrevPage = useCallback((method = 'button') => {
     if (pageIndex > 0) {
+      pulseTurn('prev')
       setPageIndex(p => Math.max(0, p - 1))
       return
     }
     if (hasPrevChapter) onPrevChapter?.(method)
-  }, [pageIndex, hasPrevChapter, onPrevChapter])
+  }, [pageIndex, hasPrevChapter, onPrevChapter, pulseTurn])
+
+  const canFullscreen = typeof document !== 'undefined' && Boolean(document.fullscreenEnabled)
+  const toggleFullscreen = useCallback(() => {
+    const el = stageRef.current
+    if (!el || typeof document === 'undefined') return
+    if (document.fullscreenElement === el) {
+      document.exitFullscreen?.().catch(() => {})
+    } else {
+      el.requestFullscreen?.().catch(() => {})
+    }
+  }, [])
+
+  // Chạm/click vào mép trái hoặc mép phải của trang sách → lật trang tự nhiên (không cản bôi đen chữ).
+  const handleShellClick = useCallback((e) => {
+    if (e.target?.closest?.('a, button, input, textarea, select, [role="button"], .reader-book-footer')) return
+    const sel = typeof window !== 'undefined' && window.getSelection && String(window.getSelection()).trim()
+    if (sel) return
+    const rect = e.currentTarget.getBoundingClientRect()
+    const relX = (e.clientX - rect.left) / Math.max(1, rect.width)
+    if (relX <= 0.1) {
+      goPrevPage('margin_click')
+      return
+    }
+    if (relX >= 0.9) {
+      goNextPage('margin_click')
+    }
+  }, [goPrevPage, goNextPage])
 
   // Phím mũi tên / PageUp / PageDown lật trang trước khi chuyển chương.
   useEffect(() => {
@@ -189,7 +243,11 @@ export default function PagedBookSpread({
   const totalBookPages = metrics.isSpread ? totalPages * 2 : totalPages
 
   return (
-    <div ref={stageRef} className={`reader-book-stage${metrics.isSpread ? ' is-spread' : ' is-single'}`}>
+    <div
+      ref={stageRef}
+      className={`reader-book-stage${metrics.isSpread ? ' is-spread' : ' is-single'}${isFullscreen ? ' is-fullscreen' : ''}`}
+      data-turn={turnDir || undefined}
+    >
       <div
         className="reader-book-shell"
         style={{
@@ -200,6 +258,7 @@ export default function PagedBookSpread({
           '--paper-right': `${edges.rightPx}px`,
           '--book-pad-x': `${metrics.padX}px`,
         }}
+        onClick={handleShellClick}
         onTouchStart={handleTouchStart}
         onTouchEnd={handleTouchEndWrap}
       >
@@ -265,6 +324,17 @@ export default function PagedBookSpread({
             {metrics.isSpread
               ? `Trang ${leftPageNum}–${Math.min(rightPageNum, totalBookPages)} / ${totalBookPages}`
               : `Trang ${pageIndex + 1} / ${totalPages}`}
+            {canFullscreen && (
+              <button
+                type="button"
+                className="reader-book-fs-btn"
+                onClick={toggleFullscreen}
+                aria-label={isFullscreen ? 'Thoát toàn màn hình' : 'Đọc toàn màn hình'}
+                title={isFullscreen ? 'Thoát toàn màn hình' : 'Đọc toàn màn hình'}
+              >
+                {isFullscreen ? <Minimize2 size={15} aria-hidden="true" /> : <Maximize2 size={15} aria-hidden="true" />}
+              </button>
+            )}
           </span>
 
           <button
@@ -302,6 +372,7 @@ PagedBookSpread.propTypes = {
   contentRef: PropTypes.oneOfType([PropTypes.func, PropTypes.object]),
   activeParagraph: PropTypes.number,
   typographyStyle: PropTypes.object,
+  viewportHeightOffset: PropTypes.number,
   disabled: PropTypes.bool,
   children: PropTypes.node,
 }
