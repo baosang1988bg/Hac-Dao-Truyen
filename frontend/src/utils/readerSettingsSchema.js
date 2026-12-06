@@ -15,6 +15,7 @@ export const DEFAULT_SETTINGS = {
   paragraphSpacing: 1.0,
   customBg: '#f8f1e3',
   customFg: '#3d2c1e',
+  readMode: 'scroll',
   infiniteScroll: false,
   doubleTapEditName: false,
   ttsVoice: '',
@@ -75,6 +76,9 @@ export function sanitizeSettings(saved) {
   const fg = normalizeHex(saved.customFg)
   if (fg && readableCombo(out.customBg, fg)) out.customFg = fg
   else if (bg && !readableCombo(out.customBg, out.customFg)) out.customFg = bestReadableFg(out.customBg)
+  if (saved.readMode === 'scroll' || saved.readMode === 'paged') {
+    out.readMode = saved.readMode
+  }
   if (typeof saved.infiniteScroll === 'boolean') out.infiniteScroll = saved.infiniteScroll
   if (typeof saved.doubleTapEditName === 'boolean') out.doubleTapEditName = saved.doubleTapEditName
   if (typeof saved.ttsVoice === 'string') out.ttsVoice = saved.ttsVoice

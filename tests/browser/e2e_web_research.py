@@ -616,7 +616,7 @@ def run_scenarios(base, persist):
                 w = PageWatch(pg)
                 try:
                     pg.goto(f'/novel/{SLUG_MAIN}/epub-reader', wait_until='networkidle')
-                    pg.locator('iframe').first.wait_for(timeout=15000)
+                    pg.locator('.epub-stream-body, iframe').first.wait_for(timeout=15000)
                     # Kiểm tra nút Nghe TTS và Cài đặt giao diện có WCAG
                     pg.get_by_role('button', name=re.compile('Nghe trang này|Tạm dừng nghe')).first.wait_for(timeout=8000)
                     pg.get_by_role('button', name='Cài đặt giao diện').click()

@@ -469,6 +469,11 @@
   margin-bottom: var(--space-1, 4px);
 }
 
+.hp-rank-momentum {
+  color: #f59e0b;
+  font-weight: 700;
+}
+
 /* ── Mobile: khoảng cách gọn hơn giữa các khối ───────────────────────── */
 @media (max-width: 1023.98px) {
   .hp-mobile-stack .hp-latest,

@@ -3,6 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <script>document.documentElement.classList.add('js');</script>
     <!-- SEO mặc định: Worker (HTMLRewriter) ghi đè các thẻ title / meta[name=description] /
          meta[property^=og:] theo từng trang và tự chèn link[rel=canonical] cho /novel/:slug.
          KHÔNG đặt canonical cố định ở đây (mọi trang sẽ bị coi là bản sao trang chủ). -->
@@ -19,9 +20,17 @@
     <link rel="apple-touch-icon" href="/icon-192.svg" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <!-- Inter/Outfit cho giao diện; Literata + Noto Serif (đủ dấu tiếng Việt) cho font đọc. -->
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,700;1,7..72,400&family=Noto+Serif:ital,wght@0,400;0,700;1,400&subset=vietnamese&display=swap" />
+    <!-- Inter/Outfit cho giao diện (tải không chặn render); font đọc Literata/Noto Serif
+         tải lười trong utils/readerFonts.js chỉ khi mở Reader / EpubReader. -->
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&subset=vietnamese&display=swap" media="print" onload="this.media='all'" />
+    <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&subset=vietnamese&display=swap" /></noscript>
     <style>
+      /* Khối HTML SEO ngữ nghĩa do Worker bơm cho crawler/trình duyệt tắt JS — ẩn ngay khi có JS. */
+      .js #root > .hd-ssr { display: none; }
+      .hd-ssr { max-width: 760px; margin: 0 auto; padding: 24px 16px 64px; color: #e2e8f0; font: 16px/1.65 system-ui, -apple-system, sans-serif; }
+      .hd-ssr a { color: #f5c35e; }
+      .hd-ssr img { max-width: 160px; height: auto; border-radius: 8px; float: right; margin: 0 0 16px 16px; }
+      .hd-ssr h1 { font-size: 28px; line-height: 1.25; margin: 8px 0; }
       /* Skeleton tĩnh hiển thị trước khi JS chạy — React sẽ thay toàn bộ #root. */
       /* --boot-bg: script dưới đặt theo theme đọc khi mở trang /read/ (tránh nháy nền tối). */
       html, body { margin: 0; background: var(--boot-bg, #0f172a); }

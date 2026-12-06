@@ -1,6 +1,6 @@
 import PropTypes from 'prop-types'
 import { useEffect, useState, useCallback, useRef } from 'react'
-import { useLocation } from 'react-router-dom'
+import { useLocation, Link } from 'react-router-dom'
 import {
   Search, SearchX, BookMarked, Star, Eye, BookOpen, SlidersHorizontal,
   X, Clock, AlignLeft, LayoutGrid, List, Hash,
@@ -10,7 +10,7 @@ import NovelList from '../components/ui/NovelList'
 import { fmtNumber } from '../utils/format'
 import { extractNovels } from '../utils/novelsApi'
 import { cachedGet, peekCache, getPublicCatalog } from '../utils/apiCache'
-import { getPopularTags } from '../utils/catalog'
+import { getPopularTags, getRefiningFacets } from '../utils/catalog'
 import { normalizeGenreList, GENRES_URL, GENRES_TTL } from '../utils/genreLabels'
 import { withViewTransition } from '../utils/motion'
 import { trackEvent, trackEventDebounced, trackSearch } from '../utils/analytics'
@@ -101,6 +101,7 @@ export default function EpubCatalogPage() {
   const [loading, setLoading]     = useState(true)
   const [genres, setGenres]       = useState(() => normalizeGenreList(peekCache(GENRES_URL)))
   const [popularTags, setPopularTags] = useState([])
+  const [refiningFacets, setRefiningFacets] = useState({ total: 0, genres: [], tags: [], authors: [] })
 
   // Filter state
   const [q, setQ]                   = useState(init.q)
@@ -166,6 +167,33 @@ export default function EpubCatalogPage() {
       .catch(() => {})
     return () => { alive = false }
   }, [showFilter, popularTags.length])
+
+  // Lọc thu hẹp thông minh (Faceted Drilldown — 0 lượt đọc D1):
+  // Khi đã bật ít nhất 1 bộ lọc (thể loại / từ khoá / tag / số chương / trạng thái),
+  // tự tính các chip thu hẹp kết quả (0 < count < total) trên R2 Catalog Snapshot.
+  const hasRefiningContext = Boolean(q.trim().length >= SEARCH_MIN_CHARS || genre || tag || status || minChapters > 0 || contentMode || hasEpub)
+  useEffect(() => {
+    if (!hasRefiningContext) {
+      setRefiningFacets({ total: 0, genres: [], tags: [], authors: [] })
+      return undefined
+    }
+    let alive = true
+    getPublicCatalog()
+      .then(catalog => {
+        if (!alive) return
+        setRefiningFacets(getRefiningFacets(catalog, {
+          q: q.trim().length >= SEARCH_MIN_CHARS ? q.trim() : '',
+          genre,
+          tag,
+          status,
+          min_chapters: minChapters,
+          content_mode: contentMode,
+          has_epub: hasEpub ? '1' : '',
+        }))
+      })
+      .catch(() => {})
+    return () => { alive = false }
+  }, [hasRefiningContext, q, genre, tag, status, minChapters, contentMode, hasEpub])
 
   // Từ khoá thực sự gửi lên server/catalog: bỏ khoảng trắng thừa, dưới 2 ký tự coi như đang gõ dở.
   const qTrim = q.trim()
@@ -451,6 +479,47 @@ export default function EpubCatalogPage() {
               Xóa hết
             </button>
           )}
+        </div>
+      )}
+
+      {/* ── Lọc thu hẹp thông minh (Faceted Drilldown trên R2 Catalog, 0 D1 reads) ── */}
+      {(refiningFacets.genres.length > 0 || refiningFacets.tags.length > 0 || refiningFacets.authors.length > 0) && (
+        <div className="epub-catalog__refine" aria-label="Thu hẹp kết quả">
+          <span className="epub-catalog__refine-label">Thu hẹp thêm:</span>
+          {!genre && refiningFacets.genres.map(item => (
+            <button
+              key={`rg:${item.label}`}
+              type="button"
+              className="epub-filter-chip epub-filter-chip--refine"
+              onClick={() => applyFilter(() => setGenre(item.label))}
+            >
+              <span>{item.label}</span>
+              <span className="epub-filter-chip__cnt">{item.count}</span>
+            </button>
+          ))}
+          {!tag && refiningFacets.tags.map(item => (
+            <button
+              key={`rt:${item.label}`}
+              type="button"
+              className="epub-filter-chip epub-filter-chip--refine"
+              onClick={() => applyFilter(() => setTag(item.label))}
+            >
+              <Hash size={12} aria-hidden="true" />
+              <span>{item.label}</span>
+              <span className="epub-filter-chip__cnt">{item.count}</span>
+            </button>
+          ))}
+          {refiningFacets.authors.map(item => (
+            <Link
+              key={`ra:${item.label}`}
+              to={`/tac-gia/${encodeURIComponent(item.label)}`}
+              className="epub-filter-chip epub-filter-chip--refine"
+              style={{ textDecoration: 'none' }}
+            >
+              <span>{item.label}</span>
+              <span className="epub-filter-chip__cnt">{item.count}</span>
+            </Link>
+          ))}
         </div>
       )}
 
