@@ -1,7 +1,8 @@
-import { useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { Compass, Home, BookMarked, Clock, Search } from 'lucide-react'
 import useDocumentTitle from '../hooks/useDocumentTitle'
+import { trackEvent, isSuspicious404Path } from '../utils/analytics'
 import '../styles/library-epub.css'
 
 /**
@@ -10,13 +11,22 @@ import '../styles/library-epub.css'
  */
 export default function NotFoundPage() {
   useDocumentTitle('Không tìm thấy trang (404)')
+  const location = useLocation()
   const navigate = useNavigate()
   const [q, setQ] = useState('')
+
+  useEffect(() => {
+    trackEvent('page_not_found', {
+      attempted_path: location.pathname,
+      is_suspicious_probe: isSuspicious404Path(location.pathname),
+    })
+  }, [location.pathname])
 
   const handleSearch = (e) => {
     e.preventDefault()
     const clean = q.trim()
     if (!clean) return
+    trackEvent('not_found_search', { search_term: clean.toLowerCase() })
     navigate(`/epub?q=${encodeURIComponent(clean)}`)
   }
 

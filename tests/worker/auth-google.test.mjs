@@ -91,7 +91,8 @@ test('Google: token hợp lệ tạo tài khoản mới, email đã xác minh, s
   const { db, call, googleLogin } = await setup(t);
   const res = await googleLogin();
   assert.equal(res.status, 200);
-  const { token, user } = await res.json();
+  const { token, user, created } = await res.json();
+  assert.equal(created, true);
   assert.match(token, /^u_[0-9a-f]{64}$/);
   assert.equal(user.email, 'reader@gmail.com');
   const row = await db.prepare(`SELECT * FROM users WHERE id = ?`).bind(user.id).first();
@@ -107,9 +108,10 @@ test('Google: token hợp lệ tạo tài khoản mới, email đã xác minh, s
   assert.equal(me.has_password, false);
   assert.equal(me.email_verified, true);
   assert.equal(me.avatar_url, 'https://lh3.googleusercontent.com/a/x');
-  // Đăng nhập lại cùng sub → cùng tài khoản.
+  // Đăng nhập lại cùng sub → cùng tài khoản, created=false.
   const again = await (await googleLogin()).json();
   assert.equal(again.user.id, user.id);
+  assert.equal(again.created, false);
 });
 
 test('Google: từ chối token sai aud/iss/hết hạn/sai chữ ký/kid lạ/alg lạ/email chưa xác minh', async t => {
@@ -156,8 +158,9 @@ test('Liên kết: tài khoản email có mật khẩu CHƯA xác minh → xoá 
   assert.ok(reg.token);
   const res = await googleLogin();
   assert.equal(res.status, 200);
-  const { user } = await res.json();
+  const { user, created } = await res.json();
   assert.equal(user.id, reg.user.id);
+  assert.equal(created, false);
   const row = await db.prepare(`SELECT password_hash, google_id, email_verified_at FROM users WHERE id = ?`).bind(user.id).first();
   assert.equal(row.password_hash, '', 'mật khẩu của kẻ xấu bị xoá');
   assert.equal(row.google_id, 'g-sub-1');

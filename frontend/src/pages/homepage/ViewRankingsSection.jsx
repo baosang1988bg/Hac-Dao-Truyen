@@ -5,6 +5,7 @@ import NovelCover from '../../components/NovelCover'
 import { fetchViewRankings } from '../../engagementApi'
 import { fmtNumber } from '../../utils/format'
 import { VIEW_PERIODS, viewPeriodLabel, normalizeViewRankings, rankingDisplayTitle } from '../../utils/engagement'
+import { trackEvent } from '../../utils/analytics'
 
 const LIMIT = 10
 
@@ -63,7 +64,12 @@ export default function ViewRankingsSection() {
             type="button"
             aria-pressed={period === p.key}
             className={`qidian-rank-tab ${period === p.key ? 'active' : ''}`}
-            onClick={() => setPeriod(p.key)}
+            onClick={() => {
+              if (period !== p.key) {
+                setPeriod(p.key)
+                trackEvent('ranking_period_change', { period: p.key, section: 'home_views' })
+              }
+            }}
             style={{ flex: 1, justifyContent: 'center' }}
           >
             {p.label}

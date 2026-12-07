@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { requestReadToken, reportRealRead } from '../engagementApi'
 import { createReadTracker, readViewKey, DEFAULT_MIN_SECONDS } from '../utils/readTracking'
+import { trackEvent } from '../utils/analytics'
 
 // Đồng hồ kiểm tra điều kiện (rẻ: chỉ đọc 1 getBoundingClientRect mỗi giây).
 const TICK_MS = 1000
@@ -37,7 +38,7 @@ function isTabVisible() {
  * @param {() => void} [p.onRealRead]     gọi khi đủ điều kiện "đọc thật" (vd đánh dấu ✓ chương)
  */
 export default function useRealReadTracking({
-  slug, chapterKey, chapterNumber = 0, enabled, requireScroll = true, getScrollRatio, onRealRead,
+  slug, chapterKey, chapterNumber = 0, enabled, requireScroll = true, getScrollRatio, onRealRead, source = 'reader',
 }) {
   // Giữ callback mới nhất mà không phải khởi động lại lượt đếm mỗi lần render.
   const ratioRef = useRef(getScrollRatio)
@@ -66,6 +67,11 @@ export default function useRealReadTracking({
       tracker.markReported()
       markCounted(key)
       reportRealRead(slug, tokenInfo.token) // fire-and-forget, hàm tự nuốt lỗi
+      trackEvent('real_read_verified', {
+        novel_slug: slug,
+        chapter_number: chapterNumber > 0 ? chapterNumber : undefined,
+        source,
+      })
       try { onReadRef.current?.() } catch { /* không để lỗi nơi gọi chặn đồng hồ */ }
       clearInterval(tickId)
     }
@@ -104,5 +110,5 @@ export default function useRealReadTracking({
       clearInterval(tickId)
       document.removeEventListener('visibilitychange', onVisibility)
     }
-  }, [enabled, slug, chapterKey, chapterNumber, requireScroll])
+  }, [enabled, slug, chapterKey, chapterNumber, requireScroll, source])
 }

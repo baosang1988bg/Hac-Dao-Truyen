@@ -4,6 +4,7 @@ import { Trash2, Download, Upload } from 'lucide-react'
 import Modal from './ui/Modal'
 import '../styles/name-editor.css'
 import { buildNamePack, namePackFilename, parseNamePack, NAME_PACK_MAX_BYTES } from '../utils/nameEditor'
+import { trackEvent } from '../utils/analytics'
 
 export default function ReplacementsManagerModal({
   isOpen,
@@ -33,6 +34,7 @@ export default function ReplacementsManagerModal({
     a.remove()
     // Thu hồi sau 1 nhịp — một số trình duyệt (Safari) cần URL còn sống lúc bắt đầu tải.
     setTimeout(() => URL.revokeObjectURL(url), 1000)
+    trackEvent('name_pack_export', { novel_slug: slug, rule_count: replacements.length })
   }
 
   // Nhập: kiểm tra kích thước trước khi đọc, parseNamePack kiểm định dạng/giới hạn,
@@ -58,6 +60,7 @@ export default function ReplacementsManagerModal({
       return
     }
     const res = onImport(parsed.rules) || { added: 0, updated: 0, unchanged: 0 }
+    trackEvent('name_pack_import', { novel_slug: slug, added_count: res.added || 0, updated_count: res.updated || 0 })
     const parts = [`Đã nhập ${res.added + res.updated} quy tắc (${res.added} mới, ${res.updated} ghi đè`]
     parts[0] += res.unchanged ? `, ${res.unchanged} trùng y hệt)` : ')'
     if (parsed.skippedHan) parts.push(`bỏ ${parsed.skippedHan} dòng có chữ Hán (quy tắc chỉ thay trên bản tiếng Việt)`)

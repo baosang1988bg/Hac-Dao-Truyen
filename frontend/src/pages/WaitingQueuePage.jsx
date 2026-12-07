@@ -7,6 +7,7 @@ import { isLoginCancelled } from '../utils/loginGate'
 import RequestNovelModal from '../components/RequestNovelModal'
 import useDocumentTitle from '../hooks/useDocumentTitle'
 import { fmtTimeAgo } from '../utils/format'
+import { trackEvent } from '../utils/analytics'
 import '../styles/library-epub.css'
 
 function toEpochSeconds(s) {
@@ -76,6 +77,7 @@ export default function WaitingQueuePage() {
     try {
       const res = await userApi.post(`/novel-requests/${item.id}/vote`)
       const data = res.data || {}
+      trackEvent('novel_request_vote', { voted: Boolean(data.voted), sort })
       setItems(list => list.map(r => (
         r.id === item.id
           ? { ...r, voted_by_me: Boolean(data.voted), vote_count: Number(data.vote_count) || 1 }
@@ -123,7 +125,12 @@ export default function WaitingQueuePage() {
           type="button"
           className="epub-filter-chip"
           aria-pressed={sort === 'votes'}
-          onClick={() => setSort('votes')}
+          onClick={() => {
+            if (sort !== 'votes') {
+              setSort('votes')
+              trackEvent('filter_apply', { filter_location: 'waiting_queue', sort: 'votes' })
+            }
+          }}
         >
           <Flame size={14} aria-hidden="true" /> Ủng hộ nhiều nhất
         </button>
@@ -131,7 +138,12 @@ export default function WaitingQueuePage() {
           type="button"
           className="epub-filter-chip"
           aria-pressed={sort === 'recent'}
-          onClick={() => setSort('recent')}
+          onClick={() => {
+            if (sort !== 'recent') {
+              setSort('recent')
+              trackEvent('filter_apply', { filter_location: 'waiting_queue', sort: 'recent' })
+            }
+          }}
         >
           <Clock size={14} aria-hidden="true" /> Mới đề cử
         </button>

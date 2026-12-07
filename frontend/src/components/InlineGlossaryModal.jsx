@@ -3,6 +3,7 @@ import { useState, useEffect, useRef, useMemo } from 'react'
 import Modal from './ui/Modal'
 import { useAuth } from '../context/useAuth'
 import { submitGlossarySuggestion, fetchNovelNames } from '../engagementApi'
+import { trackEvent } from '../utils/analytics'
 import { NAME_CASING_STYLES, applyCasing, expandSelection } from '../utils/nameEditor'
 import {
   loadHanViet, hanVietReadings, hanVietChars, hanVietSuggestion, cycleHanVietPick, isHanText,
@@ -187,6 +188,11 @@ export default function InlineGlossaryModal({
       if (cleanNote) body.note = cleanNote
       if (Number.isInteger(chapter) && chapter >= 0) body.chapter = chapter
       await submitGlossarySuggestion(slug, body)
+      trackEvent('glossary_suggest_submit', {
+        novel_slug: slug,
+        has_original: Boolean(cleanOriginal),
+        has_note: Boolean(cleanNote),
+      })
       setNotice({ type: 'success', text: 'Đã gửi góp ý — cảm ơn bạn! Quản trị viên sẽ xem và áp dụng cho mọi người.' })
       clearCloseTimer()
       closeTimerRef.current = setTimeout(() => { closeTimerRef.current = null; onClose() }, SUCCESS_CLOSE_MS)
@@ -220,6 +226,7 @@ export default function InlineGlossaryModal({
 
     // Quy tắc cá nhân luôn lưu ngay để người đọc thấy kết quả tức thì.
     onApply({ from: cleanFrom, to: cleanTo, scope, whole })
+    trackEvent('glossary_replace_apply', { novel_slug: slug, scope, whole, with_suggest: willSuggest })
     if (willSuggest) {
       sendSuggestion(cleanFrom, cleanTo) // modal mở tới khi có kết quả
       return
