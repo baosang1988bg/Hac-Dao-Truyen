@@ -199,6 +199,18 @@ def run_all():
         with sync_playwright() as p:
             browser = p.chromium.launch(headless=True)
 
+            external_block = ('googletagmanager', 'google-analytics', 'fonts.g')
+
+            def open_context(viewport):
+                ctx = browser.new_context(base_url=base, viewport=viewport)
+                ctx.route(
+                    '**/*',
+                    lambda route: route.abort()
+                    if any(host in route.request.url for host in external_block)
+                    else route.continue_(),
+                )
+                return ctx
+
             def run_case(name, fn):
                 try:
                     fn()
@@ -210,7 +222,7 @@ def run_all():
 
             # 1. HomePage: .js class, lazy fonts absent on home, curated shelf "Tinh Chọn Hôm Nay"
             def case_1():
-                ctx = browser.new_context(base_url=base, viewport={'width': 1280, 'height': 820})
+                ctx = open_context({'width': 1280, 'height': 820})
                 pg = ctx.new_page()
                 try:
                     pg.goto('/', wait_until='networkidle')
@@ -240,7 +252,7 @@ def run_all():
                 expect('<h1>Kiếm Lai E2E</h1>' in raw_html, 'Raw HTML phải có <h1> tên truyện')
                 expect('Phong Hỏa E2E' in raw_html, 'Raw HTML phải có tên tác giả')
 
-                ctx = browser.new_context(base_url=base, viewport={'width': 1280, 'height': 820})
+                ctx = open_context({'width': 1280, 'height': 820})
                 pg = ctx.new_page()
                 try:
                     pg.goto(f'/novel/{SLUG_MAIN}', wait_until='networkidle')
@@ -254,7 +266,7 @@ def run_all():
 
             # 3. Reader Paginated 2-Page Spread + Lazy Fonts + CJK data-noread + Soft Copy + Back Overlay
             def case_3():
-                ctx = browser.new_context(base_url=base, viewport={'width': 1320, 'height': 840})
+                ctx = open_context({'width': 1320, 'height': 840})
                 pg = ctx.new_page()
                 errors = []
                 pg.on('pageerror', lambda e: errors.append(str(e)))
@@ -324,7 +336,7 @@ def run_all():
 
             # 4. EpubReader HTTP Range 206 Streaming
             def case_4():
-                ctx = browser.new_context(base_url=base, viewport={'width': 1280, 'height': 820})
+                ctx = open_context({'width': 1280, 'height': 820})
                 pg = ctx.new_page()
                 epub_statuses = []
                 pg.on('response', lambda r: epub_statuses.append((r.status, r.headers.get('content-range', ''))) if '/epub' in r.url and '/api/novels/' in r.url else None)
@@ -352,7 +364,7 @@ def run_all():
 
             # 5. Faceted Drilldown ("Thu hẹp thêm:") trên /epub
             def case_5():
-                ctx = browser.new_context(base_url=base, viewport={'width': 1280, 'height': 820})
+                ctx = open_context({'width': 1280, 'height': 820})
                 pg = ctx.new_page()
                 try:
                     pg.goto('/epub?genre=Ti%C3%AAn%20Hi%E1%BB%87p', wait_until='networkidle')

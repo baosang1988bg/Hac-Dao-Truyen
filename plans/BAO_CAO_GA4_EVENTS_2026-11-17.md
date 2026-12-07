@@ -2,6 +2,9 @@
 
 Ngày: 2026-11-17 · Nhánh: `dev` · Người thực hiện: claude-cowork@mac · **Không chạm production**
 
+> [!NOTE]
+> **Cập nhật đợt 2 (2026-12-07):** Hệ thống GA4 đã được nâng cấp thêm lớp lọc bot/dev-host (`isAllowedHost`, `isAutomatedClient`), chặn GA4 ở test Playwright, tách `sign_up` vs `login` cho Google OAuth, và bổ sung các event đánh giá độ thật của user (`human_verified`, `session_engaged_milestone`, `real_read_verified`, `chapter_exit`, `page_not_found`, glossary/vote/BXH/filter). Xem tài liệu chi tiết tại [KE_HOACH_GA4_DATA_QUALITY_2026-12-07.md](./KE_HOACH_GA4_DATA_QUALITY_2026-12-07.md).
+
 ## 1. Bối cảnh và việc đã làm
 
 Trước đợt này, GA4 (`G-V8FYCECLZ8`) đã được gắn nhưng chỉ gửi đúng một loại event là `page_view`. Như vậy chỉ biết người đọc vào trang nào, còn những câu hỏi quan trọng cho việc giữ chân thì chưa trả lời được: họ có đọc hết chương không, bỏ dở ở đoạn nào, có theo dõi truyện không, tìm truyện gì mà không thấy, khối nào trên trang chủ thực sự kéo được người đọc vào, và có quay lại hay không.
@@ -91,7 +94,7 @@ Mỗi đề xuất đều gắn với event đã có, để đo trước và sau
 
 ## 7. Giới hạn đã biết
 
-- Google login không phân biệt được tài khoản mới hay cũ (API không trả cờ), nên luôn ghi là `login` với method google. Nếu muốn đếm đúng `sign_up` qua Google, cần Worker trả thêm `created: true`.
+- ~~Google login không phân biệt được tài khoản mới hay cũ (API không trả cờ), nên luôn ghi là `login` với method google.~~ *(Đã xử lý ở đợt 2 — 2026-12-07: `POST /api/user/google-login` trả thêm `created: true/false`, `authApi.js` bắn `sign_up` khi `created=true`.)*
 - `reading_milestone` đếm theo trình duyệt (localStorage), không theo tài khoản. Đổi máy thì đếm lại.
 - Nếu cuộn vượt 90% trước 15 giây, chương sẽ được tính hoàn thành ở lượt kiểm tra 5 giây kế tiếp hoặc khi rời chương. Rời chương bằng cách đóng tab trước khi tới lượt đó thì sẽ không được tính. Đây là lựa chọn có chủ đích (ưu tiên số liệu chặt hơn là đếm dư).
 - Người dùng bật DNT/GPC hoặc trình chặn quảng cáo sẽ không được đo. Đây là hành vi mong muốn, nhưng cần nhớ khi đọc số tuyệt đối.

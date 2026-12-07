@@ -39,7 +39,7 @@ import {
 import { fmtChapterDate, fmtNovelTitle } from '../utils/format'
 import { cachedGet, peekCache } from '../utils/apiCache'
 import { runWhenIdle } from '../utils/idle'
-import { trackEvent, trackEventDebounced, createChapterTracker, bumpCompletedCount } from '../utils/analytics'
+import { trackEvent, trackEventDebounced, createChapterTracker, bumpCompletedCount, classifyChapterExit } from '../utils/analytics'
 import '../styles/reading.css'
 import '../styles/novel-reader.css'
 
@@ -955,6 +955,8 @@ export default function Reader() {
   const nextChapter = currentChapterIndex !== -1 && currentChapterIndex < chapters.length - 1 ? chapters[currentChapterIndex + 1] : null
 
   const isPagedMode = settings.readMode === 'paged'
+  const isPagedModeRef = useRef(isPagedMode)
+  isPagedModeRef.current = isPagedMode
   const pagedRatioRef = useRef(0)
   const chapterLoadStartRef = useRef(typeof performance !== 'undefined' ? performance.now() : 0)
   const readerReadySentRef = useRef('')
@@ -993,6 +995,7 @@ export default function Reader() {
     enabled: ready && content.trim().length > 0,
     getScrollRatio: getContentRatio,
     onRealRead: markCurrentRead,
+    source: 'reader',
   })
 
   // Tiêu đề tab: "<tên chương> – <tên truyện> – Hắc Đạo Truyện"
@@ -1048,7 +1051,16 @@ export default function Reader() {
     return () => {
       clearInterval(tickId)
       document.removeEventListener('visibilitychange', onVisibility)
-      tracker.end()
+      const summary = tracker.end()
+      if (summary && !summary.completed) {
+        trackEvent('chapter_exit', {
+          ...base,
+          max_percent: summary.maxPercent,
+          read_time_sec: summary.readTimeSec,
+          exit_bucket: classifyChapterExit(summary),
+          read_mode: isPagedModeRef.current ? 'paged' : 'scroll',
+        })
+      }
       if (readTrackerRef.current === tracker) readTrackerRef.current = null
     }
   }, [ready, slug, chapter])
@@ -1077,7 +1089,11 @@ export default function Reader() {
 
   const scrollToTop = () => scrollAllTo(0, true)
   const openSettings = useCallback(() => { setShowQuickBar(false); setShowSettings(true) }, [])
-  const openToc = useCallback(() => { setShowQuickBar(false); setShowToc(true) }, [])
+  const openToc = useCallback(() => {
+    setShowQuickBar(false)
+    setShowToc(true)
+    trackEvent('toc_open', { novel_slug: slug })
+  }, [slug])
 
   // ── Cuộn vô hạn (Infinite Scroll — học từ SangTacViet cfg_infscroll) ──────
   // Khi bật trong Cài đặt và cuộn chạm sentinel cuối chương → nạp chương kế

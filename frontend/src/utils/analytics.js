@@ -13,9 +13,23 @@
 
 const GA4_ID = (import.meta.env && import.meta.env.VITE_GA4_MEASUREMENT_ID) || ''
 const DEBUG = Boolean(import.meta.env && import.meta.env.DEV)
+// Chỉ gửi GA4 trên domain production để tránh localhost, wrangler dev,
+// *.workers.dev và test E2E bơm "user ảo" vào báo cáo thật. Muốn test
+// DebugView ở môi trường khác chỉ cần thêm ?ga_debug=1 trên URL.
+export const DEFAULT_ALLOWED_HOSTS = ['hacdaotruyen.com', 'www.hacdaotruyen.com']
+const ALLOWED_HOSTS = (() => {
+  const raw = import.meta.env && import.meta.env.VITE_GA4_ALLOWED_HOSTS
+  if (!raw || typeof raw !== 'string') return DEFAULT_ALLOWED_HOSTS
+  const list = raw.split(',').map(s => s.trim().toLowerCase()).filter(Boolean)
+  return list.length > 0 ? list : DEFAULT_ALLOWED_HOSTS
+})()
 
 const OPT_OUT_KEY = 'hd_analytics_optout'
 const READ_COUNT_KEY = 'hd_chapters_completed'
+const RETURNING_KEY = 'hd_ga4_seen_before'
+const VISITOR_SESSION_KEY = 'hd_ga4_visitor_type'
+const HUMAN_SESSION_KEY = 'hd_ga4_human_verified'
+const ENGAGED_SESSION_KEY = 'hd_ga4_engaged_milestones'
 // GA4: tên param ≤ 40 ký tự, giá trị chuỗi ≤ 100 ký tự, tối đa 25 param/event.
 const MAX_PARAM_VALUE = 100
 const MAX_PARAMS = 25
@@ -26,9 +40,19 @@ export const PROGRESS_MILESTONES = [25, 50, 75]
 // Hoàn thành chương = cuộn tới ≥ 90% VÀ đã đọc thực sự ≥ 15 giây (lọc lướt nhanh).
 export const COMPLETE_RATIO = 0.9
 export const COMPLETE_MIN_ACTIVE_MS = 15_000
+// Xác thực người thật (human_verified): tương tác tin cậy + ở lại tab hiển thị ≥ 3 giây.
+export const HUMAN_MIN_STAY_MS = 3_000
+export const HUMAN_SCROLL_MIN_PX = 120
+// Mốc thời gian tương tác thực trong 1 phiên (giây) để đánh giá độ thật của traffic.
+export const SESSION_ENGAGED_MILESTONES = [15, 60, 180, 600]
+
+const AUTOMATED_UA_RE = /\b(headlesschrome|phantomjs|playwright|puppeteer|selenium|googlebot|bingbot|slurp|duckduckbot|baiduspider|yandexbot|sogou|exabot|facebookexternalhit|facebot|ia_archiver|ahrefsbot|semrushbot|mj12bot|dotbot|petalbot|bytespider|gptbot|claudebot|ccbot|amazonbot|lighthouse|pagespeed|chrome-lighthouse|ptst|pingdom|uptimerobot|statuscake|scrapy)\b|curl\/|wget\/|python-requests|go-http-client/i
+const SUSPICIOUS_404_RE = /\.(php|env|git|sql|bak|zip|tar|gz|asp|aspx|jsp|cgi)\b|^\/(wp-admin|wp-login|wp-content|wp-includes|xmlrpc|phpmyadmin|pma|adminer|cgi-bin|\.env|\.git)/i
 
 let initialized = false
 let disabled = false
+let pagesViewedInSession = 0
+let humanVerifiedInSession = false
 
 const hasWindow = () => typeof window !== 'undefined'
 
@@ -36,14 +60,38 @@ function safeStorage(kind = 'localStorage') {
   try { return hasWindow() ? window[kind] : null } catch { return null }
 }
 
+function isDebugQuery() {
+  return hasWindow() && /[?&]ga_debug=1\b/.test(window.location?.search || '')
+}
+
+/** Chỉ cho phép gửi GA4 trên domain production (trừ khi bật rõ ?ga_debug=1). */
+export function isAllowedHost(hostname, { debugMode = false, allowedHosts = ALLOWED_HOSTS } = {}) {
+  if (debugMode) return true
+  const h = String(hostname || '').trim().toLowerCase()
+  if (!h) return false
+  return allowedHosts.includes(h)
+}
+
+/** Nhận diện trình duyệt tự động / bot / crawler chạy JS để không làm nhiễu số user. */
+export function isAutomatedClient({ webdriver, userAgent } = {}) {
+  if (webdriver === true) return true
+  if (userAgent && AUTOMATED_UA_RE.test(String(userAgent))) return true
+  return false
+}
+
 /**
  * Quyết định có được phép đo hay không (thuần — dễ test).
- * Bất kỳ tín hiệu từ chối nào (DNT, GPC, opt-out) → không đo.
+ * - Tín hiệu quyền riêng tư (DNT, GPC, opt-out): LUÔN chặn kể cả khi debugMode.
+ * - Bot/webdriver và host không phải production: chặn trừ khi debugMode=true.
  */
-export function isTrackingAllowed({ doNotTrack, globalPrivacyControl, optOut } = {}) {
+export function isTrackingAllowed({
+  doNotTrack, globalPrivacyControl, optOut, hostname, webdriver, userAgent, debugMode = false, allowedHosts,
+} = {}) {
   if (optOut) return false
   if (globalPrivacyControl === true) return false
   if (doNotTrack === '1' || doNotTrack === 'yes') return false
+  if (!debugMode && isAutomatedClient({ webdriver, userAgent })) return false
+  if (hostname !== undefined && !isAllowedHost(hostname, { debugMode, allowedHosts })) return false
   return true
 }
 
@@ -56,6 +104,10 @@ function readPrivacySignals() {
     doNotTrack: nav.doNotTrack || window.doNotTrack,
     globalPrivacyControl: nav.globalPrivacyControl,
     optOut,
+    hostname: window.location?.hostname || '',
+    webdriver: Boolean(nav.webdriver),
+    userAgent: nav.userAgent || '',
+    debugMode: isDebugQuery(),
   }
 }
 
@@ -111,6 +163,64 @@ function detectDisplayMode() {
   return 'browser'
 }
 
+export function classifyViewport(width) {
+  if (!Number.isFinite(width) || width <= 0) return 'unknown'
+  if (width < 640) return 'mobile'
+  if (width < 1024) return 'tablet'
+  return 'desktop'
+}
+
+/** Phân biệt khách mới vs khách quay lại (ổn định trong suốt 1 phiên nhờ sessionStorage). */
+function detectVisitorType() {
+  const sess = safeStorage('sessionStorage')
+  const local = safeStorage('localStorage')
+  try {
+    const cached = sess?.getItem(VISITOR_SESSION_KEY)
+    if (cached === 'new' || cached === 'returning') return cached
+    const seen = Boolean(local?.getItem(RETURNING_KEY))
+    const type = seen ? 'returning' : 'new'
+    sess?.setItem(VISITOR_SESSION_KEY, type)
+    local?.setItem(RETURNING_KEY, '1')
+    return type
+  } catch {
+    return 'unknown'
+  }
+}
+
+function hasLocalReadingHistory() {
+  const local = safeStorage('localStorage')
+  try {
+    return Boolean(local?.getItem('last_read_novel') || local?.getItem('reading_history_v2'))
+  } catch {
+    return false
+  }
+}
+
+/** Tách riêng hostname nguồn giới thiệu ngoài (không gửi URL đầy đủ để tránh PII). */
+export function extractReferrerHost(referrer, currentOrigin = '') {
+  if (!referrer) return undefined
+  try {
+    const u = new URL(String(referrer))
+    if (currentOrigin && u.origin === currentOrigin) return undefined
+    return u.hostname ? u.hostname.toLowerCase() : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/** Nhận diện đường dẫn 404 mang dấu hiệu bot dò lỗ hổng (/wp-admin, .env, .php...). */
+export function isSuspicious404Path(path = '') {
+  return SUSPICIOUS_404_RE.test(String(path || ''))
+}
+
+/** Phân loại lý do rời chương chưa hoàn thành để đo bounce vs lướt nhanh vs bỏ dở thật. */
+export function classifyChapterExit({ maxPercent = 0, readTimeSec = 0 } = {}) {
+  if (readTimeSec < 5) return 'bounce_under_5s'
+  if (maxPercent < 25) return 'early_exit'
+  if (maxPercent >= 75 && readTimeSec < 15) return 'fast_skim'
+  return 'partial_read'
+}
+
 /** Tải gtag.js và khởi tạo đúng 1 lần. Idempotent — gọi ở đâu cũng được. */
 export function initAnalytics() {
   if (initialized || disabled || !GA4_ID || !hasWindow()) return initialized
@@ -130,7 +240,7 @@ export function initAnalytics() {
   document.head.appendChild(script)
 
   gtag('js', new Date())
-  const debugMode = DEBUG || /[?&]ga_debug=1\b/.test(window.location?.search || '')
+  const debugMode = DEBUG || isDebugQuery()
   // send_page_view: false — app là SPA, tự bắn page_view theo route qua
   // trackPageView() (xem App.jsx).
   // KHÔNG qua sanitizeParams: config cần boolean thật (sanitize đổi thành 'yes'/'no').
@@ -143,8 +253,13 @@ export function initAnalytics() {
   if (isInternalUser()) config.traffic_type = 'internal'
   if (debugMode) config.debug_mode = true
   gtag('config', GA4_ID, config)
+  const alreadyHuman = safeStorage('sessionStorage')?.getItem(HUMAN_SESSION_KEY) === '1'
+  humanVerifiedInSession = alreadyHuman
   gtag('set', 'user_properties', sanitizeParams({
     display_mode: detectDisplayMode(),
+    visitor_type: detectVisitorType(),
+    viewport_bucket: classifyViewport(window.innerWidth),
+    human_verified: alreadyHuman,
   }))
 
   // PWA: đo lượt cài app (kênh giữ chân mạnh nhất cho web đọc truyện).
@@ -163,7 +278,7 @@ export function trackEvent(name, params = {}) {
   if (isAdminPath(window.location?.pathname)) return false
   const clean = sanitizeParams(params)
   if (isInternalUser()) clean.traffic_type = 'internal'
-  if (DEBUG || /[?&]ga_debug=1\b/.test(window.location?.search || '')) clean.debug_mode = true
+  if (DEBUG || isDebugQuery()) clean.debug_mode = true
   window.gtag('event', name, clean)
   if (DEBUG) console.debug('[ga4]', name, clean)
   return true
@@ -172,11 +287,19 @@ export function trackEvent(name, params = {}) {
 /** Gửi 1 sự kiện page_view — gọi mỗi khi route (SPA) đổi. */
 export function trackPageView(path) {
   if (isAdminPath(path)) return
+  const isLanding = pagesViewedInSession === 0
+  pagesViewedInSession += 1
+  const novelInfo = parseNovelHref(String(path || '').split('?')[0])
   trackEvent('page_view', {
     page_path: path,
     page_location: hasWindow() ? window.location.href : undefined,
     page_title: hasWindow() ? document.title : undefined,
     page_type: pageTypeOf(path),
+    novel_slug: novelInfo?.novel_slug,
+    is_landing: isLanding,
+    referrer_host: isLanding && hasWindow()
+      ? extractReferrerHost(document.referrer, window.location.origin)
+      : undefined,
   })
 }
 
@@ -188,8 +311,12 @@ export function pageTypeOf(path = '') {
   if (/^\/novel\/[^/]+\/epub-reader/.test(p)) return 'epub_reader'
   if (/^\/novel\/[^/]+\/?$/.test(p)) return 'novel'
   if (p.startsWith('/library')) return 'library'
+  if (p.startsWith('/lich-su')) return 'history'
   if (p.startsWith('/epub')) return 'epub_catalog'
   if (p.startsWith('/cap-nhat')) return 'updates'
+  if (p.startsWith('/tac-gia/')) return 'author'
+  if (p.startsWith('/cho-dich')) return 'waiting_queue'
+  if (p.startsWith('/chinh-sach-bao-mat')) return 'privacy'
   if (p.startsWith('/account')) return 'account'
   return 'other'
 }
@@ -364,4 +491,220 @@ export function installClickTracking() {
       page_type: pageTypeOf(window.location.pathname),
     })
   }, { capture: true, passive: true })
+}
+
+// ── Đánh giá độ thật của user & độ gắn kết phiên ───────────────────────────
+
+/**
+ * Xác thực "người dùng thật" 1 lần mỗi phiên (thuần — dễ unit-test):
+ * đòi hỏi ÍT NHẤT 1 tương tác vật lý tin cậy (pointer/touch/key/scroll) VÀ
+ * thời gian tab hiển thị ≥ minStayMs (mặc định 3 giây). Bot chỉ tải trang
+ * lấy HTML/render rồi rời đi sẽ không bao giờ đạt được sự kiện này.
+ */
+export function createHumanVerifier({
+  emit = trackEvent,
+  onVerified,
+  now = () => Date.now(),
+  minStayMs = HUMAN_MIN_STAY_MS,
+  storage,
+  getContext = () => ({}),
+} = {}) {
+  let verified = false
+  try { verified = storage?.getItem(HUMAN_SESSION_KEY) === '1' } catch { /* bị chặn */ }
+  let started = false
+  let activeMs = 0
+  let visibleSince = null
+  let firstTrigger = null
+
+  const activeNow = () => activeMs + (visibleSince != null ? now() - visibleSince : 0)
+
+  const tryVerify = () => {
+    if (verified || !started || !firstTrigger || activeNow() < minStayMs) return false
+    verified = true
+    try { storage?.setItem(HUMAN_SESSION_KEY, '1') } catch { /* bị chặn */ }
+    emit('human_verified', {
+      trigger: firstTrigger,
+      time_to_engage_sec: Math.round(activeNow() / 1000),
+      ...getContext(),
+    })
+    onVerified?.()
+    return true
+  }
+
+  return {
+    start(visible = true) {
+      if (started || verified) return
+      started = true
+      visibleSince = visible ? now() : null
+    },
+    setVisible(visible) {
+      if (!started || verified) return
+      if (visible && visibleSince == null) visibleSince = now()
+      if (!visible && visibleSince != null) {
+        activeMs += now() - visibleSince
+        visibleSince = null
+      }
+      if (visible) tryVerify()
+    },
+    recordInteraction(trigger) {
+      if (verified || !trigger) return false
+      if (!firstTrigger) firstTrigger = trigger
+      return tryVerify()
+    },
+    tick() {
+      return tryVerify()
+    },
+    isVerified() {
+      return verified
+    },
+  }
+}
+
+/**
+ * Đo các mốc thời gian tương tác thực trong phiên (15s / 60s / 180s / 600s),
+ * chỉ cộng khi tab hiển thị, không gửi lặp khi F5 trong cùng phiên.
+ */
+export function createSessionEngagementTracker({
+  emit = trackEvent,
+  now = () => Date.now(),
+  milestones = SESSION_ENGAGED_MILESTONES,
+  storage,
+  getContext = () => ({}),
+} = {}) {
+  const sent = new Set()
+  try {
+    const raw = storage?.getItem(ENGAGED_SESSION_KEY) || ''
+    for (const part of raw.split(',')) {
+      const n = Number(part)
+      if (Number.isFinite(n) && n > 0) sent.add(n)
+    }
+  } catch { /* bị chặn */ }
+
+  let started = false
+  let activeMs = 0
+  let visibleSince = null
+  const activeNow = () => activeMs + (visibleSince != null ? now() - visibleSince : 0)
+
+  const persistSent = () => {
+    try { storage?.setItem(ENGAGED_SESSION_KEY, Array.from(sent).sort((a, b) => a - b).join(',')) } catch { /* bị chặn */ }
+  }
+
+  const check = () => {
+    if (!started) return
+    const sec = activeNow() / 1000
+    let changed = false
+    for (const m of milestones) {
+      if (sec >= m && !sent.has(m)) {
+        sent.add(m)
+        changed = true
+        emit('session_engaged_milestone', { engaged_sec: m, ...getContext() })
+      }
+    }
+    if (changed) persistSent()
+  }
+
+  return {
+    start(visible = true) {
+      if (started) return
+      started = true
+      visibleSince = visible ? now() : null
+    },
+    setVisible(visible) {
+      if (!started) return
+      if (visible && visibleSince == null) visibleSince = now()
+      if (!visible && visibleSince != null) {
+        activeMs += now() - visibleSince
+        visibleSince = null
+      }
+      if (visible) check()
+    },
+    tick() { check() },
+    isDone() { return milestones.every(m => sent.has(m)) },
+  }
+}
+
+let sessionQualityInstalled = false
+/**
+ * Cài đặt bộ đo chất lượng phiên (human_verified + session_engaged_milestone).
+ * Listener tương tác tự gỡ ngay sau khi xác thực xong để không tốn chi phí nền.
+ */
+export function installSessionQualityTracking() {
+  if (sessionQualityInstalled || !hasWindow()) return
+  if (!initialized && !initAnalytics()) return
+  sessionQualityInstalled = true
+
+  const sess = safeStorage('sessionStorage')
+  const entryPageType = pageTypeOf(window.location?.pathname || '/')
+  const visitorType = detectVisitorType()
+  const viewportBucket = classifyViewport(window.innerWidth)
+
+  const verifier = createHumanVerifier({
+    storage: sess,
+    getContext: () => ({
+      entry_page_type: entryPageType,
+      viewport_bucket: viewportBucket,
+      is_returning: visitorType === 'returning',
+      has_history: hasLocalReadingHistory(),
+    }),
+    onVerified: () => {
+      humanVerifiedInSession = true
+      if (typeof window.gtag === 'function') {
+        window.gtag('set', 'user_properties', { human_verified: 'yes' })
+      }
+      detachInteractionListeners()
+    },
+  })
+
+  const engagement = createSessionEngagementTracker({
+    storage: sess,
+    getContext: () => ({
+      page_type: pageTypeOf(window.location?.pathname || '/'),
+      pages_viewed: pagesViewedInSession,
+      human_verified: humanVerifiedInSession,
+    }),
+  })
+
+  const visibleNow = () => document.visibilityState !== 'hidden'
+  verifier.start(visibleNow())
+  engagement.start(visibleNow())
+
+  const onPointer = (e) => { if (e.isTrusted !== false) verifier.recordInteraction('pointer') }
+  const onTouch = (e) => { if (e.isTrusted !== false) verifier.recordInteraction('touch') }
+  const onKey = (e) => { if (e.isTrusted !== false) verifier.recordInteraction('key') }
+  const onScroll = () => {
+    const y = window.scrollY || document.documentElement?.scrollTop || 0
+    if (y >= HUMAN_SCROLL_MIN_PX) verifier.recordInteraction('scroll')
+  }
+
+  function detachInteractionListeners() {
+    window.removeEventListener('pointerdown', onPointer, true)
+    window.removeEventListener('touchstart', onTouch, true)
+    window.removeEventListener('keydown', onKey, true)
+    window.removeEventListener('scroll', onScroll, true)
+  }
+
+  if (!verifier.isVerified()) {
+    window.addEventListener('pointerdown', onPointer, { capture: true, passive: true })
+    window.addEventListener('touchstart', onTouch, { capture: true, passive: true })
+    window.addEventListener('keydown', onKey, { capture: true, passive: true })
+    window.addEventListener('scroll', onScroll, { capture: true, passive: true })
+    // Kiểm tra ngay sau mốc 3 giây để người tương tác sớm vẫn được ghi nhận kịp thời.
+    setTimeout(() => verifier.tick(), HUMAN_MIN_STAY_MS + 100)
+  }
+
+  const onVisibility = () => {
+    const v = visibleNow()
+    verifier.setVisible(v)
+    engagement.setVisible(v)
+  }
+  document.addEventListener('visibilitychange', onVisibility)
+
+  const tickId = setInterval(() => {
+    verifier.tick()
+    engagement.tick()
+    if (verifier.isVerified() && engagement.isDone()) {
+      clearInterval(tickId)
+      document.removeEventListener('visibilitychange', onVisibility)
+    }
+  }, 5000)
 }

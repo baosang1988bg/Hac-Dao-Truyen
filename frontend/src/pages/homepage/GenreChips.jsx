@@ -2,6 +2,7 @@ import PropTypes from 'prop-types'
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { cachedGet, peekCache } from '../../utils/apiCache'
 import { normalizeGenreList, partitionGenres, isBookGenre, GENRES_URL, GENRES_TTL } from '../../utils/genreLabels'
+import { trackEvent } from '../../utils/analytics'
 
 const GROUP_TABS = [
   { key: 'all', label: 'Tất cả' },
@@ -73,7 +74,12 @@ export default function GenreChips({ activeGenre, onSelect }) {
               role="tab"
               aria-selected={group === t.key}
               className={`hp-genre-group-tab${group === t.key ? ' active' : ''}`}
-              onClick={() => setGroup(t.key)}
+              onClick={() => {
+                if (group !== t.key) {
+                  setGroup(t.key)
+                  trackEvent('filter_apply', { filter_location: 'home', filter_group: t.key })
+                }
+              }}
             >
               {t.label}
               {t.key === 'book' && <span className="hp-genre-group-cnt">{book.length}</span>}
@@ -86,7 +92,10 @@ export default function GenreChips({ activeGenre, onSelect }) {
           type="button"
           className={`hp-genre-chip${!activeGenre ? ' active' : ''}`}
           aria-pressed={!activeGenre}
-          onClick={() => onSelect('')}
+          onClick={() => {
+            if (activeGenre) trackEvent('filter_apply', { filter_location: 'home', filter_genre: 'all', filter_group: group })
+            onSelect('')
+          }}
         >
           Tất cả
         </button>
@@ -96,7 +105,11 @@ export default function GenreChips({ activeGenre, onSelect }) {
             key={g}
             className={`hp-genre-chip${activeGenre === g ? ' active' : ''}`}
             aria-pressed={activeGenre === g}
-            onClick={() => onSelect(activeGenre === g ? '' : g)}
+            onClick={() => {
+              const next = activeGenre === g ? '' : g
+              trackEvent('filter_apply', { filter_location: 'home', filter_genre: next || 'all', filter_group: group })
+              onSelect(next)
+            }}
           >
             {g}
           </button>

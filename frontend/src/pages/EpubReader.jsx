@@ -321,6 +321,7 @@ export default function EpubReader() {
     chapterNumber: 0,
     enabled: !loading && !error,
     requireScroll: false,
+    source: 'epub',
   })
 
   // Init epub.js

@@ -46,8 +46,7 @@ export async function googleAuth(credential) {
   try {
     const res = await userApi.post('/user/google-login', { credential })
     saveUserSession(res.data.token, res.data.user)
-    // API không báo "tài khoản mới tạo" → ghi chung là login (method google).
-    trackAuth('login', 'google', res.data.user)
+    trackAuth(res.data?.created ? 'sign_up' : 'login', 'google', res.data.user)
     return res.data.user
   } catch (err) {
     trackEvent('auth_error', { auth_mode: 'login', method: 'google', status: err.response?.status || 0 })

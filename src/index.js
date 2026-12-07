@@ -4608,6 +4608,7 @@ async function userGoogleLogin(request, env) {
 
   // 1) Đã liên kết theo google_id (định danh bất biến) → đăng nhập.
   let user = await env.DB.prepare(`SELECT id, email, name FROM users WHERE google_id = ?`).bind(googleId).first();
+  let created = false;
 
   if (!user) {
     const byEmail = await env.DB.prepare(
@@ -4658,6 +4659,7 @@ async function userGoogleLogin(request, env) {
           `INSERT INTO users (email, name, password_hash, google_id, avatar_url) VALUES (?, ?, '', ?, ?)`
         ).bind(email, name, googleId, avatarUrl).run();
         user = { id: meta.last_row_id, email, name };
+        created = true;
         if (cols.userMeta) {
           await env.DB.prepare(`UPDATE users SET email_verified_at = datetime('now') WHERE id = ?`).bind(user.id).run();
         }
@@ -4671,7 +4673,7 @@ async function userGoogleLogin(request, env) {
   }
 
   const token = await createUserSession(env, user.id, request);
-  return jsonResponse({ token, user: { id: user.id, email: user.email, name: user.name } });
+  return jsonResponse({ token, user: { id: user.id, email: user.email, name: user.name }, created });
 }
 
 // ── Tài khoản: thông tin, thiết bị, mật khẩu, xoá ────────────────────────────

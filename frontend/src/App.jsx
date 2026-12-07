@@ -7,7 +7,7 @@ import { SpinnerIcon } from './components/shared/ui'
 import AppErrorBoundary from './components/AppErrorBoundary'
 import AuthProvider from './context/AuthContext'
 import { lazyWithReload } from './utils/lazyWithReload'
-import { initAnalytics, trackPageView, installClickTracking, syncAnalyticsUser } from './utils/analytics'
+import { initAnalytics, trackPageView, installClickTracking, installSessionQualityTracking, syncAnalyticsUser } from './utils/analytics'
 import { getUserInfo } from './userApi'
 import { runWhenIdle } from './utils/idle'
 // Trang chủ là điểm vào phổ biến nhất → giữ eager để không nháy loading.
@@ -121,6 +121,7 @@ function App() {
   useEffect(() => {
     if (!initAnalytics()) return
     installClickTracking()
+    installSessionQualityTracking()
     syncAnalyticsUser(getUserInfo())
   }, [])
 
