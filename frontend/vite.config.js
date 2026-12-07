@@ -4,7 +4,7 @@ import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 
 function resolveBuildMeta() {
-  const envSha = (process.env.APP_COMMIT_SHA || process.env.GITHUB_SHA || '').trim()
+  const envSha = (process.env.APP_COMMIT_SHA || process.env.WORKERS_CI_COMMIT_SHA || process.env.GITHUB_SHA || '').trim()
   let commitSha = envSha ? envSha.slice(0, 8) : ''
   if (!commitSha) {
     try {

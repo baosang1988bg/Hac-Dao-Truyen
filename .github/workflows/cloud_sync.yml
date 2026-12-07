@@ -2,6 +2,12 @@ name: Cloud-to-Cloud Sync (Google Drive to Cloudflare R2)
 
 on:
   workflow_dispatch: # Cho phép bấm thủ công khi cần — KHÔNG tự động chạy cron 30 phút/lần nữa
+    inputs:
+      confirm_cloud_writes:
+        description: 'Xác nhận cho phép ghi cloud thật (đặt true sau khi đã kiểm tra ngân sách)'
+        type: boolean
+        required: false
+        default: false
 
 concurrency:
   group: cloud-sync-${{ github.ref }}
@@ -14,19 +20,28 @@ jobs:
       contents: write
     runs-on: ubuntu-latest
     steps:
+      - name: Skip when cloud writes not confirmed
+        if: inputs.confirm_cloud_writes != true
+        run: |
+          echo "Bỏ qua đồng bộ: cần bật confirm_cloud_writes=true khi chạy tay sau khi đã kiểm tra ngân sách."
+
       - name: Checkout Repository
-        uses: actions/checkout@v4
+        if: inputs.confirm_cloud_writes == true
+        uses: actions/checkout@v7
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        if: inputs.confirm_cloud_writes == true
+        uses: actions/setup-python@v7
         with:
           python-version: '3.11'
 
       - name: Install Dependencies
+        if: inputs.confirm_cloud_writes == true
         run: |
           pip install -r requirements-cloud.lock
 
       - name: Create Credentials & Token Files
+        if: inputs.confirm_cloud_writes == true
         env:
           GDRIVE_CREDENTIALS: ${{ secrets.GDRIVE_CREDENTIALS }}
           GDRIVE_TOKEN: ${{ secrets.GDRIVE_TOKEN }}
@@ -35,8 +50,9 @@ jobs:
           echo "$GDRIVE_TOKEN" > tools/token.json
 
       - name: Execute Cloud-to-Cloud Sync
+        if: inputs.confirm_cloud_writes == true
         env:
-          HACDAO_ALLOW_CLOUD_WRITES: 'false'
+          HACDAO_ALLOW_CLOUD_WRITES: ${{ inputs.confirm_cloud_writes && 'true' || 'false' }}
           HACDAO_R2_WRITE_BUDGET: ${{ vars.HACDAO_R2_WRITE_BUDGET || '0' }}
           HACDAO_D1_WRITE_BUDGET: ${{ vars.HACDAO_D1_WRITE_BUDGET || '0' }}
           HACDAO_MAX_OPS_PER_RUN: ${{ vars.HACDAO_MAX_OPS_PER_RUN || '0' }}
@@ -46,8 +62,8 @@ jobs:
           python tools/cloud_to_cloud_syncer.py --state-file tools/remote_state.json --workers 1 --r2-budget "$HACDAO_R2_WRITE_BUDGET" --d1-budget "$HACDAO_D1_WRITE_BUDGET" --max-ops-per-run "$HACDAO_MAX_OPS_PER_RUN"
 
       - name: Lưu checkpoint kể cả khi sync thất bại
-        if: always()
-        uses: actions/upload-artifact@v4
+        if: always() && inputs.confirm_cloud_writes == true
+        uses: actions/upload-artifact@v7
         with:
           name: cloud-sync-checkpoint
           path: |
@@ -57,6 +73,6 @@ jobs:
           retention-days: 7
 
       - name: Commit và push checkpoint
-        if: always()
+        if: always() && inputs.confirm_cloud_writes == true
         run: |
           bash tools/commit_sync_state.sh "auto(sync): cập nhật checkpoint" tools/.cloud_sync_state.json tools/.cloud_sync_budget.json

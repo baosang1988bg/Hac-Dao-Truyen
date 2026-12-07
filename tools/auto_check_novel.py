@@ -478,11 +478,16 @@ def check_and_translate_novel(slug: str) -> bool:
     t_sync_start = datetime.now()
     print(f"☁️ [{t_sync_start:%Y-%m-%d %H:%M:%S}] [{novel_display_title}] Đang đồng bộ lên Cloudflare R2/D1...")
     cf_token = os.getenv("CLOUDFLARE_API_TOKEN", "").strip()
+    cloud_write_flag = os.getenv("HACDAO_ALLOW_CLOUD_WRITES", "").strip().lower()
+    allow_wrangler_sync = bool(cf_token) and cloud_write_flag != "false"
     synced = False
     # wrangler đẩy MỌI file từ first_new trở đi, kể cả bản lỗi → khi batch có
     # chương lỗi thì chỉ đi đường Worker API (có lọc bản lỗi).
+    # Khi workflow chủ động đặt HACDAO_ALLOW_CLOUD_WRITES=false (chỉ đồng bộ
+    # qua Worker API có giới hạn SyncBudget), bỏ qua nhánh wrangler để không
+    # gọi subprocess lỗi vô ích trước khi fallback.
     batch_has_failed = bool(set(find_failed_chapters(novel_dir / "translated")) & {c["number"] for c in pending})
-    if cf_token and not batch_has_failed:
+    if allow_wrangler_sync and not batch_has_failed:
         try:
             sub_env = os.environ.copy()
             sub_env.setdefault("HACDAO_ALLOW_CLOUD_WRITES", "true")

@@ -334,3 +334,47 @@ def test_deploy_runs_when_enabled_clean_and_synced(monkeypatch):
     calls = _fake_git(monkeypatch)
     assert auto_check_novel.deploy_to_cloudflare() is True
     assert _deployed(calls)
+
+
+def test_check_and_translate_skips_wrangler_when_cloud_writes_disabled(tmp_path, monkeypatch):
+    novels_dir = tmp_path / "novels"
+    novel_dir = novels_dir / "truyen-ci"
+    (novel_dir / "translated").mkdir(parents=True)
+    (novel_dir / "novel.json").write_text(json.dumps({
+        "slug": "truyen-ci",
+        "title": "Truyện CI",
+        "last_chapter_number": 10,
+        "total_chapters": 10,
+        "auto_check": {"enabled": True, "source_index_url": "https://example.com/novel/"},
+    }), encoding="utf-8")
+    (novel_dir / "catalog.json").write_text(json.dumps([]), encoding="utf-8")
+
+    monkeypatch.setattr(auto_check_novel, "BASE_DIR", tmp_path)
+    monkeypatch.setattr(auto_check_novel, "NOVELS_DIR", novels_dir)
+    monkeypatch.setattr(auto_check_novel, "fetch_latest_chapters", lambda url: [
+        {"number": 11, "original_title": "第11章 mới", "raw_title": "mới", "url": "https://example.com/11"},
+    ])
+    monkeypatch.setattr(auto_check_novel, "deploy_to_cloudflare", lambda: False)
+    monkeypatch.setattr(auto_check_novel, "_append_announcement", lambda *a, **kw: None)
+
+    monkeypatch.setenv("CLOUDFLARE_API_TOKEN", "cf_secret_token")
+    monkeypatch.setenv("HACDAO_ALLOW_CLOUD_WRITES", "false")
+
+    subproc_cmds = []
+
+    def fake_run(cmd, **kw):
+        subproc_cmds.append(cmd)
+        return _Proc()
+
+    worker_sync_calls = []
+
+    def fake_worker_sync(slug, novel_meta, pending, base_dir):
+        worker_sync_calls.append((slug, [c["number"] for c in pending]))
+        return True
+
+    monkeypatch.setattr(auto_check_novel.subprocess, "run", fake_run)
+    monkeypatch.setattr(auto_check_novel, "sync_via_worker_api", fake_worker_sync)
+
+    assert auto_check_novel.check_and_translate_novel("truyen-ci") is True
+    assert not any("migrate_to_cloudflare.py" in " ".join(c) for c in subproc_cmds)
+    assert worker_sync_calls == [("truyen-ci", [11])]
