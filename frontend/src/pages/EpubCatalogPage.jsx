@@ -11,7 +11,7 @@ import { fmtNumber } from '../utils/format'
 import { extractNovels } from '../utils/novelsApi'
 import { cachedGet, peekCache, getPublicCatalog } from '../utils/apiCache'
 import { getPopularTags, getRefiningFacets } from '../utils/catalog'
-import { normalizeGenreList, GENRES_URL, GENRES_TTL } from '../utils/genreLabels'
+import { normalizeGenreList, partitionGenres, GENRES_URL, GENRES_TTL } from '../utils/genreLabels'
 import { withViewTransition } from '../utils/motion'
 import { trackEvent, trackEventDebounced, trackSearch } from '../utils/analytics'
 import '../styles/library-epub.css'
@@ -114,6 +114,7 @@ export default function EpubCatalogPage() {
   const [hasEpub, setHasEpub]       = useState(init.hasEpub)
   const [viewMode, setViewMode]     = useState(init.view)
   const [showFilter, setShowFilter] = useState(false)
+  const [genreGroup, setGenreGroup] = useState('all')
 
   const debounceRef = useRef(null)
   const lastWrittenSearchRef = useRef(location.search)
@@ -363,17 +364,46 @@ export default function EpubCatalogPage() {
             </div>
 
             {/* Genre */}
-            {genres.length > 0 && (
-              <div>
-                <div className="epub-catalog__filter-label">Thể loại</div>
-                <div className="epub-catalog__filter-options epub-catalog__filter-options--scroll">
-                  <FilterChip label="Tất cả" active={!genre} onClick={() => applyFilter(() => setGenre(''))} />
-                  {genres.map(g => (
-                    <FilterChip key={g} label={g} active={genre === g} onClick={() => applyFilter(() => setGenre(g === genre ? '' : g))} />
-                  ))}
+            {genres.length > 0 && (() => {
+              const { webnovel, book } = partitionGenres(genres)
+              const hasGroups = book.length > 0 && webnovel.length > 0
+              const visibleGenres = (!hasGroups || genreGroup === 'all')
+                ? genres
+                : (genreGroup === 'book' ? book : webnovel)
+              return (
+                <div>
+                  <div className="epub-catalog__genre-head">
+                    <div className="epub-catalog__filter-label">Thể loại</div>
+                    {hasGroups && (
+                      <div className="epub-catalog__genre-tabs" role="tablist" aria-label="Nhóm thể loại">
+                        {[
+                          { key: 'all', label: 'Tất cả' },
+                          { key: 'webnovel', label: 'Truyện mạng' },
+                          { key: 'book', label: `Sách & Văn học (${book.length})` },
+                        ].map(t => (
+                          <button
+                            key={t.key}
+                            type="button"
+                            role="tab"
+                            aria-selected={genreGroup === t.key}
+                            className={`epub-catalog__genre-tab${genreGroup === t.key ? ' active' : ''}`}
+                            onClick={() => setGenreGroup(t.key)}
+                          >
+                            {t.label}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                  <div className="epub-catalog__filter-options epub-catalog__filter-options--scroll">
+                    <FilterChip label="Tất cả" active={!genre} onClick={() => applyFilter(() => setGenre(''))} />
+                    {visibleGenres.map(g => (
+                      <FilterChip key={g} label={g} active={genre === g} onClick={() => applyFilter(() => setGenre(g === genre ? '' : g))} />
+                    ))}
+                  </div>
                 </div>
-              </div>
-            )}
+              )
+            })()}
 
             {/* Số chương tối thiểu */}
             <div>

@@ -27,6 +27,14 @@ MAIN_GENRES = [
     "Ngôn Tình", "Cạnh Kỹ", "Light Novel",
 ]
 
+# Nhóm thể loại Sách & Văn học mở rộng (Phạm vi Công cộng / Kinh điển / Tri thức).
+BOOK_GENRES = [
+    "Văn Học", "Trinh Thám", "Triết Học", "Tâm Lý",
+    "Kỹ Năng", "Kinh Doanh", "Khoa Học", "Văn Hóa", "Cổ Tích",
+]
+
+ALL_MAIN_GENRES = MAIN_GENRES + BOOK_GENRES
+
 # Nhãn thô (đã gập dấu, thường) → thể loại chính.
 _GENRE_ALIASES = {
     # Huyền Huyễn
@@ -73,8 +81,8 @@ _GENRE_ALIASES = {
     "dong nhan": "Đồng Nhân", "dien sinh dong nhan": "Đồng Nhân", "fanfiction": "Đồng Nhân",
     # Linh Dị
     "linh di": "Linh Dị", "huyen nghi": "Linh Dị", "quy bi huyen nghi": "Linh Dị",
-    "huyen nghi than quai": "Linh Dị", "quy quai": "Linh Dị", "trinh tham": "Linh Dị",
-    "trinh tham thoi ly": "Linh Dị", "dao mo": "Linh Dị", "huyen hoc": "Linh Dị",
+    "huyen nghi than quai": "Linh Dị", "quy quai": "Linh Dị",
+    "dao mo": "Linh Dị", "huyen hoc": "Linh Dị",
     "dan gian truyen thuyet": "Linh Dị",
     # Mạt Thế
     "mat the": "Mạt Thế", "mat the nguy co": "Mạt Thế", "linh khi khoi phuc": "Mạt Thế",
@@ -87,6 +95,33 @@ _GENRE_ALIASES = {
     "canh ky": "Cạnh Kỹ", "the duc canh ky": "Cạnh Kỹ", "dien tu canh ky": "Cạnh Kỹ", "lol": "Cạnh Kỹ",
     # Light Novel
     "light novel": "Light Novel",
+    # ── Sách & Văn học (BOOK_GENRES) ─────────────────────────────────────────
+    # Văn Học
+    "van hoc": "Văn Học", "co dien": "Văn Học", "van hoc viet nam": "Văn Học",
+    "van hoc the gioi": "Văn Học", "truyen ngan": "Văn Học", "truyen tho": "Văn Học",
+    "tuy but": "Văn Học", "hoi ky": "Văn Học", "literature": "Văn Học", "classic": "Văn Học",
+    # Trinh Thám (tách riêng khỏi Linh Dị)
+    "trinh tham": "Trinh Thám", "trinh tham thoi ly": "Trinh Thám", "hinh su": "Trinh Thám",
+    "detective": "Trinh Thám", "crime": "Trinh Thám",
+    # Triết Học
+    "triet hoc": "Triết Học", "ton giao": "Triết Học", "tu tuong": "Triết Học",
+    "phat giao": "Triết Học", "dao giao": "Triết Học", "nho giao": "Triết Học",
+    "philosophy": "Triết Học",
+    # Tâm Lý
+    "tam ly": "Tâm Lý", "tam ly hoc": "Tâm Lý", "psychology": "Tâm Lý",
+    # Kỹ Năng
+    "ky nang": "Kỹ Năng", "ky nang song": "Kỹ Năng", "tu duy": "Kỹ Năng",
+    "muu luoc": "Kỹ Năng", "phat trien ban than": "Kỹ Năng", "self-help": "Kỹ Năng",
+    # Kinh Doanh
+    "kinh doanh": "Kinh Doanh", "kinh te": "Kinh Doanh", "quan tri": "Kinh Doanh",
+    "tai chinh": "Kinh Doanh", "business": "Kinh Doanh", "economics": "Kinh Doanh",
+    # Khoa Học
+    "khoa hoc": "Khoa Học", "khoa hoc tu nhien": "Khoa Học", "science": "Khoa Học",
+    # Văn Hóa
+    "van hoa": "Văn Hóa", "phong tuc": "Văn Hóa", "xa hoi": "Văn Hóa", "culture": "Văn Hóa",
+    # Cổ Tích
+    "co tich": "Cổ Tích", "thieu nhi": "Cổ Tích", "ngu ngon": "Cổ Tích",
+    "dan gian": "Cổ Tích", "fairy-tale": "Cổ Tích", "fables": "Cổ Tích",
 }
 
 # Nhãn trạng thái → không phải thể loại; nâng status lên completed.

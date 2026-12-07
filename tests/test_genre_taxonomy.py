@@ -1,7 +1,7 @@
 """Test tools/genre_taxonomy.py + tools/split_genre_tags.py (thuần, không mạng)."""
 import json
 
-from tools.genre_taxonomy import MAIN_GENRES, classify, fold, is_known_bad
+from tools.genre_taxonomy import ALL_MAIN_GENRES, BOOK_GENRES, MAIN_GENRES, classify, fold, is_known_bad
 from tools import split_genre_tags as sgt
 
 
@@ -40,8 +40,16 @@ def test_idempotent():
 
 
 def test_every_main_genre_maps_to_itself():
-    for g in MAIN_GENRES:
+    for g in ALL_MAIN_GENRES:
         assert classify(g)['genre'] == g
+
+
+def test_book_genres_and_detective_separated_from_linh_di():
+    assert 'Trinh Thám' in BOOK_GENRES
+    assert classify('Trinh Thám, Văn Học')['genre'] == 'Trinh Thám, Văn Học'
+    assert classify('detective, philosophy, self-help')['genre'] == 'Trinh Thám, Triết Học, Kỹ Năng'
+    assert classify('Kinh Doanh, Tâm Lý, Khoa Học')['genre'] == 'Kinh Doanh, Tâm Lý, Khoa Học'
+    assert classify('Cổ Tích, Văn Hóa')['genre'] == 'Cổ Tích, Văn Hóa'
 
 
 def test_known_bad_untouched():

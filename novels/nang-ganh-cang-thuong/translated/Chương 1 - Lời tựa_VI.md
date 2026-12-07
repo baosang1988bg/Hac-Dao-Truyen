@@ -1,0 +1,5 @@
+# Chương 1: Lời tựa
+
+Bộ truyện nầy thuộc về nhà Lê, nhằm triều vua Thánh Tôn, trong khoảng hai ba năm trước khi vua thăng hà. Vua Thánh Tôn là con thứ của Thái Tôn. Ngài tên là Tư Thành. Ngài có hai người anh: một Nghi Dân, hai Bang Cơ. Vì bà Hoàng hậu là mẹ của Nghi Dân bị tội nên vua Thái Tôn lập Bang Cơ lên làm Thái tử tồi phong Nghi Dân làm Lạng Sơn Vương, và Tư Thành làm Bình Nguyên Vương. Khi vua Thái Tôn băng, triều đình tôn Thái tử Bang Cơ lên nối ngôi đặng 17 năm, rồi bị anh là Lạng Sơn Vương giết mà giành ngôi. Ðến năm Canh Thìn (1460) các quan đại thần thấy Lạng Sơn Vương tàn bạo, mới hiệp nhau mà giết đi, rồi tôn Bình Nguyên Vương, tức là vua Thánh Tôn.
+
+Vua Thánh Tôn là một đứng hiền lương minh triết. Khi ngài mới lên ngôi, thì ngài đặt niên hiệu là Quan Thuận. Ðến năm Canh Dần (1470) ngài mới đổi niên hiệu lại là Hồng Ðức. Ngài làm vua trong 36 năm đầu, thì ngài hằng lo kế chí vua Thái Tổ, vua Thái Tôn và vua Nhơn Tôn mà giữ gìn biên giới, khai hóa thần dân, bởi vậy ngoài ải thì lân quốc kỉnh đức kiêng oai, trong nước thì sĩ thứ an cư lạc nghiệp. Nước Việt Nam hồi đời ấy cũng đáng gọi là đời thạnh trị.

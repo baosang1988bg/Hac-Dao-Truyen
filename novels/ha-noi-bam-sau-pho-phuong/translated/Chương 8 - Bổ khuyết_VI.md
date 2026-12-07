@@ -1,0 +1,7 @@
+# Chương 8: Bổ khuyết
+
+Tôi đã toan chấm hết cái bài nói về quà bún, thì một bà hẳn cũng là một người sành ăn đến trách rằng: Anh nói đến quà bún mà không quên nói đến quà bún bung thì hẳn ra là một sự bất công. Vì bún bung là một thứ quà ngon lắm, mà lại là một món quà rất Việt Nam.
+
+Tôi biểu đồng tình, và vội vàng bổ vào chỗ khuyết điểm ấy, để khỏi phụ lòng những bà sành ăn bún, và khỏi phụ công những cô hàng sớm gánh nồi bún nóng đi rao khắp phố phường. Tôi còn nhớ rõ trên đầu lưỡi, tê như một lượt rùng mình nhẹ, cái vị đậm ngọt và hơi ngưa ngứa của những miếng dọc sơn hà. Cái thứ rau này, sao mà đi với bún hay thế! Tựa như trời sinh ra để nấu bún, và cái hòa hợp dịu dàng không ở đâu là không có, trong một tác phẩm văn chương cũng giống như trong một nồi bung nấu khéo.
+
+Cây sơn hà (cây mùng) vốn là những giống tựa như cây khoai mà lá to, cù thì nhỏ và tròn như quả trứng, luộc lên ăn cũng ngon. Dọc cây, người ta tước vỏ và chẻ nhỏ, nấu kỹ cho rõ nhừ. Một vài miếng đầu mẩu sườn để lấy nướng ngọt, một ít nghệ để nhuộm thức ăn ấy một màu vàng đầm ấm như màu vàng của ráng chiều những ngày mùa hạ. Thêm dăm quả cà chua đỏ, một vài miếng đu đủ xắt vuông, màu trong mỡ như ngọc quý. Chừng thứ ấy mà có sợi bún trắng vắt qua, như một cái dây liên lạc những thức thực xa nhau, mà vì sự sành ăn của loài người bỗng chốc nên gần gụi. Thế là bát bún bung không biết bao nhiêu vị điểm lẫn cho nhau như các tiếng của bản đàn. Nếu ngài lại thích ăn cay nữa, thì mấy nhát quả ớt chỉ thiên, đủ khiến chi vị quà thêm cái nóng rực rỡ và thắm màu của những gia vị lạ nơi Ấn Độ.

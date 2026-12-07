@@ -357,3 +357,233 @@ def test_crawl_gutenberg_work_writes_standard_layout(tmp_path):
     catalog = json.loads((tmp_path / 'demo-book' / 'catalog.json').read_text(encoding='utf-8'))
     assert [c['number'] for c in catalog] == [1, 2]
     assert (tmp_path / 'demo-book' / 'raw_en' / '0001_EN.md').exists()
+
+
+# ── Hướng C: discover_wikisource_categories, category_anthology, translate_gutenberg, publish_en_edition ──
+
+def test_pd_sources_genres_align_with_taxonomy():
+    from tools.genre_taxonomy import ALL_MAIN_GENRES, classify
+    data = json.loads(PD_SOURCES.read_text(encoding='utf-8'))
+    assert len(data['wikisource']) >= 45
+    assert len(data['gutenberg']) >= 28
+    allowed = set(ALL_MAIN_GENRES)
+    for bucket in ('wikisource', 'gutenberg'):
+        for item in data[bucket]:
+            classified = classify(item.get('genre', ''))['genre']
+            assert classified, f"Genre not mapped in taxonomy for {item['slug']}: {item.get('genre')}"
+            for g in [x.strip() for x in classified.split(',') if x.strip()]:
+                assert g in allowed
+
+
+def test_discover_wikisource_categories_filters_law_and_merges_idempotently(tmp_path):
+    from tools import discover_wikisource_categories as dwc
+
+    assert dwc.is_noise_page('Luật Dân sự 2015')
+    assert dwc.is_noise_page('Nghị định 100/2019')
+    assert dwc.is_noise_page('Tắt đèn/I')
+    assert not dwc.is_noise_page('Ngọn cỏ gió đùa')
+    assert dwc.slugify_vi('Hà Nội Băm Sáu Phố Phường') == 'ha-noi-bam-sau-pho-phuong'
+    assert dwc.extract_author_from_categories(['Thể loại:Tác phẩm của Hồ Biểu Chánh']) == 'Hồ Biểu Chánh'
+
+    class FakeClient:
+        def list_category_pages(self, cat, limit=100):
+            return ['Luật Đất đai', 'Con nhà giàu', 'Trang định hướng']
+
+        def _get(self, params):
+            return {
+                'query': {
+                    'pages': {
+                        '1': {'title': 'Con nhà giàu', 'categories': [{'title': 'Thể loại:Tác phẩm của Hồ Biểu Chánh'}]},
+                        '2': {'title': 'Trang định hướng', 'categories': [{'title': 'Thể loại:Trang định hướng'}]},
+                    }
+                }
+            }
+
+        def list_subpages(self, title, limit=50):
+            return [f'{title}/Chương {i}' for i in range(1, 6)] if title == 'Con nhà giàu' else []
+
+    cands = dwc.inspect_candidates(FakeClient(), [('Thể loại:Tiểu thuyết', 'Văn Học')], min_subpages=3)
+    assert len(cands) == 1
+    assert cands[0]['slug'] == 'con-nha-giau'
+    assert cands[0]['author'] == 'Hồ Biểu Chánh'
+
+    src_file = tmp_path / 'pd_sources.json'
+    src_file.write_text(json.dumps({'version': 1, 'wikisource': [], 'gutenberg': [], 'epub_extract_priority': []}), encoding='utf-8')
+    added1, total1 = dwc.merge_candidates_into_sources(src_file, cands)
+    added2, total2 = dwc.merge_candidates_into_sources(src_file, cands)
+    assert (added1, total1) == (1, 1)
+    assert (added2, total2) == (0, 1)
+
+
+def test_crawl_wikisource_category_anthology_and_cjk_guard(tmp_path):
+    assert crawl_wikisource.cjk_char_ratio('Tiếng Việt hoàn toàn sạch') == 0.0
+    assert crawl_wikisource.cjk_char_ratio('天地風塵紅顏多屯') == 1.0
+
+    class FakeClient:
+        def list_category_pages(self, cat, limit=200):
+            return ['Ăn khế trả vàng', 'Hồ Ba Bể', 'Bản Hán văn thuần', 'Chí Phèo']
+
+        def parse_html(self, title):
+            if title == 'Bản Hán văn thuần':
+                return '<p>' + ('天地風塵紅顏多屯悠悠彼蒼兮誰造因' * 10) + '</p>'
+            return f'<p>Ngày xửa ngày xưa có câu chuyện dân gian rất hay mang tên {title} được lưu truyền lâu đời.</p>'
+
+        def list_subpages(self, root_page):
+            return []
+
+    spec = {
+        'slug': 'co-tich-test',
+        'title': 'Kho Tàng Cổ Tích',
+        'author': 'Dân Gian',
+        'genre': 'Cổ Tích',
+        'wikisource_page': 'Thể loại:Cổ tích Việt Nam',
+        'mode': 'category_anthology',
+        'exclude_pages': ['Chí Phèo'],
+        'rights': 'Phạm vi công cộng.',
+    }
+    res = crawl_wikisource.crawl_one_work(spec, FakeClient(), tmp_path, resume=False, build_epub=False)
+    assert res['chapters'] == 2
+    assert res['written'] == 2
+    cat = json.loads((tmp_path / 'co-tich-test' / 'catalog.json').read_text(encoding='utf-8'))
+    assert [c['number'] for c in cat] == [1, 2]
+    assert all('Bản Hán văn thuần' not in c['original_title'] for c in cat)
+
+
+def test_translate_gutenberg_chunking_mock_and_resume(tmp_path):
+    from migrate_to_cloudflare import get_chapter_number, get_title
+    from tools import publish_range, translate_gutenberg as tg
+
+    # Test chunking long chapters along paragraph boundaries
+    long_body = '\n\n'.join(f'Paragraph {i}: ' + ('English prose sentence. ' * 20) for i in range(12))
+    chunks = tg.split_long_chapter(long_body, max_chars=1500)
+    assert len(chunks) >= 3
+    assert all(len(c) <= 1500 for c in chunks)
+
+    # Set up mock Gutenberg work in tmp_path
+    ndir = tmp_path / 'demo-en'
+    rdir = ndir / 'raw_en'
+    rdir.mkdir(parents=True)
+    (ndir / 'novel.json').write_text(json.dumps({
+        'slug': 'demo-en',
+        'title': 'Quân Vương',
+        'original_title': 'The Prince',
+        'author': 'Machiavelli',
+        'genre': 'Triết Học, Kỹ Năng',
+        'notes': 'Phạm vi công cộng — Project Gutenberg (#1232).',
+        'total_chapters': 2,
+        'last_chapter_number': 0,
+    }), encoding='utf-8')
+    (rdir / '0001_EN.md').write_text('# CHAPTER I. HOW MANY KINDS OF PRINCIPALITIES THERE ARE\n\n' + long_body, encoding='utf-8')
+    (rdir / '0002_EN.md').write_text('# CHAPTER II. HEREDITARY PRINCIPALITIES\n\nShort chapter content in English.', encoding='utf-8')
+
+    calls = []
+
+    def fake_call(prompt):
+        calls.append(prompt)
+        if 'Phần 1/' in prompt or 'Phần ' not in prompt:
+            if 'CHAPTER I.' in prompt:
+                return '# Chương 1: Các loại hình quân chủ\n\nBản dịch tiếng Việt phần mở đầu chương một rất mạch lạc và tự nhiên.'
+            return '# Chương 2: Các quốc gia thế tập\n\nBản dịch tiếng Việt chương hai hoàn chỉnh và rõ ràng.'
+        return 'Đoạn tiếp theo của bản dịch tiếng Việt liền mạch.'
+
+    res1 = tg.translate_gutenberg_work('demo-en', novels_dir=tmp_path, chunk_chars=1500, call_fn=fake_call)
+    assert res1['translated'] == 2
+    assert res1['skipped'] == 0
+    assert len(calls) == len(chunks) + 1
+
+    # Xác minh tên file & số chương tương thích 100% publish_range & migrate_to_cloudflare
+    vi_files = sorted((ndir / 'translated').glob('*.md'))
+    assert len(vi_files) == 2
+    for fp in vi_files:
+        m = publish_range._NUM_RE.match(fp.name)
+        assert m, f'Filename incompatible with publish_range: {fp.name}'
+        assert get_chapter_number(get_title(fp), fp.name) == int(m.group(1))
+
+    meta = json.loads((ndir / 'novel.json').read_text(encoding='utf-8'))
+    assert meta['last_chapter_number'] == 2
+    assert meta['synopsis']
+
+    # Resume không gọi LLM lại
+    calls.clear()
+    res2 = tg.translate_gutenberg_work('demo-en', novels_dir=tmp_path, chunk_chars=1500, resume=True, call_fn=fake_call)
+    assert res2['translated'] == 0
+    assert res2['skipped'] == 2
+    assert calls == []
+
+
+def test_publish_en_edition_builds_valid_payloads(tmp_path):
+    from tools import publish_en_edition as pee
+
+    ndir = tmp_path / 'demo-en'
+    rdir = ndir / 'raw_en'
+    rdir.mkdir(parents=True)
+    for i in range(1, 28):
+        (rdir / f'{i:04d}_EN.md').write_text(f'# Chapter {i}\n\nEnglish text {i}.', encoding='utf-8')
+    meta = {
+        'slug': 'demo-en',
+        'author': 'Arthur Conan Doyle',
+        'notes': 'Phạm vi công cộng — Project Gutenberg (#1661).',
+    }
+    (ndir / 'novel.json').write_text(json.dumps(meta), encoding='utf-8')
+
+    chapters = pee.load_en_chapters(ndir)
+    assert len(chapters) == 27
+    payloads = pee.build_edition_payloads('demo-en', meta, chapters)
+    assert len(payloads) == 2
+    assert len(payloads[0]['chapters']) == 25
+    assert len(payloads[1]['chapters']) == 2
+    assert payloads[0]['edition']['code'] == 'en'
+    assert payloads[0]['edition']['kind'] == 'human'
+    assert 'gutenberg' not in payloads[0]['edition']['name'].lower()
+    assert 'Project Gutenberg' in payloads[0]['edition']['license_note']
+    assert pee.publish_en_edition('demo-en', novels_dir=tmp_path, dry_run=True) is True
+
+    with pytest.raises(ValueError):
+        pee.build_edition_payloads('demo-en', {'slug': 'demo-en', 'notes': ''}, chapters)
+
+
+def test_legal_audit_pd_passes_live_registry_and_blocks_violations(tmp_path):
+    from tools import legal_audit_pd as lap
+
+    # Toàn bộ 48 bộ Wikisource + 30 bộ Gutenberg thật phải đạt 100%
+    assert lap.audit_pd_sources(PD_SOURCES, ROOT / 'novels', max_death_year=1975) == []
+
+    # Chặn tác giả/dịch giả mất sau mốc 1975 (chưa đủ 50 năm theo Điều 27 Luật SHTT VN)
+    bad = tmp_path / 'bad.json'
+    bad.write_text(json.dumps({
+        'wikisource': [{
+            'slug': 'modern-book',
+            'title': 'Sách Hiện Đại',
+            'author': 'Tác Giả Hiện Đại',
+            'author_death_year': 2005,
+            'rights': 'Phạm vi công cộng — CC BY-SA 4.0',
+        }],
+        'gutenberg': [{
+            'slug': 'bad-trans',
+            'title': 'Bản Dịch Mới',
+            'author': 'Old Author',
+            'author_death_year': 1900,
+            'translator_death_year': 1995,
+            'rights': 'Phạm vi công cộng.',
+        }],
+    }), encoding='utf-8')
+    errs = lap.audit_pd_sources(bad, tmp_path, max_death_year=1975, check_files=False)
+    assert any('author_death_year=2005' in e for e in errs)
+    assert any('translator_death_year=1995' in e for e in errs)
+
+
+def test_translate_gutenberg_free_only_blocks_deepseek():
+    from tools import translate_gutenberg as tg
+
+    chain = tg.resolve_provider_chain('auto', ['gemini', 'deepseek'], free_only=True)
+    assert 'deepseek' not in chain
+    assert chain == ['gemini', 'groq', 'ollama']
+
+    blocked = tg.resolve_provider_chain('deepseek', ['deepseek'], free_only=True)
+    assert blocked == []
+
+    allowed = tg.resolve_provider_chain('deepseek', ['deepseek'], free_only=False)
+    assert allowed == ['deepseek']
+    assert len(tg.STARTER_BATCH_SLUGS) == 5
+
+
