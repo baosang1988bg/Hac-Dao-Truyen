@@ -9,9 +9,9 @@
 | Giai đoạn | Hạng mục chính | Trạng thái | Commit | Ghi chú / Kết quả kiểm thử |
 |---|---|---|---|---|
 | **GĐ 1** | Universal Fetcher (`httpx` + auto-charset + SSRF + RateLimit) + Rule JSON Engine + Legado converter + Auto-Extractor + 14 site rules + CLI `probe`/`import-url` + nâng cấp `scraper.py` & `auto_check_novel.py` | ✅ Xong | `0216070` | Pytest 609/609, Lint 0 cảnh báo, Worker & Frontend 235/235 xanh |
-| **GĐ 2** | Chrome Extension "1-Click Import" (`extension/extractor.js`, popup tab mới, context menu) + FastAPI `routers/extension_import.py` (Bearer Auth, CORS regex) | ✅ Xong | *(commit GĐ 2)* | Pytest 612/612, `node --check` 3 file JS + manifest OK, Lint sạch |
-| **GĐ 3** | Nâng cấp VietPhrase (`phrases_dict.json` + local importer), `tools/instant_convert.py` (`?ban=convert`), đồng bộ local `/editions` API, `tools/rolling_translator.py` + `POST /api/novels/{slug}/prefetch-ai` + nút Reader | 🔄 Đang triển khai | — | — |
-| **GĐ 4** | AI Auto-Rule Generator (`crawlers/rule_generator.py`, CLI `learn-site`) + `NovelProfile.mirror_urls` + mở rộng `source_finder.py` + Multi-Mirror Failover trong `auto_check_novel.py` | ⏳ Chờ | — | — |
+| **GĐ 2** | Chrome Extension "1-Click Import" (`extension/extractor.js`, popup tab mới, context menu) + FastAPI `routers/extension_import.py` (Bearer Auth, CORS regex) | ✅ Xong | `04d033e` | Pytest 612/612, `node --check` 3 file JS + manifest OK, Lint sạch |
+| **GĐ 3** | Nâng cấp VietPhrase (`phrases_dict.json` + local importer), `tools/instant_convert.py` (`?ban=convert`), đồng bộ local `/editions` API, `tools/rolling_translator.py` + `POST /api/novels/{slug}/prefetch-ai` | ✅ Xong | *(commit GĐ 3)* | Pytest 619/619, Lint sạch, tương thích 100% `migrate_to_cloudflare --edition convert` |
+| **GĐ 4** | AI Auto-Rule Generator (`crawlers/rule_generator.py`, CLI `learn-site`) + `NovelProfile.mirror_urls` + mở rộng `source_finder.py` + Multi-Mirror Failover trong `auto_check_novel.py` | 🔄 Đang triển khai | — | — |
 
 ## Các Quyết Định Mặc Định Đã Áp Dụng (Để Người Dùng Xem Lại Sau Khi Hoàn Tất)
 1. **Danh sách 14 site Trung mặc định (GĐ 1)**: `novel543`, `69shuba` (`.com`/`.tw`/`.cx`/`69yuedu`), `ixdzs8`/`ixdzs`, `qidian` (miễn phí), `twkan`, `piaotia`, `xbanxia`/`banxia`, `uukanshu`, `quanben`, `shuhaige`, `dxmwx`, `shukeba`, `biquge_common`, `truyendich`.
@@ -40,3 +40,17 @@
 - **Nâng cấp**:
   - `api.py` (include router + CORS regex `^chrome-extension://[a-z]{32}$`), `conftest.py` (cô lập `extension_import.NOVELS_DIR`), `extension/manifest.json` (v1.1.0), `extension/background.js` (context menu + API proxy), `extension/popup.html` & `extension/popup.js` (popup 2 tab: 📥 Nhập Hắc Đạo + ⚡ Dịch nhanh).
 - **Xác minh**: `node --check` sạch cho toàn bộ Extension JS, `pytest` 612/612, `npm run lint` sạch.
+
+### GĐ 3 — Luồng Đọc Tức Thì `?ban=convert` + Dịch AI Cuốn Chiếu (✅ Xong)
+- **Tạo mới**:
+  - `tools/converter/build_phrases_dict.py` + `tools/converter/data/phrases_dict.json` (644 cụm từ ngữ pháp & thuật ngữ truyện mạng mở; kèm `--import-vietphrase`/`--import-names` nạp từ điển cá nhân vào `local_phrases.json` đã gitignore).
+  - `tools/instant_convert.py`: crawl raw (tận dụng `text_raw/` có sẵn) → convert `$0` sang `novels/<slug>/editions/convert/` đúng chuẩn `migrations/016_editions.sql` & `migrate_to_cloudflare.load_edition()`.
+  - `tools/rolling_translator.py`: lập kế hoạch và dịch AI cuốn chiếu cửa sổ `[from_chapter, from_chapter + window - 1]` (bỏ qua chương AI đã có, tái sử dụng `text_raw/`, truyền `previous_summary` nối mạch).
+  - Unit tests: `tests/test_instant_convert.py`, `tests/test_local_editions_api.py`, `tests/test_rolling_translator.py`.
+- **Nâng cấp**:
+  - `tools/converter/vietphrase.py` (nạp `local_phrases.json`, `convert_title()`, `convert_with_name_map()`), `.gitignore`.
+  - `routers/novels.py` & `routers/chapters.py`: đồng bộ 100% contract `/editions` (`edition_count`, `GET /api/novels/{slug}/editions`, `/editions/{code}/chapters`, `/editions/{code}/chapters/{id}`) khớp Worker `src/index.js`.
+  - `routers/translate.py`: thêm `POST /api/novels/{slug}/prefetch-ai` (Bearer auth + `TASKS_LOCK`).
+  - `main.py`: thêm CLI `python main.py convert` và `python main.py prefetch-ai`.
+- **Ghi chú**: Giữ nguyên `frontend/src/pages/Reader.jsx` sạch xung đột với nhánh `feature/ga4-data-quality-events` (Reader vốn đã tự nhận `edition_count` và bộ chọn `?ban=convert`).
+- **Xác minh**: `pytest` 619/619, `npm run lint` sạch, CLI `convert`/`prefetch-ai` OK.

@@ -6,6 +6,7 @@ Kèm các helper nhận diện file split đã merge (_find_merged_vi...).
 """
 
 import hashlib
+import json
 import math
 import os
 import re
@@ -18,6 +19,104 @@ from publish_status import is_published
 from auth import require_admin
 
 router = APIRouter()
+
+_EDITION_CODE_RE = re.compile(r"^[a-z0-9-]{1,40}$")
+
+
+def _list_chapters_in_dir(translated_dir: str, page: int = 0, limit: int = 0):
+    if not os.path.exists(translated_dir):
+        return {"chapters": [], "total": 0, "page": max(1, page), "limit": limit, "pages": 0} if limit > 0 else []
+
+    all_files = set(f for f in os.listdir(translated_dir) if f.endswith(".md"))
+    _split_part_re = re.compile(r'^(.+)-(\d+)_VI\.md$')
+
+    filtered = []
+    for f in all_files:
+        m = _split_part_re.match(f)
+        if m and f"{m.group(1)}_VI.md" in all_files:
+            continue
+        filtered.append(f)
+
+    def get_chapter_num(filename):
+        return extract_chapter_number_from_text(filename)
+
+    first_file_by_num: dict[int, str] = {}
+    for f in sorted(filtered):
+        n = get_chapter_num(f)
+        if n not in first_file_by_num:
+            first_file_by_num[n] = f
+
+    sorted_files = sorted(first_file_by_num.values(), key=get_chapter_num)
+    total = len(sorted_files)
+    paginated = limit > 0
+    pages = math.ceil(total / limit) if paginated and total else 0
+    page = max(1, page) if paginated else 1
+    page_files = sorted_files[(page - 1) * limit: (page - 1) * limit + limit] if paginated else sorted_files
+
+    result = []
+    for f in page_files:
+        filepath = os.path.join(translated_dir, f)
+        title = f.replace('_VI.md', '').replace('.txt', '')
+        try:
+            with open(filepath, 'r', encoding='utf-8') as file:
+                for line in file.readlines()[:10]:
+                    line = line.strip()
+                    if line.startswith('# '):
+                        title = line[2:]
+                        break
+                    elif line.lower().startswith('chương '):
+                        title = line
+                        break
+        except Exception:
+            pass
+        n = get_chapter_num(f)
+        canonical_number = None if n == 999999 else n
+        result.append({"filename": f, "title": title, "chapter_number": canonical_number})
+
+    if paginated:
+        return {"chapters": result, "total": total, "page": page, "limit": limit, "pages": pages}
+    return result
+
+
+def _read_chapter_in_dir(translated_dir: str, identifier: str):
+    if not os.path.exists(translated_dir):
+        raise HTTPException(status_code=404, detail="Novel not found")
+
+    filepath = safe_join(translated_dir, identifier)
+    if identifier.endswith(".md") and os.path.exists(filepath):
+        with open(filepath, "r", encoding="utf-8") as f:
+            content = f.read()
+        return {"content": content, "version": _content_version(content)}
+
+    if identifier.isdigit():
+        chap_num = int(identifier)
+        all_files = [f for f in os.listdir(translated_dir) if f.endswith(".md")]
+        for fname in sorted(all_files):
+            if extract_chapter_number_from_text(fname) == chap_num:
+                fpath = os.path.join(translated_dir, fname)
+                with open(fpath, "r", encoding="utf-8") as f:
+                    content = f.read()
+                return {"content": content, "version": _content_version(content)}
+
+    raise HTTPException(status_code=404, detail=f"Chapter not found: {identifier}")
+
+
+def _resolve_open_edition_dir(slug: str, code: str) -> str:
+    if code == "he-thong" or not _EDITION_CODE_RE.match(code):
+        raise HTTPException(status_code=404, detail="Edition not found")
+    ed_dir = safe_novel_dir(slug, os.path.join("editions", code))
+    meta_path = os.path.join(ed_dir, "edition.json")
+    trans_dir = os.path.join(ed_dir, "translated")
+    if not os.path.isfile(meta_path) or not os.path.isdir(trans_dir):
+        raise HTTPException(status_code=404, detail="Edition not found")
+    try:
+        with open(meta_path, "r", encoding="utf-8") as f:
+            meta = json.load(f)
+    except Exception:
+        raise HTTPException(status_code=404, detail="Edition not found")
+    if not isinstance(meta, dict) or not meta.get("published", False):
+        raise HTTPException(status_code=404, detail="Edition not found")
+    return trans_dir
 
 
 def _content_version(text: str) -> str:
@@ -158,6 +257,24 @@ def get_chapter_content(slug: str, identifier: str):
                 return {"content": content, "version": _content_version(content)}
 
     raise HTTPException(status_code=404, detail=f"Chapter not found: {identifier}")
+
+
+@router.get("/api/novels/{slug}/editions/{code}/chapters")
+def list_edition_chapters(slug: str, code: str, page: int = 0, limit: int = 0):
+    """Mục lục chương của 1 bản dịch phụ (vd `convert`), khớp contract Cloudflare Worker."""
+    if not is_published(slug):
+        raise HTTPException(status_code=404, detail="Novel not found")
+    trans_dir = _resolve_open_edition_dir(slug, code)
+    return _list_chapters_in_dir(trans_dir, page=page, limit=limit)
+
+
+@router.get("/api/novels/{slug}/editions/{code}/chapters/{identifier}")
+def get_edition_chapter_content(slug: str, code: str, identifier: str):
+    """Nội dung 1 chương của bản dịch phụ (vd `?ban=convert`), khớp contract Cloudflare Worker."""
+    if not is_published(slug):
+        raise HTTPException(status_code=404, detail="Novel not found")
+    trans_dir = _resolve_open_edition_dir(slug, code)
+    return _read_chapter_in_dir(trans_dir, identifier)
 
 
 def _find_merged_vi(stem: str, all_trans: set) -> str | None:

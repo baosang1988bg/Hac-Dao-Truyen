@@ -199,3 +199,6 @@ out/
 
 # Đầu ra cục bộ của tools/build_catalog_snapshot.py (--out-dir mặc định)
 catalog_snapshot/
+
+# Personal imported VietPhrase dictionary (local-only, never committed)
+tools/converter/data/local_phrases.json

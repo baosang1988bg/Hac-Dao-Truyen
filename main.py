@@ -608,6 +608,43 @@ def cmd_import(args):
     asyncio.run(async_import_novel(args.url, args.slug, getattr(args, "title", "")))
 
 
+def cmd_convert(args):
+    from tools.instant_convert import convert_novel_range
+
+    stats = asyncio.run(
+        convert_novel_range(
+            slug=args.novel,
+            from_chapter=args.from_chapter,
+            chapters=args.chapters,
+            all_chapters=args.all_chapters,
+            concurrency=args.concurrency,
+            force=args.force,
+        )
+    )
+    print(
+        f"\n✅ Convert tức thì xong [{stats['slug']}] → ?ban={stats['edition']}\n"
+        f"   Đã convert: {stats['converted']} (từ raw: {stats['from_raw']}, crawl mới: {stats['crawled']})\n"
+        f"   Bỏ qua    : {stats['skipped']} | Lỗi: {stats['failed']} | Thời gian: {stats['elapsed_s']}s\n"
+    )
+
+
+def cmd_prefetch_ai(args):
+    from tools.rolling_translator import run_rolling_prefetch
+
+    stats = asyncio.run(
+        run_rolling_prefetch(
+            slug=args.novel,
+            from_chapter=args.from_chapter,
+            window=args.window,
+        )
+    )
+    print(
+        f"\n✨ Rolling AI Prefetch xong [{stats['slug']}] (Ch.{stats['from_chapter']} +{stats['window']})\n"
+        f"   Đã dịch: {stats['translated']}/{stats['planned']} (từ raw: {stats['from_raw']}, crawl mới: {stats['crawled']})\n"
+        f"   Lỗi    : {stats['failed']} | Thời gian: {stats['elapsed_s']}s\n"
+    )
+
+
 def cmd_find_source(args):
     result = asyncio.run(source_finder.find_source(args.query, author=args.author))
 
@@ -697,6 +734,27 @@ def main():
         help="Dịch lại TẤT CẢ file raw, kể cả những file đã dịch thành công",
     )
 
+    # ── convert (instant VietPhrase ?ban=convert) ──
+    p_convert = subparsers.add_parser(
+        "convert",
+        help="Crawl nhanh + Convert tức thì ($0) sang bản ?ban=convert để đọc ngay",
+    )
+    p_convert.add_argument("--novel", required=True, metavar="SLUG", help="Slug của truyện")
+    p_convert.add_argument("--from-chapter", type=int, default=1, help="Số chương bắt đầu (mặc định: 1)")
+    p_convert.add_argument("--chapters", type=int, default=50, help="Số chương tối đa (mặc định: 50)")
+    p_convert.add_argument("--all", action="store_true", dest="all_chapters", help="Convert toàn bộ catalog")
+    p_convert.add_argument("--concurrency", type=int, default=2, help="Số luồng tải raw lịch sự (1–4)")
+    p_convert.add_argument("--force", action="store_true", help="Ghi đè bản convert đã có")
+
+    # ── prefetch-ai (rolling AI translation) ──
+    p_prefetch = subparsers.add_parser(
+        "prefetch-ai",
+        help="Dịch AI cuốn chiếu N chương kế tiếp tính từ chương đang đọc",
+    )
+    p_prefetch.add_argument("--novel", required=True, metavar="SLUG", help="Slug của truyện")
+    p_prefetch.add_argument("--from-chapter", type=int, required=True, help="Chương đang đọc hiện tại")
+    p_prefetch.add_argument("--window", type=int, default=15, help="Số chương dịch trước (mặc định: 15)")
+
     # ── translate ──
     p_translate = subparsers.add_parser(
         "translate",
@@ -725,6 +783,8 @@ def main():
         "probe": cmd_probe,
         "import": cmd_import,
         "import-url": cmd_import,
+        "convert": cmd_convert,
+        "prefetch-ai": cmd_prefetch_ai,
         "find-source": cmd_find_source,
     }
 
