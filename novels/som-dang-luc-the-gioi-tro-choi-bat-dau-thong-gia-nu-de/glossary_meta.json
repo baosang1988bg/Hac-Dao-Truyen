@@ -1,5 +1,5 @@
 {
-  "revision": 547,
+  "revision": 607,
   "conflicts": [
     {
       "term": "坤鼎",
@@ -49,6 +49,34 @@
       "suggested_value": "Bá Hoàng Chùy",
       "revision_seen": 531,
       "ts": "2026-11-28T13:48:26"
+    },
+    {
+      "term": "大朔帝朝",
+      "current_value": "Đại Sóc Đế Triều",
+      "suggested_value": "Đại S朔 Đế Triều",
+      "revision_seen": 562,
+      "ts": "2026-12-03T03:34:59"
+    },
+    {
+      "term": "叶修",
+      "current_value": "Diệp Tu",
+      "suggested_value": "Diệp Tự",
+      "revision_seen": 570,
+      "ts": "2026-12-03T03:35:37"
+    },
+    {
+      "term": "苍冥帝朝",
+      "current_value": "Thương Minh Đế Triều",
+      "suggested_value": "Thương Minh đế triều",
+      "revision_seen": 586,
+      "ts": "2026-12-05T13:55:48"
+    },
+    {
+      "term": "骸骨军",
+      "current_value": "Hài Cốt Quân",
+      "suggested_value": "Đại quân hài cốt",
+      "revision_seen": 590,
+      "ts": "2026-12-05T23:11:18"
     }
   ]
 }
