@@ -1,0 +1,27 @@
+# Chương 1: Tựa
+
+TỰA
+
+Khổ tâm thay! những nhà sốt sắn về sự giáo-dục ở vào cuộc đời chọi nhau bằng óc này, chăm chăm lấy bút thay gươm, rỏ mực ra máu, trên đối với hơn 4000 năm tổ-quốc, dưới đối với hai mươi nhăm triệu đồng-bào, có khi dùng cách trực-tiếp; cũng có khi dùng cách gián-tiếp.
+
+Cách trực-tiếp nên dùng thế nào? Nên soạn pho sử-yếu, chép toàn bằng chữ quốc-văn; để hết thẩy người nhớn, trẻ-con, ai nấy cũng dễ hiểu.
+
+Cách gián-tiếp nên làm thế nào? Nên nhân lối tiểu-thuyết, đại thành ra bộ quốc-chí, để hết thẩy nhà-quê, kẻ-chợ, đâu đấy cũng thích xem.
+
+Bởi vì chữ là chữ nước mình, sử là sử nước mình, truyện là truyện nước mình, hồn vía văn-minh phảng phất ở đó. Nếu muốn lên đàn diễn phép chiêu lấy quốc-hồn, mở xưởng rèn nghề đúc nên dân-trí, chi bằng tập chữ bản-quốc, học sử bản-quốc, xem truyện bản-quốc; nhưng dùng cách gián-tiếp có nhẽ so với cách trực-tiếp lại càng khỏe hơn, tiện hơn và mau hơn.
+
+Nước ta lập quốc đã lâu, khai hóa cũng sớm. Nam-đế sơn-hà, thư giời rạng vẻ, trải bao phen lừng lẫy cõi Á-đông, nước tuy già, nhưng hồn vẫn tỉnh táo, nhẽ đâu ngủ mê mãi, không ai khua thức dậy. Trách vì cớ giáo-dục của dân nước ta, trước kia nhầm lẫn, chữ nước mình chả tập, sử nước mình chả học, truyện nước mình chả xem, đâu là sử Tam-hoàng cho chí Tống, Nguyên, Minh, Thanh, nhớ như văn-sách, đâu là truyện Tam-quốc cho chí Thuyết-đường, Thủy-hử, diễn thành tấn tuồng, chỉ chăm những sự đâu đâu, mà gốc tích nhà mình, loài giống mình, họ đang mình, nào ai là ông khởi-tổ sáng lập ra nước, nào ai là bực anh-hùng cạnh tranh với Tầu, ai là kẻ có công-đức với quốc dân, ai là người đáng kỷ-niệm trong xã-hội, hỏi đến thì mơ hồ không biết, hoặc sao nhãng không nhớ, rõ thật là mồ cha chả khóc, khóc đống mối, mồ mẹ chả khóc, khóc bối bòng bong.
+
+Than ôi! bố rồng, mẹ tiên, con nòi giống cũ, núi xanh nước biếc, vẫn đất cát nhà, cùng chôn rau cắt rốn trong cõi Việt-nam, ai chẳng mong có lúc mở mặt mở mày với trên thế-giới. Nhưng trước hết phải lấy phù phép luyện quốc-hồn, làm máy móc khai dân-trí, in hai chữ quốc-gia vào óc, sẽ có thể gánh một quả địa-cầu lên vai.
+
+Quốc-hồn ta ở đâu! Quốc-hồn ta ở đâu! Sau đời vua Ngô-vương Quyền, vua Lý Nam-Đế, trước đời vua Lê Thái-Tổ, vua Nguyễn Quang-Trung, nẩy ra một bực đại anh-hùng ấy là ai? là đức Hưng-đạo đại-vương Trần-quốc-Tuấn đó.
+
+Đương lúc thế lực nhà Nguyên chấn động khắp cả châu Âu, châu Á, ai ngờ trứng chọi với đá; ngoài nước Nhật lại có nước Nam ta. Dẫu cho rằng đất thiêng người giỏi, vua thánh tôi hiền phúc nước đã đành rồi, nhưng rút lại chỉ trông cậy ở lòng người là vững.
+
+Người ta tưởng nhà Trần có ông Hưng-Đạo, cũng như nhà Lý có ông Thường-Kiệt, an nguy hệ ở một tay, không biết rằng cá khỏe vì nước, chim khỏe vì rừng, có đoàn thể rồi mới mong có quyền lực được, trông có một ông Hưng-Đạo, mà ngoài bách quan hết thẩy như anh em ông Hưng-Đạo, trên có một ông Hưng-Đạo, mà dưới cử quốc hết thẩy như con cháu ông Hưng-Đạo. Phỏng chỉ một ông Hưng-Đạo vác thanh thần-kiếm địch sức vời lũ Phạm-Nhan, chưa chắc đã thua nào, huống chi hằng-hà sa-số ông Hưng-Đạo đeo chữ « sát-thát » thi gan với nòi Mông-cổ, một giọt thiết-huyết rơi đến đâu lở đất long giời, một ngọn nghĩa-kỳ phất đến đâu cuốn mây quét gió, dẫu mười cậu Thoát-Hoan thái-tử, trăm chú Mã-Nhi kiêu tướng, cũng chả vần chi.
+
+Lạ thay! nhà Trần vì đâu gây dựng nên cách dân-đoàn, chỉ vì theo tôn-giáo Phật, biết nghĩa xả-thân cứu thế, thật bác-ái, thật mạo-hiểm, thật nhẫn-nại, tu trọn ba điều công-đức, và mở ra một cách văn-minh; này như vua tôi ăn yến, rắt tay mà hát, có ý bình đẳng; hội-đồng kỳ-lão, bàn sự đánh Nguyên, có ý lập hiến; rất tốt là lý-trưởng, dùng toàn ngũ lục phẩm quan, giao quyền xử đoán, đã phân minh ra cách địa-phương tự-trị rồi. Bởi vậy dân-quyền ngày càng trọng, dân-đức ngày càng tiến, và quốc-hồn ngày càng khỏe mạnh. Tiếc cho trước kia quốc-sử không thể vẽ được hết cái tinh-thần, mà sau này quốc-dân chỉ biết sùng kính những cái hình-thức, nào đâu là lập tĩnh, lập điện, lên cốt, lên đồng, bắt tà, bắt ma, phát bùa, phát dấu, thành ra một thói tin mê, so lấy nghĩa kỷ-niệm công-đức, đã là trái cách văn-minh, luận đến điều tiết-độc thần-minh, lại đáng ghép vào tội lệ. Sao không nghĩ vua quan nhà Trần đều học phật, mà đắc đạo đấy, đối với chúng-sinh cầu sự xá-thí, chớ có mong gì hưởng báo đâu; nếu ta biết sùng kính ông Hưng-Đạo về sự thánh thần, thì cái quốc-hồn ta tỉnh, nếu ta chỉ sùng kính ông Hưng-Đạo về sự ma quỉ, thì cái quốc-hồn ta mê. Mê mê, tỉnh tỉnh, bởi tự lòng ta, hễ có học vấn, thì sẽ có tư tưởng, có tư tưởng thì sẽ có ngôn luận, có ngôn luận thì sẽ có sự thực.
+
+Nay gặp hội nhà-nước rộng lòng khai hóa, bắt đầu sự học cần bực phổ-thông, muốn dùng cách trực-tiếp chăng, chả gì bằng soạn sử quốc-ngữ; muốn dùng cách gián-tiếp chăng, chả gì bằng soạn truyện quốc-ngữ; lột hết cái tinh-thần quốc-sử ra chữ quốc-văn, thật ích cho đồng-bào ta lắm; tiện cho học-giới ta lắm. Tôi vẫn ước ao dịp này, sau cũng có nhà chước thuật, vì nước tổ Việt ta mở rạp diễn-văn, may sao gập sở Đông-kinh-ấn-quán đưa bộ sách này, xét thể cách hệt như lối Tam-quốc-chí, vừa có sự thực, vừa có nghị-luận, chắc những người có huyết-tính, xem sách này ai cũng phải kính, cũng phải mến, cũng phải hát, cũng phải khóc, cũng phải đặt quyển mà thở giài. Vậy đốt hương mà viết bài này, trước là ghi cái cảm tình của quốc dân, sau nữa giải cái khổ-tâm của người tác-giả. Thử hỏi nay những nhà sốt-sắng về sự giáo dục nghĩ làm sao đây?
+
+Đàn-viên PHẠM-VĂN-THỤ kính soạn.

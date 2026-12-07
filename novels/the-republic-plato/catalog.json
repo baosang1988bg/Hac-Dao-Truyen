@@ -1,0 +1,82 @@
+[
+  {
+    "number": 1,
+    "title": "Chương 1: BOOK I.",
+    "original_title": "BOOK I.",
+    "filename": "0001_EN.md",
+    "url": "https://www.gutenberg.org/cache/epub/1497/pg1497.txt",
+    "original_chapter_number": 1
+  },
+  {
+    "number": 2,
+    "title": "Chương 2: BOOK II.",
+    "original_title": "BOOK II.",
+    "filename": "0002_EN.md",
+    "url": "https://www.gutenberg.org/cache/epub/1497/pg1497.txt",
+    "original_chapter_number": 2
+  },
+  {
+    "number": 3,
+    "title": "Chương 3: BOOK III.",
+    "original_title": "BOOK III.",
+    "filename": "0003_EN.md",
+    "url": "https://www.gutenberg.org/cache/epub/1497/pg1497.txt",
+    "original_chapter_number": 3
+  },
+  {
+    "number": 4,
+    "title": "Chương 4: BOOK IV.",
+    "original_title": "BOOK IV.",
+    "filename": "0004_EN.md",
+    "url": "https://www.gutenberg.org/cache/epub/1497/pg1497.txt",
+    "original_chapter_number": 4
+  },
+  {
+    "number": 5,
+    "title": "Chương 5: BOOK V.",
+    "original_title": "BOOK V.",
+    "filename": "0005_EN.md",
+    "url": "https://www.gutenberg.org/cache/epub/1497/pg1497.txt",
+    "original_chapter_number": 5
+  },
+  {
+    "number": 6,
+    "title": "Chương 6: BOOK VI.",
+    "original_title": "BOOK VI.",
+    "filename": "0006_EN.md",
+    "url": "https://www.gutenberg.org/cache/epub/1497/pg1497.txt",
+    "original_chapter_number": 6
+  },
+  {
+    "number": 7,
+    "title": "Chương 7: BOOK VII.",
+    "original_title": "BOOK VII.",
+    "filename": "0007_EN.md",
+    "url": "https://www.gutenberg.org/cache/epub/1497/pg1497.txt",
+    "original_chapter_number": 7
+  },
+  {
+    "number": 8,
+    "title": "Chương 8: BOOK VIII.",
+    "original_title": "BOOK VIII.",
+    "filename": "0008_EN.md",
+    "url": "https://www.gutenberg.org/cache/epub/1497/pg1497.txt",
+    "original_chapter_number": 8
+  },
+  {
+    "number": 9,
+    "title": "Chương 9: BOOK IX.",
+    "original_title": "BOOK IX.",
+    "filename": "0009_EN.md",
+    "url": "https://www.gutenberg.org/cache/epub/1497/pg1497.txt",
+    "original_chapter_number": 9
+  },
+  {
+    "number": 10,
+    "title": "Chương 10: BOOK X.",
+    "original_title": "BOOK X.",
+    "filename": "0010_EN.md",
+    "url": "https://www.gutenberg.org/cache/epub/1497/pg1497.txt",
+    "original_chapter_number": 10
+  }
+]
