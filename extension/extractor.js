@@ -276,10 +276,15 @@
       if (cjk < 50 && totalLen < 250) continue;
 
       let linkChars = 0;
+      let noiseChars = 0;
       for (const a of el.querySelectorAll('a')) {
         linkChars += (a.textContent || '').trim().length;
       }
-      const linkDensity = linkChars / Math.max(totalLen, 1);
+      for (const noise of el.querySelectorAll('#comment, .comments-area, .recommend-wrap, .bh-rec-embed, .recommend-list')) {
+        noiseChars += (noise.innerText || '').trim().length;
+      }
+      const effTotal = Math.max(totalLen - noiseChars, 1);
+      const linkDensity = Math.max(0, linkChars - noiseChars) / effTotal;
       if (linkDensity > 0.45) continue;
 
       const pBr = el.querySelectorAll('p, br').length;
@@ -309,7 +314,7 @@
     let content = '';
     if (bestEl) {
       const clone = bestEl.cloneNode(true);
-      for (const bad of clone.querySelectorAll('script, style, iframe, ins, noscript, .txtad, .bottom-ad, .hide720, .txtinfo, .ad')) {
+      for (const bad of clone.querySelectorAll('script, style, iframe, ins, noscript, .txtad, .bottom-ad, .hide720, .txtinfo, .ad, #comment, .comments-area, .recommend-wrap, .bh-rec-embed, .recommend-list')) {
         bad.remove();
       }
       const lines = (clone.innerText || clone.textContent || '')
@@ -317,6 +322,16 @@
         .map(l => l.replace(/[\u3000\u00a0]/g, ' ').trim())
         .filter(l => l && !NOISE_LINES.some(rx => rx.test(l)));
       content = lines.join('\n');
+    } else if (document.body && countCjk(document.body.innerText || '') >= 200) {
+      const clone = document.body.cloneNode(true);
+      for (const bad of clone.querySelectorAll('script, style, table, nav, header, footer, h1, h2, a, #comment, .recommend-wrap')) {
+        bad.remove();
+      }
+      content = (clone.innerText || clone.textContent || '')
+        .split(/\r?\n/)
+        .map(l => l.replace(/[\u3000\u00a0]/g, ' ').trim())
+        .filter(l => l && !NOISE_LINES.some(rx => rx.test(l)))
+        .join('\n');
     }
 
     // Dò link chương kế

@@ -1,16 +1,16 @@
 {
   "id": "xbanxia",
   "name": "半夏小说 (xbanxia/banxia)",
-  "domains": ["xbanxia.com", "banxia.co", "banxia.cc"],
+  "domains": ["xbanxia.com", "xbanxia.cc", "banxia.co", "banxia.cc"],
   "fetcher": ["http", "playwright", "jina"],
   "charset": "utf-8",
   "min_interval": 1.5,
   "priority": 20,
   "book_id_regex": "/books/(\\d+)",
-  "catalog_url_template": "https://www.xbanxia.com/books/{book_id}.html",
+  "catalog_url_template": "https://www.xbanxia.cc/books/{book_id}.html",
   "book_info": {
-    "title": [".book-describe h1", "h1", "meta[property='og:novel:book_name']"],
-    "author": [".book-describe p a", "meta[property='og:novel:author']"],
+    "title": ["meta[property='og:novel:book_name']", ".book-describe h1", "article h1", "h1"],
+    "author": ["meta[property='og:novel:author']", ".book-describe p a"],
     "cover": [".book-img img", "meta[property='og:image']"],
     "genre": ["meta[property='og:novel:category']"],
     "synopsis": [".describe-html", "meta[property='og:description']"]
@@ -21,9 +21,9 @@
     "reverse_dedupe": false
   },
   "chapter": {
-    "title": ["#nr_title", "h1"],
+    "title": ["#nr_title", "article h1", "h1"],
     "content": ["#nr1", "#nr", ".content"],
-    "remove_selectors": ["script", "style", "iframe", "ins", ".ad"],
+    "remove_selectors": ["script", "style", "iframe", "ins", ".ad", "#comment", ".comments-area", ".recommend-wrap", ".bh-rec-embed", ".recommend-list"],
     "noise_regex": ["(?i)半夏小说|xbanxia|banxia"]
   }
 }

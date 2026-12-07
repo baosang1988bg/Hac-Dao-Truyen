@@ -197,8 +197,10 @@ class RuleEngine:
         toc = active_rule.toc
 
         title = _select_first_text(soup, bi.title) or auto_meta["title"]
+        title = re.sub(r"(?:最新章节|最新章節|章节列表|章節列表|章节目录|章節目錄|全文阅读|全文閱讀)+$", "", title).strip()
         author = _select_first_text(soup, bi.author) or auto_meta["author"]
         author = re.sub(r"^作\s*者\s*[：:]\s*", "", author).strip()
+        author = re.split(r"\s+(?:收藏|加入书架|状态|类别|字数)", author, maxsplit=1)[0].strip()
         cover_url = _select_first_text(soup, bi.cover, is_image=True, base_url=url) or auto_meta["cover_url"]
         genre = _select_first_text(soup, bi.genre) or auto_meta["genre"]
         synopsis = _select_first_text(soup, bi.synopsis) or auto_meta["synopsis"]

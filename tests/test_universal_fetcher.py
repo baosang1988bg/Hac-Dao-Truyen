@@ -111,3 +111,9 @@ def test_detect_block_signal_flags_403_and_short_pages():
     assert detect_block_signal("<html></html>", 200, "https://example.com") is True
     assert detect_block_signal("x" * 1000, 403, "https://example.com") is True
     assert detect_block_signal("<html><body>" + "正常章节内容" * 100 + "</body></html>", 200, "https://example.com") is False
+    # Trang HTTP 200 lớn có script cdnjs.cloudflare.com KHÔNG được báo nhầm là bị chặn
+    large_normal_html = (
+        "<html><head><script src='https://cdnjs.cloudflare.com/ajax/libs/jquery/3.6.0/jquery.min.js'></script></head>"
+        "<body>" + "傲世九重天正常小说内容。" * 4000 + "</body></html>"
+    )
+    assert detect_block_signal(large_normal_html, 200, "https://www.piaotia.com/html/1/1705/index.html") is False

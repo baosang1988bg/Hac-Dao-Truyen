@@ -23,9 +23,9 @@
   },
   "chapter": {
     "title": ["h1", ".read-title", ".title"],
-    "content": ["article", ".content", "#content", ".read-content", ".text-content"],
-    "remove_selectors": ["script", "style", "iframe", "ins", ".abg", ".ad"],
-    "noise_regex": ["(?i)爱下电子书|ixdzs"]
+    "content": ["article section", ".content", "#content", "article", ".read-content"],
+    "remove_selectors": ["script", "style", "iframe", "ins", ".abg", ".ad", ".page-header", "header"],
+    "noise_regex": ["(?i)爱下电子书|ixdzs", "^\\(\\)$"]
   },
   "notes": "Hỗ trợ API POST /novel/clist/ lấy toàn bộ mục lục tức thì."
 }

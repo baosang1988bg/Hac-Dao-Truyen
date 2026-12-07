@@ -33,9 +33,10 @@ DEFAULT_USER_AGENT = (
 )
 
 BLOCK_KEYWORDS = (
-    "cloudflare",
+    "cloudflare ray id",
+    "attention required! | cloudflare",
+    "checking your browser",
     "verify you are human",
-    "attention required",
     "access denied",
     "403 forbidden",
     "sorry, you have been blocked",
@@ -43,6 +44,7 @@ BLOCK_KEYWORDS = (
     "enable javascript and cookies",
     "just a moment...",
     "cf-browser-verification",
+    "cf-turnstile",
 )
 
 _META_CHARSET_RE = re.compile(
@@ -134,15 +136,20 @@ def decode_html_bytes(
 
 
 def detect_block_signal(html: str, status_code: int | None, url: str = "") -> bool:
-    """Phát hiện dấu hiệu chặn bot/WAF/captcha thật từ response."""
-    html_lower = (html or "").lower()
+    """Phát hiện dấu hiệu chặn bot/WAF/captcha thật từ response (tránh false-positive trên trang 200 lớn có script CDN)."""
+    stripped = (html or "").strip()
     if status_code in (403, 429, 503):
         return True
-    if any(k in html_lower for k in BLOCK_KEYWORDS):
-        return True
-    if len((html or "").strip()) < 300:
+    if len(stripped) < 300:
         return True
     if "qidian.com" in (url or "").lower() and "/majax/" not in (url or "").lower():
+        return True
+    # Trang challenge/captcha thực sự thường ngắn (< 35 KB); trang truyện bình thường 50-500 KB
+    # có thể chứa chữ "cloudflare" từ cdnjs/analytics nên chỉ check từ khóa trên trang vừa/nhỏ.
+    if status_code == 200 and len(stripped) > 35000:
+        return False
+    html_lower = stripped.lower()
+    if any(k in html_lower for k in BLOCK_KEYWORDS):
         return True
     return False
 

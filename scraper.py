@@ -352,7 +352,8 @@ class NovelScraper:
 
     # Từ khóa xuất hiện phổ biến trong trang chặn bot / Cloudflare / captcha.
     BLOCK_KEYWORDS = (
-        "cloudflare", "verify you are human", "attention required",
+        "cloudflare ray id", "attention required! | cloudflare", "checking your browser",
+        "verify you are human", "just a moment...", "cf-browser-verification",
         "access denied", "403 forbidden", "sorry, you have been blocked",
         "unusual traffic", "enable javascript and cookies",
     )

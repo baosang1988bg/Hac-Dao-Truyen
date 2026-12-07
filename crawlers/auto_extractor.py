@@ -27,6 +27,7 @@ CHAPTER_TITLE_RE = re.compile(
 )
 TITLE_PAGINATION_RE = re.compile(r"\s*[\(\（]\s*\d+\s*/\s*\d+\s*[\)\）]\s*$")
 SITE_SUFFIX_RE = re.compile(r"\s*[-–—_|｜]\s*[^-–—_|｜]{1,28}$")
+CATALOG_TITLE_NOISE_RE = re.compile(r"(?:最新章节|最新章節|章节列表|章節列表|章节目录|章節目錄|全文阅读|全文閱讀|无弹窗|無彈窗)+$")
 
 DEFAULT_NOISE_PATTERNS = (
     r"(?i)请收藏|请记住|最新章节|手机版|返回书架|加入书架|推荐票|月票|打赏|求收藏|求推荐",
@@ -97,8 +98,8 @@ def _is_hidden_tag(tag: Tag) -> bool:
     style = (tag.get("style") or "").replace(" ", "").lower()
     if "display:none" in style or "visibility:hidden" in style or "font-size:0" in style:
         return True
-    cls = " ".join(tag.get("class") or []).lower()
-    return any(tok in cls for tok in ("hidden", "hide720", "sr-only", "dn"))
+    cls_tokens = {c.lower() for c in (tag.get("class") or [])}
+    return bool(cls_tokens & {"hidden", "hide720", "sr-only", "dn"})
 
 
 def _same_chapter_next_page(current_url: str, candidate_url: str) -> bool:
@@ -207,9 +208,16 @@ def extract_chapter_auto(html: str, url: str = "") -> dict[str, Any]:
         title = SITE_SUFFIX_RE.sub("", soup.title.get_text(" ", strip=True)).strip()
     title = strip_title_pagination(title) or "Untitled Chapter"
 
-    # 2. Dọn thẻ nhiễu khỏi DOM trước khi chấm điểm mật độ
+    # 2. Dọn thẻ nhiễu và các widget bình luận/đề cử nhúng bên trong trước khi chấm điểm mật độ
     for tag in soup(["script", "style", "noscript", "iframe", "ins", "svg", "header", "footer", "nav", "aside", "form"]):
         tag.decompose()
+    for bad_sel in (
+        "#comment", ".comments-area", ".recommend-wrap", ".bh-rec-embed",
+        ".recommend-list", ".related", ".sidebar", ".toplink", ".bottomlink",
+        ".txtad", ".bottom-ad", ".contentadv",
+    ):
+        for bad in soup.select(bad_sel):
+            bad.decompose()
     for tag in list(soup.find_all(True)):
         if getattr(tag, "attrs", None) and _is_hidden_tag(tag):
             tag.decompose()
@@ -244,6 +252,28 @@ def extract_chapter_auto(html: str, url: str = "") -> dict[str, Any]:
             - bad_hits * 220.0
         )
         candidates.append((score, cjk_n, tag))
+
+    # Fallback cho site cổ điển viết thẳng thân chương vào <body> (vd piaotia.com)
+    best_child_cjk = max((c[1] for c in candidates), default=0)
+    if soup.body is not None and best_child_cjk < 200:
+        body_clone = make_soup(str(soup.body)).body
+        if body_clone is not None:
+            for sub in list(body_clone.find_all(["table", "div", "h1", "h2", "a"])):
+                sub_cjk = count_cjk(sub.get_text("", strip=True))
+                if sub.name in ("table", "h1", "h2", "a") or sub_cjk < 200:
+                    sub.decompose()
+            body_text = clean_chapter_noise(body_clone.get_text("\n", strip=True))
+            body_cjk = count_cjk(body_text)
+            if body_cjk >= max(150, best_child_cjk * 2):
+                return {
+                    "title": title,
+                    "content": body_text,
+                    "prev_url": prev_url,
+                    "next_url": next_url,
+                    "next_page_url": next_page_url,
+                    "score": float(body_cjk),
+                    "cjk_chars": body_cjk,
+                }
 
     if not candidates:
         return {
@@ -387,6 +417,7 @@ def extract_toc_auto(html: str, url: str = "") -> dict[str, Any]:
         "meta[property='og:title']",
     ))
     title = SITE_SUFFIX_RE.sub("", title).strip()
+    title = CATALOG_TITLE_NOISE_RE.sub("", title).strip()
     meta["title"] = title
     meta["original_title"] = title
 

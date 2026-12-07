@@ -79,3 +79,29 @@ def test_extract_toc_auto_clusters_chapter_urls_and_strips_latest_header():
     assert [c["number"] for c in meta["chapters"][:3]] == [1, 2, 3]
     assert meta["chapters"][-1]["number"] == 24
     assert meta["next_toc_url"] == "https://unknown-cn.example.net/read/777/index_2.html"
+
+
+def test_extract_chapter_auto_handles_body_direct_text_and_embedded_recommend_widget():
+    # Case 1: site cổ điển viết thẳng chữ vào <body> kèm <br> (kiểu piaotia.com)
+    body_html = (
+        "<html><body><h1>第一章 风雷台</h1>"
+        + ("九重天，云海间，风雷台，一线天！楚阳手持九劫剑傲立山巅。<br>" * 15)
+        + "<div class='bottomlink'><a href='/1/2.html'>下一章</a></div></body></html>"
+    )
+    res_body = extract_chapter_auto(body_html, "https://classic.example.cn/1/1.html")
+    assert "楚阳手持九劫剑" in res_body["content"]
+    assert res_body["next_url"] == "https://classic.example.cn/1/2.html"
+
+    # Case 2: site nhúng widget đề cử đầy link bên trong container chương (kiểu xbanxia.cc)
+    rec_links = "".join(f"<a href='/b/{i}'>推荐热门小说标题很长很长{i}</a>" for i in range(40))
+    embed_html = f"""
+    <html><body>
+      <div id="nr1">
+        {"朱雀大陆乌云低压，半空中巨大法阵缓缓运转，灵力如潮水般涌动。" * 10}
+        <div class="recommend-wrap">{rec_links}</div>
+      </div>
+    </body></html>
+    """
+    res_embed = extract_chapter_auto(embed_html, "https://modern.example.cc/books/1/1.html")
+    assert "朱雀大陆乌云低压" in res_embed["content"]
+    assert "推荐热门小说" not in res_embed["content"]
