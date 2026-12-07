@@ -19,7 +19,8 @@
       "genre": "Lịch Sử, Cổ Điển",
       "tags": "Lịch Sử Việt Nam, Kinh Điển",
       "wikisource_page": "Việt Nam sử lược",
-      "mode": "toc",
+      "mode": "toc_recursive",
+      "toc_roots": ["Việt Nam sử lược/Quyển I", "Việt Nam sử lược/Quyển II/1971"],
       "rights": "Phạm vi công cộng — tác giả Trần Trọng Kim (1883–1953) đã hết thời hạn bảo hộ quyền tác giả theo Luật SHTT Việt Nam. Nguồn văn bản: Wikisource tiếng Việt."
     },
     {
@@ -39,7 +40,7 @@
       "genre": "Lịch Sử, Cổ Điển",
       "tags": "Chính Sử, Lịch Sử Việt Nam",
       "wikisource_page": "Đại Việt sử ký toàn thư",
-      "mode": "toc",
+      "mode": "toc_recursive",
       "rights": "Nguyên tác thuộc phạm vi công cộng (biên soạn thế kỷ XIII–XVII). Nguồn văn bản: Wikisource tiếng Việt (CC BY-SA)."
     },
     {
@@ -55,15 +56,14 @@
       "rights": "Phạm vi công cộng — nguyên tác La Quán Trung, dịch giả Phan Kế Bính (mất 1921) và hiệu đính Bùi Kỷ (mất 1960) đều hết thời hạn bảo hộ. Nguồn: Wikisource tiếng Việt."
     },
     {
-      "slug": "dong-chu-liet-quoc",
-      "title": "Đông Chu Liệt Quốc",
-      "original_title": "东周列国志",
-      "author": "Phùng Mộng Long",
-      "genre": "Lịch Sử, Cổ Điển",
-      "tags": "Xuân Thu Chiến Quốc, Kinh Điển",
-      "wikisource_page": "Đông Chu liệt quốc",
+      "slug": "leu-chong",
+      "title": "Lều Chõng",
+      "author": "Ngô Tất Tố",
+      "genre": "Văn Học, Cổ Điển",
+      "tags": "Văn Học Hiện Thực, Khoa Cử, Việt Nam",
+      "wikisource_page": "Lều chõng",
       "mode": "toc",
-      "rights": "Nguyên tác thuộc phạm vi công cộng. Nguồn văn bản: Wikisource tiếng Việt (CC BY-SA)."
+      "rights": "Phạm vi công cộng — tác giả Ngô Tất Tố (1894–1954) đã hết thời hạn bảo hộ quyền tác giả. Nguồn văn bản: Wikisource tiếng Việt."
     },
     {
       "slug": "su-ky-tu-ma-thien",
@@ -134,7 +134,7 @@
       "genre": "Lịch Sử, Cổ Điển",
       "tags": "Dã Sử, Văn Học Việt Nam",
       "wikisource_page": "Lĩnh Nam dật sử",
-      "mode": "toc",
+      "mode": "toc_recursive",
       "rights": "Nguồn văn bản mở trên Wikisource tiếng Việt (CC BY-SA)."
     },
     {
@@ -158,14 +158,14 @@
       "rights": "Phạm vi công cộng — tác giả Nguyễn Du (1765–1820). Nguồn văn bản: Wikisource tiếng Việt."
     },
     {
-      "slug": "chinh-phu-ngam",
-      "title": "Chinh Phụ Ngâm",
-      "author": "Đặng Trần Côn, Đoàn Thị Điểm",
-      "genre": "Văn Học, Cổ Điển",
-      "tags": "Ngâm Khúc, Kinh Điển Việt Nam",
-      "wikisource_page": "Chinh phụ ngâm",
-      "mode": "single",
-      "rights": "Phạm vi công cộng (thế kỷ XVIII). Nguồn văn bản: Wikisource tiếng Việt."
+      "slug": "viec-lang",
+      "title": "Việc Làng",
+      "author": "Ngô Tất Tố",
+      "genre": "Văn Học, Văn Hóa",
+      "tags": "Phóng Sự, Văn Học Hiện Thực, Việt Nam",
+      "wikisource_page": "Việc làng",
+      "mode": "toc",
+      "rights": "Phạm vi công cộng — tác giả Ngô Tất Tố (1894–1954) đã hết thời hạn bảo hộ quyền tác giả. Nguồn văn bản: Wikisource tiếng Việt."
     },
     {
       "slug": "luc-van-tien",
@@ -173,8 +173,8 @@
       "author": "Nguyễn Đình Chiểu",
       "genre": "Văn Học, Cổ Điển",
       "tags": "Truyện Thơ, Kinh Điển Việt Nam",
-      "wikisource_page": "Lục Vân Tiên",
-      "mode": "single",
+      "wikisource_page": "Lục Vân Tiên (bản Quốc ngữ 2082 câu)",
+      "mode": "toc",
       "rights": "Phạm vi công cộng — tác giả Nguyễn Đình Chiểu (1822–1888). Nguồn văn bản: Wikisource tiếng Việt."
     },
     {

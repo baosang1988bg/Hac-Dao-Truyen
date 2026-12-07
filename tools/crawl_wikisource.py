@@ -39,6 +39,7 @@ SKIP_CLASSES = {
     'headertemplate', 'footertemplate', 'gen_header_title', 'licensecontainer',
     'navbox', 'toc', 'reference', 'mw-jump-link', 'catlinks', 'printfooter',
     'ws-header', 'ws-footer', 'dynlayout-exempt', 'pagenum',
+    'ambox', 'ombox', 'sisterproject', 'dablink', 'hatnote',
 }
 SKIP_IDS = {'headerContainer', 'toc', 'catlinks', 'siteSub', 'contentSub'}
 SKIP_TAGS = {'script', 'style', 'noscript', 'img', 'figure', 'svg', 'audio', 'video', 'iframe'}
@@ -336,23 +337,96 @@ class WikisourceClient:
 
 
 def clean_chapter_title(raw_label: str, chapter_num: int) -> str:
+    """Chuẩn hóa tiêu đề chương luôn có 'Chương <số Ả Rập>' để tương thích
+    publish_range.py, migrate_to_cloudflare.get_chapter_number() và build_epub.py."""
     label = re.sub(r'\s+', ' ', unescape(str(raw_label or ''))).strip()
     if not label:
         return f'Chương {chapter_num}'
-    if re.match(r'^(?:chương|hồi|quyển|phần|thiên|mục|lời|tựa)\b', label, re.I):
+    if re.match(rf'^chương\s+{chapter_num}(?:\b|[:\-–])', label, re.I):
         return label[:140]
+    # Bỏ lặp 'Chương I' / 'I' khi chỉ là số La Mã trùng số chương
+    m_roman = re.fullmatch(r'(?:chương\s+)?([IVXLCDM]+)\.?', label, re.I)
+    if m_roman and roman_to_int(m_roman.group(1)) == chapter_num:
+        return f'Chương {chapter_num}'
     return f'Chương {chapter_num}: {label}'[:140]
 
 
-def discover_chapters(client: WikisourceClient, root_page: str, mode: str = 'toc') -> list[dict[str, str]]:
-    """Trả danh sách [{'page': ..., 'label': ...}] theo đúng thứ tự đọc."""
+def make_chapter_filename(chapter_num: int, chap_title: str) -> str:
+    """Sinh tên file chuẩn 'Chương N - <tiêu đề>_VI.md' (luôn có dấu cách sau số
+    để khớp ranh giới từ \\b của publish_range._NUM_RE)."""
+    sub = re.sub(rf'^chương\s+{chapter_num}\s*[:\-–—]?\s*', '', chap_title or '', flags=re.I).strip()
+    sub = re.sub(r'[\\/:*?"<>|\r\n\t]+', ' ', sub)
+    sub = re.sub(r'\s+', ' ', sub).strip(' .-_')
+    if len(sub) > 64:
+        sub = sub[:64].rsplit(' ', 1)[0].strip(' .-_') or sub[:64].strip(' .-_')
+    if not sub:
+        sub = f'Phần {chapter_num}'
+    return f'Chương {chapter_num} - {sub}_VI.md'
+
+
+def discover_chapters(
+    client: WikisourceClient,
+    root_page: str,
+    mode: str = 'toc',
+    *,
+    toc_roots: list[str] | None = None,
+    html_cache: dict[str, str] | None = None,
+    max_depth: int = 3,
+) -> list[dict[str, str]]:
+    """Trả danh sách [{'page': ..., 'label': ...}] theo đúng thứ tự đọc.
+    Hỗ trợ mode='toc_recursive' cho các tác phẩm mục lục nhiều tầng (Quyển/Tập → Chương)."""
     if mode == 'single':
         return [{'page': root_page, 'label': root_page}]
+
+    cache = html_cache if html_cache is not None else {}
+
+    def fetch_cached(page: str) -> str:
+        if page not in cache:
+            cache[page] = client.parse_html(page)
+        return cache[page]
+
+    def expand_node(page: str, label: str, depth: int, seen: set[str]) -> list[dict[str, str]]:
+        if page in seen:
+            return []
+        seen.add(page)
+        html = fetch_cached(page)
+        children = extract_toc_links(html, page)
+        if children and depth < max_depth:
+            out: list[dict[str, str]] = []
+            for child in children:
+                out.extend(expand_node(child['page'], child['label'], depth + 1, seen))
+            if out:
+                return out
+        return [{'page': page, 'label': label}]
+
+    if mode == 'toc_recursive':
+        roots = toc_roots or [root_page]
+        seen: set[str] = set()
+        results: list[dict[str, str]] = []
+        for r in roots:
+            html = fetch_cached(r)
+            top_links = extract_toc_links(html, r)
+            if not top_links:
+                results.append({'page': r, 'label': r})
+                continue
+            for item in top_links:
+                results.extend(expand_node(item['page'], item['label'], 1, seen))
+        if results:
+            return results
+
     if mode in ('toc', 'auto'):
-        html = client.parse_html(root_page)
-        toc = extract_toc_links(html, root_page)
-        if toc:
-            return toc
+        roots = toc_roots or [root_page]
+        collected: list[dict[str, str]] = []
+        seen_pages: set[str] = set()
+        for r in roots:
+            html = fetch_cached(r)
+            for item in extract_toc_links(html, r):
+                if item['page'] not in seen_pages:
+                    seen_pages.add(item['page'])
+                    collected.append(item)
+        if collected:
+            return collected
+
     subpages = client.list_subpages(root_page)
     if subpages:
         prefix = f'{root_page}/'
@@ -392,8 +466,16 @@ def crawl_one_work(
     title = spec['title']  # Luôn giữ Tiếng Việt theo quy tắc AGENTS.md
     root_page = spec['wikisource_page']
     mode = spec.get('mode', 'toc')
+    toc_roots = spec.get('toc_roots')
+    html_cache: dict[str, str] = {}
 
-    discovered = discover_chapters(client, root_page, mode=mode)
+    discovered = discover_chapters(
+        client,
+        root_page,
+        mode=mode,
+        toc_roots=toc_roots,
+        html_cache=html_cache,
+    )
     if limit is not None and limit > 0:
         discovered = discovered[:limit]
 
@@ -414,11 +496,34 @@ def crawl_one_work(
     skipped = 0
     first_md = ''
 
-    for idx, item in enumerate(discovered, 1):
+    for item in discovered:
+        idx = len(catalog_entries) + 1
         chap_title = clean_chapter_title(item['label'], idx)
-        filename = f'{idx:04d}_VI.md'
+        filename = make_chapter_filename(idx, chap_title)
         out_file = trans_dir / filename
         page_url = WIKI_BASE + urllib.parse.quote(item['page'].replace(' ', '_'))
+
+        if resume and out_file.exists() and out_file.stat().st_size > 20:
+            skipped += 1
+            if not first_md:
+                first_md = out_file.read_text(encoding='utf-8')
+            catalog_entries.append({
+                'number': idx,
+                'title': chap_title,
+                'original_title': item['page'],
+                'filename': filename,
+                'url': page_url,
+                'original_chapter_number': idx,
+            })
+            continue
+
+        html = html_cache.get(item['page'])
+        if html is None:
+            html = client.parse_html(item['page'])
+        body_md = wikisource_html_to_markdown(html)
+        if not body_md or len(body_md.strip()) < 60:
+            print(f"  [SKIP] Trang phân mục/rỗng ({len(body_md.strip())} chars): {item['page']}")
+            continue
 
         catalog_entries.append({
             'number': idx,
@@ -428,18 +533,6 @@ def crawl_one_work(
             'url': page_url,
             'original_chapter_number': idx,
         })
-
-        if resume and out_file.exists() and out_file.stat().st_size > 20:
-            skipped += 1
-            if not first_md:
-                first_md = out_file.read_text(encoding='utf-8')
-            continue
-
-        html = client.parse_html(item['page'])
-        body_md = wikisource_html_to_markdown(html)
-        if not body_md:
-            print(f"  [WARN] Chương {idx} rỗng: {item['page']}")
-            continue
 
         full_md = f'# {chap_title}\n\n{body_md}\n'
         out_file.write_text(full_md, encoding='utf-8')

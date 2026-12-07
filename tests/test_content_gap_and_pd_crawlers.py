@@ -202,8 +202,18 @@ def test_crawl_wikisource_one_work_and_resume(tmp_path):
 
     catalog = json.loads((tmp_path / 'tat-den' / 'catalog.json').read_text(encoding='utf-8'))
     assert [c['number'] for c in catalog] == [1, 2]
-    assert all(c['filename'].endswith('_VI.md') for c in catalog)
-    assert (tmp_path / 'tat-den' / 'translated' / '0001_VI.md').read_text(encoding='utf-8').startswith('# Chương 1: I\n')
+    assert [c['filename'] for c in catalog] == ['Chương 1 - Phần 1_VI.md', 'Chương 2 - Phần 2_VI.md']
+    ch1 = (tmp_path / 'tat-den' / 'translated' / 'Chương 1 - Phần 1_VI.md').read_text(encoding='utf-8')
+    assert ch1.startswith('# Chương 1\n')
+
+    # Xác minh tương thích 100% với publish_range.py và migrate_to_cloudflare.py
+    from migrate_to_cloudflare import get_chapter_number, get_title
+    from tools import publish_range
+    for c in catalog:
+        fp = tmp_path / 'tat-den' / 'translated' / c['filename']
+        m = publish_range._NUM_RE.match(fp.name)
+        assert m and int(m.group(1)) == c['number']
+        assert get_chapter_number(get_title(fp), fp.name) == c['number']
 
     # Chạy lại với resume=True: không gọi parse_html lại cho các chương đã tồn tại
     client2 = FakeClient()
@@ -211,6 +221,48 @@ def test_crawl_wikisource_one_work_and_resume(tmp_path):
     assert res2['written'] == 0
     assert res2['skipped'] == 2
     assert client2.parsed == ['Tắt đèn']
+
+
+def test_discover_chapters_toc_recursive_flattens_and_caches():
+    pages = {
+        'Sách/Quyển I': '<a href="/wiki/S%C3%A1ch/Quy%E1%BB%83n_I/Ch%C6%B0%C6%A1ng_1">Mở đầu</a>',
+        'Sách/Quyển I/Chương 1': '<p>Nội dung chương 1</p>',
+        'Sách/Quyển II': '<a href="/wiki/S%C3%A1ch/Quy%E1%BB%83n_II/Ch%C6%B0%C6%A1ng_2">Tiếp theo</a>',
+        'Sách/Quyển II/Chương 2': '<p>Nội dung chương 2</p>',
+    }
+    calls = []
+
+    class FakeClient:
+        def parse_html(self, title):
+            calls.append(title)
+            return pages[title]
+
+        def list_subpages(self, root_page):
+            return []
+
+    cache = {}
+    items = crawl_wikisource.discover_chapters(
+        FakeClient(),
+        'Sách',
+        mode='toc_recursive',
+        toc_roots=['Sách/Quyển I', 'Sách/Quyển II'],
+        html_cache=cache,
+    )
+    assert [i['page'] for i in items] == ['Sách/Quyển I/Chương 1', 'Sách/Quyển II/Chương 2']
+    assert 'Sách/Quyển I/Chương 1' in cache
+    assert len(calls) == 4
+
+
+def test_clean_chapter_title_and_filename_always_parseable():
+    from migrate_to_cloudflare import get_chapter_number
+    from tools import publish_range
+    for num, raw in [(1, 'HỒI THỨ NHẤT'), (2, 'II'), (3, 'Chương 3: Lão Hạc'), (4, 'A/B: C*D? E')]:
+        t = crawl_wikisource.clean_chapter_title(raw, num)
+        fn = crawl_wikisource.make_chapter_filename(num, t)
+        assert publish_range._NUM_RE.match(fn), f'Bad filename: {fn}'
+        assert int(publish_range._NUM_RE.match(fn).group(1)) == num
+        assert get_chapter_number(t, fn) == num
+        assert '/' not in fn and ':' not in fn and '*' not in fn and '?' not in fn
 
 
 # ── crawl_gutenberg.py ────────────────────────────────────────────────────────
