@@ -1,0 +1,3 @@
+# Chương 12: Đêm rằm tháng tám
+
+Dạy học ở Khánh Vân vừa được một năm, vào khoảng mùa thu năm Kỉ Mùi (1799), ta sắp sửa trở về kinh. Tối hôm rằm tháng tám, ta cùng với ông Tô nho sinh ở Khánh Vân, ông Hoàng nho sinh ở Đại Áng cùng họp nhau ở một quán trơ trọi trên gò làng. Chừng nửa đêm, có hai ba người tương tri từ làng Nhị Khê lại chơi, cùng nhau pha chè uống ngồi bàn chuyện. Khi ấy trên Hà Hán quang mây, dưới bóng cây rợp đất, trông xa ra những làng xóm Dưỡng Hiền bên sông Nhuệ Giang, thấy có chỗ đốt pháo thăng thiên, lốm đốm như sao sa bay lưng chừng trời. Các anh em bạn trông lên cùng nhau cả cười, đến nay nghĩ lại tinh thần vẫn còn phảng phất.

@@ -18,11 +18,12 @@ import SynopsisPanel from '../components/SynopsisPanel'
 import NovelRating from '../components/NovelRating'
 import ChapterComments from '../components/ChapterComments'
 import {
-  normalizeChapterCatalog, getChapNum, chapterUrl,
+  normalizeChapterCatalog, getChapNum, chapterUrl, chapterIdentifier, chapterContentPath,
   normalizeEditionCode, chapterListPath, withEditionQuery, DEFAULT_EDITION_CODE,
 } from '../utils/chapters'
 import { fetchEditions } from '../engagementApi'
-import { useCachedGet, getPublicCatalog } from '../utils/apiCache'
+import { useCachedGet, getPublicCatalog, cachedGet } from '../utils/apiCache'
+import { estimateReadingTimeLabel, extractSampleParagraphs } from '../utils/typography'
 import { findNovelsByAuthor, findSimilarNovels, isMeaningfulAuthor } from '../utils/catalog'
 import { normalizeViewRankings } from '../utils/engagement'
 import LazyMount from '../components/LazyMount'
@@ -238,6 +239,11 @@ function NovelPageContent({ slug }) {
             }}>
               {chapterCountLabel(novel)}
             </span>
+            {estimateReadingTimeLabel(novel.chapter_count || novel.total_chapters) && (
+              <span className="novel-hero__badge" title="Ước lượng thời gian đọc ở tốc độ trung bình">
+                {estimateReadingTimeLabel(novel.chapter_count || novel.total_chapters)}
+              </span>
+            )}
           </div>
           {/* Tag (migration 020): motif, tính cách nhân vật chính, văn phong — bấm để lọc đúng tag */}
           {splitTags(novel.tags).length > 0 && (
@@ -271,6 +277,11 @@ function NovelPageContent({ slug }) {
           hasMore={novel.has_more_synopsis}
           maxLines={5}
         />
+      )}
+
+      {/* ── Đọc thử chương đầu (tải lười khi bấm — 0 tốn D1/R2 khi xem trang, tái dùng apiCache) ── */}
+      {firstChapter && (
+        <ChapterSamplePreview slug={slug} firstChapter={firstChapter} ban={ban} />
       )}
 
       {/* ── Thanh hành động ──
@@ -362,6 +373,78 @@ function NovelPageContent({ slug }) {
 }
 NovelPageContent.propTypes = {
   slug: PropTypes.string.isRequired,
+}
+
+/**
+ * Đọc thử chương đầu ngay trên trang chi tiết (học từ LaziBook /api/doc/about sample).
+ * Chỉ tải khi người đọc bấm mở; tái dùng chung apiCache với Reader nên bấm "Đọc tiếp"
+ * mở Chương 1 tức thì không cần tải lại.
+ */
+function ChapterSamplePreview({ slug, firstChapter, ban }) {
+  const [open, setOpen] = useState(false)
+  const [loading, setLoading] = useState(false)
+  const [paragraphs, setParagraphs] = useState(null)
+  const [err, setErr] = useState('')
+
+  const toggle = () => {
+    const nextOpen = !open
+    setOpen(nextOpen)
+    if (!nextOpen || paragraphs !== null || loading) return
+    const id = chapterIdentifier(firstChapter)
+    if (!id) return
+    setLoading(true)
+    setErr('')
+    cachedGet(chapterContentPath(slug, id, ban), { ttl: 10 * 60_000 })
+      .then(data => {
+        const list = extractSampleParagraphs(data?.content || '', 4)
+        setParagraphs(list)
+      })
+      .catch(() => { setErr('Chưa tải được đoạn đọc thử, vui lòng mở thẳng chương 1.') })
+      .finally(() => setLoading(false))
+  }
+
+  return (
+    <div className="glass-panel novel-sample-box">
+      <button
+        type="button"
+        className="novel-sample-toggle"
+        onClick={toggle}
+        aria-expanded={open}
+      >
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
+          <BookOpen size={16} style={{ color: 'var(--accent)' }} aria-hidden="true" />
+          Đọc thử: {firstChapter.title || 'Chương đầu'}
+        </span>
+        {open ? <ChevronUp size={16} aria-hidden="true" /> : <ChevronDown size={16} aria-hidden="true" />}
+      </button>
+      {open && (
+        <div className="novel-sample-body">
+          {loading ? (
+            <p style={{ textIndent: 0, color: 'var(--text-muted)' }}>Đang tải đoạn mở đầu...</p>
+          ) : err ? (
+            <p style={{ textIndent: 0, color: 'var(--text-muted)' }}>{err}</p>
+          ) : paragraphs && paragraphs.length > 0 ? (
+            paragraphs.map((p, i) => <p key={i}>{p}</p>)
+          ) : (
+            <p style={{ textIndent: 0, color: 'var(--text-muted)' }}>Chương này chưa có nội dung xem trước.</p>
+          )}
+          <div className="novel-sample-footer">
+            <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+              Đoạn trích mở đầu — bấm để đọc trọn chương
+            </span>
+            <Link to={chapterUrl(slug, firstChapter, ban)} className="btn btn-primary" style={{ padding: '6px 14px', minHeight: '36px', fontSize: '0.85rem' }}>
+              <Play size={14} aria-hidden="true" /> Đọc tiếp chương đầu
+            </Link>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+ChapterSamplePreview.propTypes = {
+  slug: PropTypes.string.isRequired,
+  firstChapter: chapterType.isRequired,
+  ban: PropTypes.string,
 }
 
 /** Skeleton cả trang khi chưa có chi tiết truyện. */

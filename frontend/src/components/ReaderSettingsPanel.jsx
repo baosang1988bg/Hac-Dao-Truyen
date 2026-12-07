@@ -25,6 +25,7 @@ export default function ReaderSettingsPanel({
   customReplacementsCount = 0,
   onOpenReplacementsManager,
   showReaderExtras = false,
+  showReadModeToggle = false,
 }) {
   const themeId = THEMES[settings.theme] ? settings.theme : 'sepia'
   const previewLineHeight = Math.max(settings.lineHeight, 1.5)
@@ -163,25 +164,49 @@ export default function ReaderSettingsPanel({
         )
       })}
 
-      {showReaderExtras && (
+      {(showReaderExtras || showReadModeToggle) && (
         <fieldset>
-          <legend>Trải nghiệm đọc</legend>
-          <label className="reader-settings-check">
-            <input
-              type="checkbox"
-              checked={settings.infiniteScroll === true}
-              onChange={event => onChange('infiniteScroll', event.target.checked)}
-            />
-            Đọc liền mạch (tự nối chương kế khi cuộn cuối)
-          </label>
-          <label className="reader-settings-check">
-            <input
-              type="checkbox"
-              checked={settings.doubleTapEditName === true}
-              onChange={event => onChange('doubleTapEditName', event.target.checked)}
-            />
-            Nhấp đúp từ để mở nhanh hộp Sửa name
-          </label>
+          <legend>Chế độ đọc</legend>
+          <div className="reader-settings-align" role="group" aria-label="Chế độ đọc">
+            <button
+              type="button"
+              aria-pressed={(settings.readMode || 'scroll') === 'scroll'}
+              onClick={() => onChange('readMode', 'scroll')}
+            >
+              Cuộn dọc
+            </button>
+            <button
+              type="button"
+              aria-pressed={settings.readMode === 'paged'}
+              onClick={() => onChange('readMode', 'paged')}
+            >
+              Lật trang sách
+            </button>
+          </div>
+          {settings.readMode === 'paged' ? (
+            <p className="reader-settings-tts-note" style={{ marginTop: '0.4rem' }}>
+              Bố cục 2 trang sách bìa cứng trên màn hình rộng, lật trang bằng phím ←/→, chạm mép hoặc vuốt ngang.
+            </p>
+          ) : showReaderExtras ? (
+            <label className="reader-settings-check" style={{ marginTop: '0.4rem' }}>
+              <input
+                type="checkbox"
+                checked={settings.infiniteScroll === true}
+                onChange={event => onChange('infiniteScroll', event.target.checked)}
+              />
+              Đọc liền mạch (tự nối chương kế khi cuộn cuối)
+            </label>
+          ) : null}
+          {showReaderExtras && (
+            <label className="reader-settings-check">
+              <input
+                type="checkbox"
+                checked={settings.doubleTapEditName === true}
+                onChange={event => onChange('doubleTapEditName', event.target.checked)}
+              />
+              Nhấp đúp từ để mở nhanh hộp Sửa name
+            </label>
+          )}
         </fieldset>
       )}
 
@@ -278,6 +303,7 @@ ReaderSettingsPanel.propTypes = {
     paragraphSpacing: PropTypes.number,
     customBg: PropTypes.string,
     customFg: PropTypes.string,
+    readMode: PropTypes.oneOf(['scroll', 'paged']),
     infiniteScroll: PropTypes.bool,
     doubleTapEditName: PropTypes.bool,
     ttsVoice: PropTypes.string,
@@ -290,4 +316,5 @@ ReaderSettingsPanel.propTypes = {
   customReplacementsCount: PropTypes.number,
   onOpenReplacementsManager: PropTypes.func,
   showReaderExtras: PropTypes.bool,
+  showReadModeToggle: PropTypes.bool,
 }

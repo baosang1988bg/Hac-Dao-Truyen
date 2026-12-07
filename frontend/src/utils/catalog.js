@@ -397,11 +397,42 @@ export function findSimilarNovels(catalog, targetNovel, { limit = 8 } = {}) {
   return scored.slice(0, Math.max(1, limit)).map(s => catalogNovelToApi(s.novel))
 }
 
+/** Khóa ngày YYYY-MM-DD theo múi giờ Việt Nam (giống D2 của LaziBook). */
+export function vietnamDateKey(date = new Date()) {
+  try {
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Ho_Chi_Minh',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).formatToParts(date)
+    const get = type => parts.find(p => p.type === type)?.value || '00'
+    return `${get('year')}-${get('month')}-${get('day')}`
+  } catch {
+    return new Date(date).toISOString().slice(0, 10)
+  }
+}
+
+/** Băm FNV-1a ổn định trong ngày → giá trị [0, 1) để xoay vòng kệ sách nhẹ nhàng mỗi ngày. */
+export function deterministicDayHash(slug, dateKey) {
+  const input = `${dateKey || ''}:${slug || ''}`
+  let h = 2166136261
+  for (let i = 0; i < input.length; i += 1) {
+    h = Math.imul(h ^ input.charCodeAt(i), 16777619)
+  }
+  h ^= h >>> 16
+  h = Math.imul(h, 2246822507)
+  h ^= h >>> 13
+  h = Math.imul(h, 3266489909)
+  h ^= h >>> 16
+  return (h >>> 0) / 4294967296
+}
+
 /**
  * Gợi ý truyện cá nhân hoá từ lịch sử đọc × catalog snapshot (0 lượt đọc D1).
  * Trả { items: Novel[], topGenres: string[] }. Không có lịch sử khớp → rỗng.
  */
-export function recommendFromHistory(catalog, historyItems, { limit = 8 } = {}) {
+export function recommendFromHistory(catalog, historyItems, { limit = 8, dateKey = '' } = {}) {
   const list = Array.isArray(historyItems) ? historyItems : []
   const novels = catalog?.novels || []
   if (!list.length || !novels.length) return { items: [], topGenres: [] }
@@ -447,7 +478,9 @@ export function recommendFromHistory(catalog, historyItems, { limit = 8 } = {}) 
     const onlineBonus = n.chapter_count > 0 ? 1.0 : 0
     const ratingBonus = n.rating_count > 0 ? (n.rating || 0) * 0.4 : 0
     const popBonus = Math.min(2.0, Math.log10((n.views || 0) + 1) * 0.35)
-    scored.push({ novel: n, score: score + onlineBonus + ratingBonus + popBonus })
+    // Khi có dateKey: thêm biến thiên nhẹ (≤ 0.45 điểm) để danh sách xoay tươi mỗi ngày.
+    const dayJitter = dateKey ? deterministicDayHash(n.slug, dateKey) * 0.45 : 0
+    scored.push({ novel: n, score: score + onlineBonus + ratingBonus + popBonus + dayJitter })
   }
 
   scored.sort((a, b) => (b.score - a.score) || (b.novel.views - a.novel.views) || (a.novel.slug < b.novel.slug ? -1 : 1))
@@ -458,6 +491,131 @@ export function recommendFromHistory(catalog, historyItems, { limit = 8 } = {}) 
   return {
     items: scored.slice(0, Math.max(1, limit)).map(s => catalogNovelToApi(s.novel)),
     topGenres,
+  }
+}
+
+/**
+ * Kệ biên tập tĩnh tính hoàn toàn trên R2 Catalog Snapshot (0 lượt đọc D1) —
+ * dùng làm "Tinh Chọn Hôm Nay" cho khách mới hoặc kệ theo chủ đề xoay vòng theo ngày.
+ */
+export function buildCuratedShelves(catalog, { dateKey = vietnamDateKey(), limit = 6 } = {}) {
+  const novels = catalog?.novels || []
+  if (!novels.length) return []
+
+  const spotlightPool = novels
+    .filter(n => n.chapter_count >= 20 || (n.has_epub && n.views > 0))
+    .map(n => {
+      const onlineBonus = n.chapter_count >= 50 ? 2.2 : (n.chapter_count > 0 ? 1.2 : 0)
+      const ratingBonus = n.rating_count > 0 ? (n.rating || 0) * 0.7 : 0
+      const popBonus = Math.min(2.5, Math.log10((n.views || 0) + 1) * 0.5)
+      const freshness = deterministicDayHash(n.slug, `${dateKey}:spotlight`) * 1.4
+      return { novel: n, score: onlineBonus + ratingBonus + popBonus + freshness }
+    })
+    .sort((a, b) => b.score - a.score || (a.novel.slug < b.novel.slug ? -1 : 1))
+    .slice(0, Math.max(1, limit))
+    .map(s => catalogNovelToApi(s.novel))
+
+  const completedPool = novels
+    .filter(n => n.status === 'completed' && Math.max(n.chapter_count || 0, n.total_chapters || 0) >= 300)
+    .map(n => {
+      const ratingBonus = n.rating_count > 0 ? (n.rating || 0) * 0.7 : 0
+      const popBonus = Math.min(2.5, Math.log10((n.views || 0) + 1) * 0.5)
+      const freshness = deterministicDayHash(n.slug, `${dateKey}:completed`) * 1.3
+      return { novel: n, score: ratingBonus + popBonus + freshness }
+    })
+    .sort((a, b) => b.score - a.score || (a.novel.slug < b.novel.slug ? -1 : 1))
+    .slice(0, Math.max(1, limit))
+    .map(s => catalogNovelToApi(s.novel))
+
+  const shelves = []
+  if (spotlightPool.length) {
+    shelves.push({ id: 'tinh-chon-hom-nay', title: 'Tinh Chọn Hôm Nay', items: spotlightPool })
+  }
+  if (completedPool.length) {
+    shelves.push({ id: 'hoan-thanh-dang-doc', title: 'Trọn Bộ Đáng Đọc', items: completedPool })
+  }
+  return shelves
+}
+
+/**
+ * Lọc thu hẹp thông minh (Faceted Drilldown — học từ LaziBook U2):
+ * Trên tập truyện khớp bộ lọc hiện tại, chỉ gợi ý thể loại / #tag / tác giả
+ * thực sự thu hẹp kết quả (0 < count < total) và chưa đang được chọn.
+ */
+export function getRefiningFacets(catalog, params = {}, { maxGenres = 5, maxTags = 6, maxAuthors = 3 } = {}) {
+  const list = catalog?.novels || []
+  if (!list.length) return { total: 0, genres: [], tags: [], authors: [] }
+
+  // Tái dùng đúng tiêu chí lọc của queryCatalog trên toàn bộ tập khớp.
+  const q = foldText(params.q)
+  const qSlug = slugify(params.q)
+  const genreTargets = genreTargetsFor(params.genre)
+  const tagFold = foldText(params.tag)
+  const tagSlug = slugify(params.tag)
+  const authorFold = foldText(params.author)
+  const status = params.status === 'ongoing' || params.status === 'completed' ? params.status : ''
+  const hasEpub = params.has_epub === '1' || params.has_epub === 1 || params.has_epub === true || params.has_epub === 'true'
+  const minChapters = Math.max(0, parseInt(params.min_chapters, 10) || 0)
+  const contentMode = params.content_mode === 'translated' || params.content_mode === 'epub_only' ? params.content_mode : ''
+
+  const matched = list.filter(n => {
+    if (status && n.status !== status) return false
+    if (hasEpub && !n.has_epub) return false
+    if (contentMode === 'translated' && !(n.chapter_count > 0)) return false
+    if (contentMode === 'epub_only' && !(n.has_epub && !(n.chapter_count > 0))) return false
+    if (minChapters > 0 && Math.max(n.chapter_count || 0, n.total_chapters || 0) < minChapters) return false
+    if (authorFold && n._authorFold !== authorFold) return false
+    if (genreTargets && ![...genreTargets].some(k => n._genres.has(k))) return false
+    if (tagFold) {
+      const hitTag = n._tags?.has(tagFold) || (tagSlug && n._tags?.has(tagSlug))
+      const hitGenreFallback = !hitTag && n._genres.has(tagFold)
+      if (!hitTag && !hitGenreFallback) return false
+    }
+    if (q && !n._search.includes(q) && !(qSlug && n.slug.includes(qSlug))) return false
+    return true
+  })
+
+  const total = matched.length
+  if (total < 2) return { total, genres: [], tags: [], authors: [] }
+
+  const genreCounts = new Map()
+  const tagCounts = new Map()
+  const authorCounts = new Map()
+
+  for (const n of matched) {
+    const seenG = new Set()
+    for (const g of n._genreLabels || []) {
+      const k = foldText(g)
+      if (!k || seenG.has(k) || (genreTargets && genreTargets.has(k))) continue
+      seenG.add(k)
+      const prev = genreCounts.get(k)
+      genreCounts.set(k, { label: prev?.label || g, count: (prev?.count || 0) + 1 })
+    }
+    const seenT = new Set()
+    for (const t of n._tagLabels || []) {
+      const k = foldText(t)
+      if (!k || seenT.has(k) || (tagFold && k === tagFold)) continue
+      seenT.add(k)
+      const prev = tagCounts.get(k)
+      tagCounts.set(k, { label: prev?.label || t, count: (prev?.count || 0) + 1 })
+    }
+    if (!authorFold && isMeaningfulAuthor(n.author)) {
+      const k = n._authorFold
+      const prev = authorCounts.get(k)
+      authorCounts.set(k, { label: prev?.label || n.author.trim(), count: (prev?.count || 0) + 1 })
+    }
+  }
+
+  const pickNarrowing = (map, max) => [...map.values()]
+    .filter(item => item.count > 0 && item.count < total)
+    .sort((a, b) => (b.count - a.count) || a.label.localeCompare(b.label, 'vi'))
+    .slice(0, max)
+
+  return {
+    total,
+    genres: pickNarrowing(genreCounts, maxGenres),
+    tags: pickNarrowing(tagCounts, maxTags),
+    authors: pickNarrowing(authorCounts, maxAuthors).filter(a => a.count >= 2),
   }
 }
 

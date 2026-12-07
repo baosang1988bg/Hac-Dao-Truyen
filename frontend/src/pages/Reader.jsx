@@ -8,12 +8,17 @@ import ChapterComments from '../components/ChapterComments'
 import Modal from '../components/ui/Modal'
 import ReaderSettingsPanel from '../components/ReaderSettingsPanel'
 import ReaderChapterDrawer from '../components/ReaderChapterDrawer'
+import PagedBookSpread from '../components/PagedBookSpread'
 import InlineGlossaryModal from '../components/InlineGlossaryModal'
 import ReplacementsManagerModal from '../components/ReplacementsManagerModal'
 import { getReplacements, saveReplacement, removeReplacement, applyReplacements, mergeReplacementRules, mergeImportedRules, writeReplacements } from '../utils/readerReplacements'
 import useReaderSettings, { THEMES } from '../hooks/useReaderSettings'
+import useBackOverlay from '../hooks/useBackOverlay'
 import useRealReadTracking from '../hooks/useRealReadTracking'
 import { clearBootTheme } from '../utils/bootTheme'
+import { ensureReaderFonts } from '../utils/readerFonts'
+import { formatReaderCopy } from '../utils/copyAttribution'
+import { polishVietnameseJustify, isCjkOnlyLine } from '../utils/typography'
 import { customThemeStyle } from '../utils/contrast'
 import { contentScrollRatio } from '../utils/readTracking'
 import { fetchPublicReplacements, fetchEditions } from '../engagementApi'
@@ -381,10 +386,24 @@ ReaderNavBar.propTypes = {
 }
 
 /**
- * Bộ component cho ReactMarkdown — tạo lại CHỈ khi ngày đăng chương đổi, để
- * ReactMarkdown không phải dựng lại cây mỗi lần Reader render.
+ * Bộ component cho ReactMarkdown — tạo lại CHỈ khi ngày đăng chương hoặc chế độ căn đều đổi,
+ * để ReactMarkdown không phải dựng lại cây mỗi lần Reader render.
+ * - Dòng phụ đề thuần chữ Hán → gắn class `.reader-p--cjk-sub` + `data-noread="1"` để TTS bỏ qua.
+ * - Khi căn đều (justify) → gắn `&nbsp;` tinh tế (polishVietnameseJustify) giảm chữ mồ côi.
  */
-function makeMarkdownComponents(chapterDate) {
+function extractPlainText(children) {
+  if (typeof children === 'string') return children
+  if (Array.isArray(children)) return children.map(extractPlainText).join('')
+  return ''
+}
+
+function applyJustifyPolish(children) {
+  if (typeof children === 'string') return polishVietnameseJustify(children)
+  if (Array.isArray(children)) return children.map(c => (typeof c === 'string' ? polishVietnameseJustify(c) : c))
+  return children
+}
+
+function makeMarkdownComponents(chapterDate, justifyPolish = false) {
   return {
     // Style ở novel-reader.css (.reader-h1 / .reader-p / .reader-hr).
     h1: ({ node: _node, ...props }) => (
@@ -397,7 +416,17 @@ function makeMarkdownComponents(chapterDate) {
         )}
       </div>
     ),
-    p: ({ node: _node, ...props }) => <p className="reader-p" {...props} />,
+    p: ({ node: _node, children, ...props }) => {
+      const plain = extractPlainText(children)
+      if (isCjkOnlyLine(plain)) {
+        return <p className="reader-p reader-p--cjk-sub" data-noread="1" lang="zh-Hans" {...props}>{children}</p>
+      }
+      return (
+        <p className="reader-p" {...props}>
+          {justifyPolish ? applyJustifyPolish(children) : children}
+        </p>
+      )
+    },
     hr: ({ node: _node, ...props }) => <hr className="reader-hr" {...props} />,
   }
 }
@@ -442,7 +471,11 @@ export default function Reader() {
   }, [slug])
 
   // Nền tạm theo theme đọc do index.html đặt (chống nháy) — Reader đã tự tô nền.
-  useEffect(() => { clearBootTheme() }, [])
+  // Tải lười font đọc (Literata / Noto Serif) chỉ khi thực sự mở Reader.
+  useEffect(() => {
+    clearBootTheme()
+    ensureReaderFonts()
+  }, [])
 
   // Quy tắc sửa name công khai: tải nền 1 lần / truyện (cache trong bộ nhớ).
   useEffect(() => {
@@ -921,13 +954,38 @@ export default function Reader() {
   const prevChapter = currentChapterIndex > 0 ? chapters[currentChapterIndex - 1] : null
   const nextChapter = currentChapterIndex !== -1 && currentChapterIndex < chapters.length - 1 ? chapters[currentChapterIndex + 1] : null
 
-  // ── Lượt đọc thật: ≥ min_seconds tab hiển thị + cuộn ≥ 80% nội dung chương ──
+  const isPagedMode = settings.readMode === 'paged'
+  const pagedRatioRef = useRef(0)
+  const chapterLoadStartRef = useRef(typeof performance !== 'undefined' ? performance.now() : 0)
+  const readerReadySentRef = useRef('')
+
+  useEffect(() => {
+    chapterLoadStartRef.current = typeof performance !== 'undefined' ? performance.now() : 0
+  }, [contentUrl])
+
+  useEffect(() => {
+    if (!ready || readerReadySentRef.current === contentUrl) return
+    readerReadySentRef.current = contentUrl
+    const ms = typeof performance !== 'undefined'
+      ? Math.max(0, Math.round(performance.now() - chapterLoadStartRef.current))
+      : 0
+    trackEvent('reader_ready', { novel_slug: slug, ms, read_mode: isPagedMode ? 'paged' : 'scroll' })
+  }, [ready, contentUrl, slug, isPagedMode])
+
+  // Bấm nút Back trên điện thoại → đóng Drawer mục lục / Tuỳ chỉnh thay vì thoát chương.
+  const closeToc = useCallback(() => setShowToc(false), [])
+  const closeSettings = useCallback(() => setShowSettings(false), [])
+  useBackOverlay(showToc, closeToc, 'reader-toc')
+  useBackOverlay(showSettings, closeSettings, 'reader-settings')
+
+  // ── Lượt đọc thật: ≥ min_seconds tab hiển thị + cuộn ≥ 80% (hoặc tới trang cuối ở chế độ lật trang) ──
   const getContentRatio = useCallback(() => {
+    if (isPagedMode) return pagedRatioRef.current
     const el = contentRef.current
     if (!el) return 0
     const r = el.getBoundingClientRect()
     return contentScrollRatio(r.top, r.height, window.innerHeight)
-  }, [])
+  }, [isPagedMode])
   useRealReadTracking({
     slug,
     chapterKey: chapter,
@@ -996,6 +1054,7 @@ export default function Reader() {
   }, [ready, slug, chapter])
 
   useEffect(() => {
+    if (isPagedMode) return undefined
     const handleKey = (e) => {
       if (shouldIgnoreKey(e)) return
       if (e.key === 'ArrowRight') goNext('key')
@@ -1003,7 +1062,7 @@ export default function Reader() {
     }
     window.addEventListener('keydown', handleKey)
     return () => window.removeEventListener('keydown', handleKey)
-  }, [goNext, goPrev])
+  }, [goNext, goPrev, isPagedMode])
 
   // ── Prefetch chương kế tiếp khi rảnh → bấm "Tiếp" hiện tức thì ───────────
   useEffect(() => {
@@ -1132,7 +1191,7 @@ export default function Reader() {
   const startTts = useCallback((startParagraph) => {
     trackEvent('tts_start', { novel_slug: slug, tts_rate: settings.ttsRate, has_custom_voice: Boolean(settings.ttsVoice) })
     const opts = { voiceName: settings.ttsVoice, rate: settings.ttsRate }
-    const texts = Array.from(chapterParagraphs(contentRef.current), n => n.textContent || '')
+    const texts = Array.from(chapterParagraphs(contentRef.current), n => (n.dataset?.noread === '1' ? '' : (n.textContent || '')))
     if (!texts.length) {
       ttsChapterStartRef.current = Date.now()
       ttsPlay(stripMarkdown(content), opts) // không có `.reader-p` (định dạng lạ) → đọc thô như trước
@@ -1343,8 +1402,32 @@ export default function Reader() {
   const readerLineHeight = Math.max(settings.lineHeight, 1.5)
 
   // ReactMarkdown parse lại toàn bộ chương mỗi lần render → memo theo nội dung
-  // + ngày đăng; components ổn định theo ngày đăng.
-  const markdownComponents = useMemo(() => makeMarkdownComponents(currentChapterDate), [currentChapterDate])
+  // + ngày đăng + chế độ căn đều; components ổn định theo ngày đăng.
+  const justifyPolish = settings.textAlign === 'justify' || isPagedMode
+  const markdownComponents = useMemo(
+    () => makeMarkdownComponents(currentChapterDate, justifyPolish),
+    [currentChapterDate, justifyPolish],
+  )
+
+  const handleCopy = useCallback((e) => {
+    if (typeof window === 'undefined' || !e.clipboardData) return
+    const sel = window.getSelection()
+    const raw = sel ? sel.toString() : ''
+    if (!raw) return
+    const formatted = formatReaderCopy(raw, { novelTitle, chapterLabel })
+    if (formatted !== raw) {
+      e.preventDefault()
+      e.clipboardData.setData('text/plain', formatted)
+    }
+  }, [novelTitle, chapterLabel])
+
+  const handlePagedChange = useCallback((pageIdx, totalPgs) => {
+    const ratio = totalPgs <= 1 ? 1 : (pageIdx + 1) / totalPgs
+    pagedRatioRef.current = ratio
+    if (progressBarRef.current) progressBarRef.current.style.transform = `scaleX(${ratio})`
+    readTrackerRef.current?.progress(ratio)
+    if (pageIdx >= totalPgs - 1 && readyRef.current) markReadRef.current()
+  }, [])
   const handleSelection = useCallback(() => {
     if (typeof window === 'undefined') return
     const sel = window.getSelection()
@@ -1470,9 +1553,17 @@ export default function Reader() {
     onStopTts: ttsStop,
   }
 
+  const typographyStyle = useMemo(() => ({
+    fontSize: `${settings.fontSize}px`,
+    fontFamily: settings.fontFamily,
+    lineHeight: readerLineHeight,
+    '--reader-align': settings.textAlign || 'left',
+    '--reader-p-gap': `${settings.paragraphSpacing ?? 1.0}em`,
+  }), [settings.fontSize, settings.fontFamily, readerLineHeight, settings.textAlign, settings.paragraphSpacing])
+
   return (
     <div
-      className={`reader-root reader--${themeId}`}
+      className={`reader-root reader--${themeId}${isPagedMode ? ' reader-root--paged' : ''}`}
       style={rootStyle}
     >
       {/* Thanh tiến độ đọc (3px, trên cùng) — cập nhật qua ref + rAF */}
@@ -1484,70 +1575,93 @@ export default function Reader() {
           <ReaderNavBar position="top" {...navProps} />
         </div>
 
-        <div
-          ref={contentRef}
-          className="reader-content"
-          onClick={handleContentClick}
-          onDoubleClick={handleDoubleClick}
-          onMouseUp={handleSelection}
-          onTouchEnd={handleSelection}
-          style={{
-            fontSize: `${settings.fontSize}px`,
-            fontFamily: settings.fontFamily,
-            lineHeight: readerLineHeight,
-            '--reader-align': settings.textAlign || 'left',
-            '--reader-p-gap': `${settings.paragraphSpacing ?? 1.0}em`,
-          }}
-        >
-          {/* key theo chương → mỗi lần đổi chương (hoặc skeleton → nội dung)
-              khối mới được mount lại và mờ dần vào (.reader-fade, chỉ opacity). */}
-          {loadError ? (
-            <div key={`err:${contentUrl}`} className="hd-error-block reader-fade" role="alert">
-              <AlertTriangle size={32} aria-hidden="true" style={{ opacity: 0.7 }} />
-              <div className="hd-error-block__title">Không tải được chương</div>
-              <div className="hd-error-block__desc">
-                {loadError?.response?.status === 404
-                  ? 'Chương này chưa sẵn sàng hoặc không tồn tại.'
-                  : 'Nội dung chưa sẵn sàng hoặc lỗi kết nối. Vui lòng thử lại.'}
-              </div>
-              <div className="hd-error-block__actions">
-                <button type="button" className="btn btn-primary" onClick={retryLoad}>
-                  <RefreshCw size={16} aria-hidden="true" /> Thử lại
-                </button>
-                <Link to={`/novel/${slug}`} className="btn btn-secondary">Về mục lục</Link>
-              </div>
-              {/* ?ban trỏ tới bản dịch không tồn tại/đã ẩn (404) → mời đọc bản mặc định. */}
-              {ban && loadError?.response?.status === 404 && (
+        {ready && isPagedMode ? (
+          <PagedBookSpread
+            slug={slug}
+            coverUrl={novel?.cover_url || ''}
+            novelTitle={novelTitle}
+            chapterLabel={chapterLabel}
+            contentKey={contentUrl}
+            hasPrevChapter={Boolean(prevChapter)}
+            hasNextChapter={Boolean(nextChapter)}
+            onPrevChapter={goPrev}
+            onNextChapter={goNext}
+            onPageChange={handlePagedChange}
+            onContentClick={handleContentClick}
+            onDoubleClick={handleDoubleClick}
+            onMouseUp={handleSelection}
+            onTouchEnd={handleSelection}
+            onCopy={handleCopy}
+            contentRef={contentRef}
+            activeParagraph={tts.paragraph}
+            typographyStyle={typographyStyle}
+            disabled={showSettings || showToc || isInlineGlossaryOpen || isReplacementsManagerOpen}
+          >
+            {renderedContent}
+          </PagedBookSpread>
+        ) : (
+          <div
+            ref={contentRef}
+            className="reader-content"
+            onClick={handleContentClick}
+            onDoubleClick={handleDoubleClick}
+            onMouseUp={handleSelection}
+            onTouchEnd={handleSelection}
+            onCopy={handleCopy}
+            style={typographyStyle}
+          >
+            {/* key theo chương → mỗi lần đổi chương (hoặc skeleton → nội dung)
+                khối mới được mount lại và mờ dần vào (.reader-fade, chỉ opacity). */}
+            {loadError ? (
+              <div key={`err:${contentUrl}`} className="hd-error-block reader-fade" role="alert">
+                <AlertTriangle size={32} aria-hidden="true" style={{ opacity: 0.7 }} />
+                <div className="hd-error-block__title">Không tải được chương</div>
+                <div className="hd-error-block__desc">
+                  {loadError?.response?.status === 404
+                    ? 'Chương này chưa sẵn sàng hoặc không tồn tại.'
+                    : loadError?.response?.status === 429
+                      ? 'Bạn lật chương hơi nhanh — chờ vài giây rồi bấm Thử lại nhé.'
+                      : 'Nội dung chưa sẵn sàng hoặc lỗi kết nối. Vui lòng thử lại.'}
+                </div>
                 <div className="hd-error-block__actions">
-                  <Link to={`/novel/${slug}/read/${encodeURIComponent(chapter)}`} className="btn btn-secondary">
-                    Đọc bản dịch mặc định
-                  </Link>
+                  <button type="button" className="btn btn-primary" onClick={retryLoad}>
+                    <RefreshCw size={16} aria-hidden="true" /> Thử lại
+                  </button>
+                  <Link to={`/novel/${slug}`} className="btn btn-secondary">Về mục lục</Link>
                 </div>
-              )}
-            </div>
-          ) : loading ? (
-            <div key={`skel:${contentUrl}`} className="reader-fade">
-              <ChapterSkeleton />
-            </div>
-          ) : (
-            <div key={`doc:${contentUrl}`} className="reader-fade">
-              {renderedContent}
-              {appendedChapters.map(ch => (
-                <div key={ch.key} className="reader-inf-chapter">
-                  <div className="reader-inf-divider">{ch.title}</div>
-                  <ReactMarkdown components={makeMarkdownComponents(ch.date)}>
-                    {applyReplacements(ch.content, effectiveRules)}
-                  </ReactMarkdown>
-                </div>
-              ))}
-              {settings.infiniteScroll && nextInfChapter && (
-                <div ref={infSentinelRef} className="reader-inf-sentinel" aria-live="polite">
-                  {infLoading && <><Loader2 size={15} className="spin" /> Đang tải chương kế tiếp...</>}
-                </div>
-              )}
-            </div>
-          )}
-        </div>
+                {/* ?ban trỏ tới bản dịch không tồn tại/đã ẩn (404) → mời đọc bản mặc định. */}
+                {ban && loadError?.response?.status === 404 && (
+                  <div className="hd-error-block__actions">
+                    <Link to={`/novel/${slug}/read/${encodeURIComponent(chapter)}`} className="btn btn-secondary">
+                      Đọc bản dịch mặc định
+                    </Link>
+                  </div>
+                )}
+              </div>
+            ) : loading ? (
+              <div key={`skel:${contentUrl}`} className="reader-fade">
+                <ChapterSkeleton />
+              </div>
+            ) : (
+              <div key={`doc:${contentUrl}`} className="reader-fade">
+                {renderedContent}
+                {appendedChapters.map(ch => (
+                  <div key={ch.key} className="reader-inf-chapter">
+                    <div className="reader-inf-divider">{ch.title}</div>
+                    <ReactMarkdown components={makeMarkdownComponents(ch.date, justifyPolish)}>
+                      {applyReplacements(ch.content, effectiveRules)}
+                    </ReactMarkdown>
+                  </div>
+                ))}
+                {settings.infiniteScroll && nextInfChapter && (
+                  <div ref={infSentinelRef} className="reader-inf-sentinel" aria-live="polite">
+                    {infLoading && <><Loader2 size={15} className="spin" /> Đang tải chương kế tiếp...</>}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        )}
 
         {/* Bình luận theo chương — dưới nội dung, trước thanh điều hướng */}
         {ready && <ChapterComments slug={slug} chapter={chapter} />}

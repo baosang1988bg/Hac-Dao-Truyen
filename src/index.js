@@ -395,6 +395,31 @@ function chapterLabelFromParam(raw) {
   return cleaned.slice(0, 120) || 'Chương';
 }
 
+function buildNovelSsrHtml({ novel, slug, name, description, canonical, novelUrl, chapterParam, chapterLabel, image }) {
+  const genres = novel.genre ? splitGenres(novel.genre).slice(0, 6) : [];
+  const author = novel.author ? String(novel.author).slice(0, 120) : '';
+  const orig = novel.original_title ? String(novel.original_title).slice(0, 200) : '';
+  const ratingText = novel.rating_count > 0
+    ? `${Math.round((novel.rating_sum / novel.rating_count) * 10) / 10}/5 (${novel.rating_count} đánh giá)`
+    : '';
+  const parts = [
+    '<article class="hd-ssr">',
+    `<nav aria-label="Breadcrumb"><a href="/">Trang chủ</a> › <a href="${escapeHtmlAttr(novelUrl)}">${escapeHtmlAttr(name)}</a>${chapterParam ? ` › <span>${escapeHtmlAttr(chapterLabel)}</span>` : ''}</nav>`,
+    image ? `<img src="${escapeHtmlAttr(image)}" alt="${escapeHtmlAttr(name)}" />` : '',
+    `<h1>${escapeHtmlAttr(chapterParam ? `${chapterLabel} — ${name}` : name)}</h1>`,
+    orig ? `<p>${escapeHtmlAttr(orig)}</p>` : '',
+    author || genres.length || ratingText
+      ? `<p>${[author ? `Tác giả: ${escapeHtmlAttr(author)}` : '', genres.length ? `Thể loại: ${genres.map(escapeHtmlAttr).join(', ')}` : '', ratingText ? `Đánh giá: ${escapeHtmlAttr(ratingText)}` : ''].filter(Boolean).join(' · ')}</p>`
+      : '',
+    `<p>${escapeHtmlAttr(description)}</p>`,
+    chapterParam
+      ? `<p><a href="${escapeHtmlAttr(novelUrl)}">Về mục lục ${escapeHtmlAttr(name)}</a> · <a href="${escapeHtmlAttr(canonical)}">Đọc ${escapeHtmlAttr(chapterLabel)}</a></p>`
+      : `<p><a href="${escapeHtmlAttr(`${novelUrl}/read/1`)}">Đọc từ chương 1</a></p>`,
+    '</article>',
+  ];
+  return parts.filter(Boolean).join('');
+}
+
 async function injectNovelSeo(indexRes, url, env) {
   // Trang "/" do Static Assets phục vụ thẳng (không qua Worker) → JSON-LD
   // WebSite + SearchAction nằm tĩnh trong frontend/index.html.
@@ -477,6 +502,9 @@ async function injectNovelSeo(indexRes, url, env) {
       `<meta name="twitter:card" content="${image ? 'summary_large_image' : 'summary'}" />`,
       ...ldBlocks,
     ].filter(Boolean).join('\n    ');
+    const ssrHtml = buildNovelSsrHtml({
+      novel, slug, name, description, canonical, novelUrl, chapterParam, chapterLabel, image,
+    });
     const drop = { element(el) { el.remove(); } };
     return new HTMLRewriter()
       // setInnerContent mặc định escape text (html: false) — an toàn với tên truyện bất kỳ.
@@ -488,6 +516,7 @@ async function injectNovelSeo(indexRes, url, env) {
       .on('meta[name^="twitter:"]', drop)
       .on('link[rel="canonical"]', drop)
       .on('head', { element(el) { el.append(metas, { html: true }); } })
+      .on('#root', { element(el) { el.prepend(ssrHtml, { html: true }); } })
       .transform(indexRes);
   } catch (err) {
     console.warn('SEO inject failed:', err && err.message ? err.message : err);
@@ -688,17 +717,22 @@ async function handleApi(request, url, env, ctx) {
     return cachedJsonResponse(request, ctx, 300, () => getNovel(env, novelMatch[1], request, ctx), { sMaxAge: 900 });
   }
 
-  // GET /api/novels/:slug/epub — tải EPUB đã build (có rate-limit riêng chống kéo hàng loạt 28k file)
+  // GET|HEAD /api/novels/:slug/epub — tải EPUB đã build (hỗ trợ HTTP Range 206 cho trình đọc stream từng chương).
+  // Tải nguyên cuốn hoặc lát > 512 KB dùng hạn mức EPUB chặt; HEAD / Range nhỏ ≤ 512 KB dùng hạn mức đọc chương.
   const epubMatch = path.match(/^\/api\/novels\/([^/]+)\/epub$/);
-  if (epubMatch && method === 'GET') {
-    if (!(await allowEpubRequest(request, env))) {
+  if (epubMatch && (method === 'GET' || method === 'HEAD')) {
+    const isBoundedRange = method === 'HEAD' || isSmallEpubRangeHeader(request.headers.get('Range'));
+    const allowed = isBoundedRange
+      ? await allowChapterReadRequest(request, env)
+      : await allowEpubRequest(request, env);
+    if (!allowed) {
       return jsonResponse(
         { error: 'Bạn đang tải EPUB quá nhanh, vui lòng thử lại sau ít phút.' },
         429,
         { 'Retry-After': '60', 'Cache-Control': 'no-store' },
       );
     }
-    return getEpub(env, epubMatch[1], ctx);
+    return getEpub(env, epubMatch[1], ctx, request);
   }
 
   // POST /api/novels/:slug/read-start — xin token lượt đọc (không ghi D1)
@@ -2861,20 +2895,104 @@ async function getNovel(env, slug, request, ctx) {
 const EPUB_EDGE_CACHE_MAX_BYTES = 20 * 1024 * 1024;
 const EPUB_EDGE_CACHE_TTL_S = 7 * 24 * 3600;
 
-function epubResponse(body, slug, extraHeaders = {}) {
+// Ngưỡng lát Range đọc chương (≤ 512 KB) được tính vào hạn mức đọc chương thay vì tải nguyên cuốn.
+const EPUB_SMALL_RANGE_MAX_BYTES = 512 * 1024;
+
+function parseHttpRange(rangeHeader, totalSize) {
+  if (!rangeHeader || typeof rangeHeader !== 'string') return null;
+  const m = rangeHeader.trim().match(/^bytes=(\d*)-(\d*)$/i);
+  if (!m) return { invalid: true };
+  const [, startStr, endStr] = m;
+  if (!Number.isSafeInteger(totalSize) || totalSize <= 0) return { invalid: true };
+  let start;
+  let end;
+  if (startStr === '' && endStr === '') return { invalid: true };
+  if (startStr === '') {
+    const suffix = Number(endStr);
+    if (!Number.isSafeInteger(suffix) || suffix <= 0) return { invalid: true };
+    start = Math.max(0, totalSize - suffix);
+    end = totalSize - 1;
+  } else {
+    start = Number(startStr);
+    if (!Number.isSafeInteger(start) || start < 0 || start >= totalSize) return { invalid: true };
+    if (endStr === '') {
+      end = totalSize - 1;
+    } else {
+      end = Number(endStr);
+      if (!Number.isSafeInteger(end) || end < start) return { invalid: true };
+      end = Math.min(end, totalSize - 1);
+    }
+  }
+  return { start, end, length: end - start + 1 };
+}
+
+function isSmallEpubRangeHeader(rangeHeader) {
+  if (!rangeHeader || typeof rangeHeader !== 'string') return false;
+  const m = rangeHeader.trim().match(/^bytes=(\d*)-(\d*)$/i);
+  if (!m) return false;
+  const [, startStr, endStr] = m;
+  if (startStr === '' && endStr !== '') {
+    const suffix = Number(endStr);
+    return Number.isSafeInteger(suffix) && suffix > 0 && suffix <= EPUB_SMALL_RANGE_MAX_BYTES;
+  }
+  if (startStr !== '' && endStr !== '') {
+    const s = Number(startStr);
+    const e = Number(endStr);
+    return Number.isSafeInteger(s) && Number.isSafeInteger(e) && e >= s && (e - s + 1) <= EPUB_SMALL_RANGE_MAX_BYTES;
+  }
+  return false;
+}
+
+function epubResponse(body, slug, extraHeaders = {}, status = 200) {
   return new Response(body, {
-    status: 200,
+    status,
     headers: {
       'Content-Type': 'application/epub+zip',
       'Content-Disposition': `inline; filename="${slug}.epub"`,
+      'Accept-Ranges': 'bytes',
       'Access-Control-Allow-Origin': '*',
+      'Access-Control-Expose-Headers': 'Accept-Ranges, Content-Range, Content-Length',
       'Cache-Control': 'public, max-age=86400',
       ...extraHeaders,
     },
   });
 }
 
-async function getEpub(env, slug, ctx) {
+function rangeNotSatisfiable(totalSize) {
+  return new Response(null, {
+    status: 416,
+    headers: {
+      'Content-Range': `bytes */${totalSize}`,
+      'Accept-Ranges': 'bytes',
+      'Access-Control-Allow-Origin': '*',
+      'Access-Control-Expose-Headers': 'Accept-Ranges, Content-Range, Content-Length',
+      'Cache-Control': 'no-store',
+    },
+  });
+}
+
+async function sliceBufferResponse(arrayBuffer, slug, rangeHeader, isHead, extraHeaders = {}) {
+  const totalSize = arrayBuffer.byteLength;
+  if (isHead) {
+    return epubResponse(null, slug, { ...extraHeaders, 'Content-Length': String(totalSize) }, 200);
+  }
+  if (rangeHeader) {
+    const parsed = parseHttpRange(rangeHeader, totalSize);
+    if (!parsed || parsed.invalid) return rangeNotSatisfiable(totalSize);
+    const slice = arrayBuffer.slice(parsed.start, parsed.end + 1);
+    return epubResponse(slice, slug, {
+      ...extraHeaders,
+      'Content-Range': `bytes ${parsed.start}-${parsed.end}/${totalSize}`,
+      'Content-Length': String(parsed.length),
+    }, 206);
+  }
+  return epubResponse(arrayBuffer, slug, { ...extraHeaders, 'Content-Length': String(totalSize) }, 200);
+}
+
+async function getEpub(env, slug, ctx, request = null) {
+  const isHead = request?.method === 'HEAD';
+  const rangeHeader = request?.headers?.get('Range') || '';
+
   // 1. Kiểm tra drive_file_id từ Google Drive Library trong D1
   const novel = await env.DB.prepare(`SELECT drive_file_id, published FROM novels WHERE slug = ?`).bind(slug).first();
   // F03: truyện bị gỡ không được tiếp tục trả EPUB qua Drive/R2 fallback nào.
@@ -2886,21 +3004,39 @@ async function getEpub(env, slug, ctx) {
     if (cache) {
       try {
         const hit = await cache.match(cacheKey);
-        if (hit?.body) {
-          const len = hit.headers.get('Content-Length');
-          return epubResponse(hit.body, slug, { 'X-Worker-Cache': 'HIT', ...(len ? { 'Content-Length': len } : {}) });
+        if (hit) {
+          const len = Number(hit.headers.get('Content-Length'));
+          if (isHead && Number.isSafeInteger(len) && len > 0) {
+            return epubResponse(null, slug, { 'X-Worker-Cache': 'HIT', 'Content-Length': String(len) });
+          }
+          if (hit.body) {
+            if (rangeHeader) {
+              const buf = await hit.arrayBuffer();
+              return sliceBufferResponse(buf, slug, rangeHeader, false, { 'X-Worker-Cache': 'HIT' });
+            }
+            return epubResponse(hit.body, slug, { 'X-Worker-Cache': 'HIT', ...(len ? { 'Content-Length': String(len) } : {}) });
+          }
         }
       } catch { /* cache lỗi → tải từ Drive */ }
     }
     const driveUrl = `https://drive.usercontent.google.com/download?id=${novel.drive_file_id}&export=download&confirm=t`;
     try {
-      const driveRes = await fetch(driveUrl, { redirect: 'follow' });
-      if (driveRes.ok && driveRes.body) {
+      const fetchOpts = { redirect: 'follow' };
+      if (rangeHeader) fetchOpts.headers = { Range: rangeHeader };
+      const driveRes = await fetch(driveUrl, fetchOpts);
+      if ((driveRes.ok || driveRes.status === 206) && (driveRes.body || isHead)) {
         const len = Number(driveRes.headers.get('Content-Length'));
         const sizeHeader = Number.isSafeInteger(len) && len > 0 ? { 'Content-Length': String(len) } : {};
+        const contentRange = driveRes.headers.get('Content-Range');
         // Drive trả trang HTML (cảnh báo virus/quá hạn mức) với status 200 → không cache.
         const isHtml = /text\/html/i.test(driveRes.headers.get('Content-Type') || '');
-        if (cache && !isHtml && sizeHeader['Content-Length'] && len <= EPUB_EDGE_CACHE_MAX_BYTES) {
+        if (driveRes.status === 206 && contentRange && !isHtml) {
+          return epubResponse(isHead ? null : driveRes.body, slug, {
+            'Content-Range': contentRange,
+            ...sizeHeader,
+          }, 206);
+        }
+        if (cache && !isHtml && !rangeHeader && !isHead && sizeHeader['Content-Length'] && len <= EPUB_EDGE_CACHE_MAX_BYTES) {
           const [toClient, toCache] = driveRes.body.tee();
           const put = cache.put(cacheKey, new Response(toCache, {
             headers: {
@@ -2912,25 +3048,45 @@ async function getEpub(env, slug, ctx) {
           if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(put);
           return epubResponse(toClient, slug, { 'X-Worker-Cache': 'MISS', ...sizeHeader });
         }
-        return epubResponse(driveRes.body, slug, sizeHeader);
+        if (rangeHeader && !isHtml) {
+          const buf = await driveRes.arrayBuffer();
+          return sliceBufferResponse(buf, slug, rangeHeader, isHead);
+        }
+        return epubResponse(isHead ? null : driveRes.body, slug, sizeHeader);
       }
     } catch { /* fallback to R2 */ }
   }
 
-  // 2. Fallback: EPUB từ R2 key "<slug>/book.epub"
-  const obj = await env.CHAPTERS.get(`${slug}/book.epub`);
+  // 2. Fallback: EPUB từ R2 key "<slug>/book.epub" — hỗ trợ HEAD + HTTP Range (206) gốc từ R2
+  const r2Key = `${slug}/book.epub`;
+  if (isHead || rangeHeader) {
+    const headObj = typeof env.CHAPTERS?.head === 'function' ? await env.CHAPTERS.head(r2Key) : null;
+    if (isHead) {
+      if (!headObj) return jsonResponse({ error: 'EPUB chưa có cho truyện này.' }, 404);
+      return epubResponse(null, slug, { 'Content-Length': String(headObj.size) }, 200);
+    }
+    if (headObj) {
+      const parsed = parseHttpRange(rangeHeader, headObj.size);
+      if (!parsed || parsed.invalid) return rangeNotSatisfiable(headObj.size);
+      const rangedObj = await env.CHAPTERS.get(r2Key, { range: { offset: parsed.start, length: parsed.length } });
+      if (!rangedObj) return jsonResponse({ error: 'EPUB chưa có cho truyện này.' }, 404);
+      return epubResponse(rangedObj.body, slug, {
+        'Content-Range': `bytes ${parsed.start}-${parsed.end}/${headObj.size}`,
+        'Content-Length': String(parsed.length),
+      }, 206);
+    }
+  }
+
+  const obj = await env.CHAPTERS.get(r2Key);
   if (!obj) {
     return jsonResponse({ error: 'EPUB chưa có cho truyện này.' }, 404);
   }
-  return new Response(obj.body, {
-    status: 200,
-    headers: {
-      'Content-Type': 'application/epub+zip',
-      'Content-Disposition': `inline; filename="${slug}.epub"`,
-      'Access-Control-Allow-Origin': '*',
-      'Cache-Control': 'public, max-age=86400',
-    },
-  });
+  const sizeHeaders = Number.isSafeInteger(obj.size) && obj.size >= 0 ? { 'Content-Length': String(obj.size) } : {};
+  if (rangeHeader) {
+    const buf = await obj.arrayBuffer();
+    return sliceBufferResponse(buf, slug, rangeHeader, false);
+  }
+  return epubResponse(obj.body, slug, sizeHeaders, 200);
 }
 function catalogChapterNumber(item) {
   const raw = item?.chapter_number ?? item?.number;

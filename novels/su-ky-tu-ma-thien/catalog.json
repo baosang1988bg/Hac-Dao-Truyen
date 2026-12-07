@@ -1,0 +1,706 @@
+[
+  {
+    "number": 1,
+    "title": "Chương 1: Cùng bạn đọc",
+    "original_title": "Sử ký Tư Mã Thiên/Cùng bạn đọc",
+    "filename": "Chương 1 - Cùng bạn đọc_VI.md",
+    "url": "https://vi.wikisource.org/wiki/S%E1%BB%AD_k%C3%BD_T%C6%B0_M%C3%A3_Thi%C3%AAn/C%C3%B9ng_b%E1%BA%A1n_%C4%91%E1%BB%8Dc",
+    "original_chapter_number": 1
+  },
+  {
+    "number": 2,
+    "title": "Chương 2: Lược truyện Tư mã Thiên",
+    "original_title": "Sử ký Tư Mã Thiên/Lược truyện Tư Mã Thiên",
+    "filename": "Chương 2 - Lược truyện Tư mã Thiên_VI.md",
+    "url": "https://vi.wikisource.org/wiki/S%E1%BB%AD_k%C3%BD_T%C6%B0_M%C3%A3_Thi%C3%AAn/L%C6%B0%E1%BB%A3c_truy%E1%BB%87n_T%C6%B0_M%C3%A3_Thi%C3%AAn",
+    "original_chapter_number": 2
+  },
+  {
+    "number": 3,
+    "title": "Chương 3: Tự-Tự",
+    "original_title": "Sử ký Tư Mã Thiên/I-1",
+    "filename": "Chương 3 - Tự-Tự_VI.md",
+    "url": "https://vi.wikisource.org/wiki/S%E1%BB%AD_k%C3%BD_T%C6%B0_M%C3%A3_Thi%C3%AAn/I-1",
+    "original_chapter_number": 3
+  },
+  {
+    "number": 4,
+    "title": "Chương 4: Lời bình của Lâm tây Trọng",
+    "original_title": "Sử ký Tư Mã Thiên/I-2",
+    "filename": "Chương 4 - Lời bình của Lâm tây Trọng_VI.md",
+    "url": "https://vi.wikisource.org/wiki/S%E1%BB%AD_k%C3%BD_T%C6%B0_M%C3%A3_Thi%C3%AAn/I-2",
+    "original_chapter_number": 4
+  },
+  {
+    "number": 5,
+    "title": "Chương 5: Tán về bản-kỷ năm đời Đế",
+    "original_title": "Sử ký Tư Mã Thiên/II-1",
+    "filename": "Chương 5 - Tán về bản-kỷ năm đời Đế_VI.md",
+    "url": "https://vi.wikisource.org/wiki/S%E1%BB%AD_k%C3%BD_T%C6%B0_M%C3%A3_Thi%C3%AAn/II-1",
+    "original_chapter_number": 5
+  },
+  {
+    "number": 6,
+    "title": "Chương 6: Lời bình của Lâm Tây Trọng",
+    "original_title": "Sử ký Tư Mã Thiên/II-2",
+    "filename": "Chương 6 - Lời bình của Lâm Tây Trọng_VI.md",
+    "url": "https://vi.wikisource.org/wiki/S%E1%BB%AD_k%C3%BD_T%C6%B0_M%C3%A3_Thi%C3%AAn/II-2",
+    "original_chapter_number": 6
+  },
+  {
+    "number": 7,
+    "title": "Chương 7: Hạng Võ, trong trận Cự-Lộc",
+    "original_title": "Sử ký Tư Mã Thiên/III-1",
+    "filename": "Chương 7 - Hạng Võ, trong trận Cự-Lộc_VI.md",
+    "url": "https://vi.wikisource.org/wiki/S%E1%BB%AD_k%C3%BD_T%C6%B0_M%C3%A3_Thi%C3%AAn/III-1",
+    "original_chapter_number": 7
+  },
+  {
+    "number": 8,
+    "title": "Chương 8: Lời bình của Lâm Tây Trọng",
+    "original_title": "Sử ký Tư Mã Thiên/III-2",
+    "filename": "Chương 8 - Lời bình của Lâm Tây Trọng_VI.md",
+    "url": "https://vi.wikisource.org/wiki/S%E1%BB%AD_k%C3%BD_T%C6%B0_M%C3%A3_Thi%C3%AAn/III-2",
+    "original_chapter_number": 8
+  },
+  {
+    "number": 9,
+    "title": "Chương 9: Biểu sáu Nước",
+    "original_title": "Sử ký Tư Mã Thiên/IV-1",
+    "filename": "Chương 9 - Biểu sáu Nước_VI.md",
+    "url": "https://vi.wikisource.org/wiki/S%E1%BB%AD_k%C3%BD_T%C6%B0_M%C3%A3_Thi%C3%AAn/IV-1",
+    "original_chapter_number": 9
+  },
+  {
+    "number": 10,
+    "title": "Chương 10: Lời bình của Lâm Tây Trọng",
+    "original_title": "Sử ký Tư Mã Thiên/IV-2",
+    "filename": "Chương 10 - Lời bình của Lâm Tây Trọng_VI.md",
+    "url": "https://vi.wikisource.org/wiki/S%E1%BB%AD_k%C3%BD_T%C6%B0_M%C3%A3_Thi%C3%AAn/IV-2",
+    "original_chapter_number": 10
+  },
+  {
+    "number": 11,
+    "title": "Chương 11: Phạm Lãi ba lần dời đổi...",
+    "original_title": "Sử ký Tư Mã Thiên/V-1",
+    "filename": "Chương 11 - Phạm Lãi ba lần dời đổi_VI.md",
+    "url": "https://vi.wikisource.org/wiki/S%E1%BB%AD_k%C3%BD_T%C6%B0_M%C3%A3_Thi%C3%AAn/V-1",
+    "original_chapter_number": 11
+  },
+  {
+    "number": 12,
+    "title": "Chương 12: Lời bình của Lâm Tây Trọng",
+    "original_title": "Sử ký Tư Mã Thiên/V-2",
+    "filename": "Chương 12 - Lời bình của Lâm Tây Trọng_VI.md",
+    "url": "https://vi.wikisource.org/wiki/S%E1%BB%AD_k%C3%BD_T%C6%B0_M%C3%A3_Thi%C3%AAn/V-2",
+    "original_chapter_number": 12
+  },
+  {
+    "number": 13,
+    "title": "Chương 13: Nguyệt Biểu vào khoảng Tần, Sở",
+    "original_title": "Sử ký Tư Mã Thiên/VI-1",
+    "filename": "Chương 13 - Nguyệt Biểu vào khoảng Tần, Sở_VI.md",
+    "url": "https://vi.wikisource.org/wiki/S%E1%BB%AD_k%C3%BD_T%C6%B0_M%C3%A3_Thi%C3%AAn/VI-1",
+    "original_chapter_number": 13
+  },
+  {
+    "number": 14,
+    "title": "Chương 14: Lời bản của kẻ dịch",
+    "original_title": "Sử ký Tư Mã Thiên/VI-2",
+    "filename": "Chương 14 - Lời bản của kẻ dịch_VI.md",
+    "url": "https://vi.wikisource.org/wiki/S%E1%BB%AD_k%C3%BD_T%C6%B0_M%C3%A3_Thi%C3%AAn/VI-2",
+    "original_chapter_number": 14
+  },
+  {
+    "number": 15,
+    "title": "Chương 15: Bữa tiệc Hồng Môn",
+    "original_title": "Sử ký Tư Mã Thiên/VII",
+    "filename": "Chương 15 - Bữa tiệc Hồng Môn_VI.md",
+    "url": "https://vi.wikisource.org/wiki/S%E1%BB%AD_k%C3%BD_T%C6%B0_M%C3%A3_Thi%C3%AAn/VII",
+    "original_chapter_number": 15
+  },
+  {
+    "number": 16,
+    "title": "Chương 16: Niên biểu Chư-Hầu từ khi Hán lên đến giờ",
+    "original_title": "Sử ký Tư Mã Thiên/VIII-1",
+    "filename": "Chương 16 - Niên biểu Chư-Hầu từ khi Hán lên đến giờ_VI.md",
+    "url": "https://vi.wikisource.org/wiki/S%E1%BB%AD_k%C3%BD_T%C6%B0_M%C3%A3_Thi%C3%AAn/VIII-1",
+    "original_chapter_number": 16
+  },
+  {
+    "number": 17,
+    "title": "Chương 17: Lời bình của Lâm Tây Trọng",
+    "original_title": "Sử ký Tư Mã Thiên/VIII-2",
+    "filename": "Chương 17 - Lời bình của Lâm Tây Trọng_VI.md",
+    "url": "https://vi.wikisource.org/wiki/S%E1%BB%AD_k%C3%BD_T%C6%B0_M%C3%A3_Thi%C3%AAn/VIII-2",
+    "original_chapter_number": 17
+  },
+  {
+    "number": 18,
+    "title": "Chương 18: Trận Cát-Hạ",
+    "original_title": "Sử ký Tư Mã Thiên/IX",
+    "filename": "Chương 18 - Trận Cát-Hạ_VI.md",
+    "url": "https://vi.wikisource.org/wiki/S%E1%BB%AD_k%C3%BD_T%C6%B0_M%C3%A3_Thi%C3%AAn/IX",
+    "original_chapter_number": 18
+  },
+  {
+    "number": 19,
+    "title": "Chương 19: Lời tán về Bản-kỷ Hạng-Võ",
+    "original_title": "Sử ký Tư Mã Thiên/X-1",
+    "filename": "Chương 19 - Lời tán về Bản-kỷ Hạng-Võ_VI.md",
+    "url": "https://vi.wikisource.org/wiki/S%E1%BB%AD_k%C3%BD_T%C6%B0_M%C3%A3_Thi%C3%AAn/X-1",
+    "original_chapter_number": 19
+  },
+  {
+    "number": 20,
+    "title": "Chương 20: Lời bình của Lâm Tây Trọng",
+    "original_title": "Sử ký Tư Mã Thiên/X-2",
+    "filename": "Chương 20 - Lời bình của Lâm Tây Trọng_VI.md",
+    "url": "https://vi.wikisource.org/wiki/S%E1%BB%AD_k%C3%BD_T%C6%B0_M%C3%A3_Thi%C3%AAn/X-2",
+    "original_chapter_number": 20
+  },
+  {
+    "number": 21,
+    "title": "Chương 21: Niên biểu các Vương, Hầu, Công-Thần của Cao-Tổ",
+    "original_title": "Sử ký Tư Mã Thiên/XI",
+    "filename": "Chương 21 - Niên biểu các Vương, Hầu, Công-Thần của Cao-Tổ_VI.md",
+    "url": "https://vi.wikisource.org/wiki/S%E1%BB%AD_k%C3%BD_T%C6%B0_M%C3%A3_Thi%C3%AAn/XI",
+    "original_chapter_number": 21
+  },
+  {
+    "number": 22,
+    "title": "Chương 22: Phép Bình-Chuẩn",
+    "original_title": "Sử ký Tư Mã Thiên/XII-1",
+    "filename": "Chương 22 - Phép Bình-Chuẩn_VI.md",
+    "url": "https://vi.wikisource.org/wiki/S%E1%BB%AD_k%C3%BD_T%C6%B0_M%C3%A3_Thi%C3%AAn/XII-1",
+    "original_chapter_number": 22
+  },
+  {
+    "number": 23,
+    "title": "Chương 23: Lời bình của Lâm Tây Trọng",
+    "original_title": "Sử ký Tư Mã Thiên/XII-2",
+    "filename": "Chương 23 - Lời bình của Lâm Tây Trọng_VI.md",
+    "url": "https://vi.wikisource.org/wiki/S%E1%BB%AD_k%C3%BD_T%C6%B0_M%C3%A3_Thi%C3%AAn/XII-2",
+    "original_chapter_number": 23
+  },
+  {
+    "number": 24,
+    "title": "Chương 24: Lời bàn phụ của người dịch",
+    "original_title": "Sử ký Tư Mã Thiên/XII-3",
+    "filename": "Chương 24 - Lời bàn phụ của người dịch_VI.md",
+    "url": "https://vi.wikisource.org/wiki/S%E1%BB%AD_k%C3%BD_T%C6%B0_M%C3%A3_Thi%C3%AAn/XII-3",
+    "original_chapter_number": 24
+  },
+  {
+    "number": 25,
+    "title": "Chương 25: Thế-Gia Thầy Khổng",
+    "original_title": "Sử ký Tư Mã Thiên/XIII",
+    "filename": "Chương 25 - Thế-Gia Thầy Khổng_VI.md",
+    "url": "https://vi.wikisource.org/wiki/S%E1%BB%AD_k%C3%BD_T%C6%B0_M%C3%A3_Thi%C3%AAn/XIII",
+    "original_chapter_number": 25
+  },
+  {
+    "number": 26,
+    "title": "Chương 26: Tán Tiêu Tướng-Quốc",
+    "original_title": "Sử ký Tư Mã Thiên/XIV-1",
+    "filename": "Chương 26 - Tán Tiêu Tướng-Quốc_VI.md",
+    "url": "https://vi.wikisource.org/wiki/S%E1%BB%AD_k%C3%BD_T%C6%B0_M%C3%A3_Thi%C3%AAn/XIV-1",
+    "original_chapter_number": 26
+  },
+  {
+    "number": 27,
+    "title": "Chương 27: Lời bình của Lâm Tây Trọng",
+    "original_title": "Sử ký Tư Mã Thiên/XIV-2",
+    "filename": "Chương 27 - Lời bình của Lâm Tây Trọng_VI.md",
+    "url": "https://vi.wikisource.org/wiki/S%E1%BB%AD_k%C3%BD_T%C6%B0_M%C3%A3_Thi%C3%AAn/XIV-2",
+    "original_chapter_number": 27
+  },
+  {
+    "number": 28,
+    "title": "Chương 28: Tán Tào Tướng-Quốc",
+    "original_title": "Sử ký Tư Mã Thiên/XV-1",
+    "filename": "Chương 28 - Tán Tào Tướng-Quốc_VI.md",
+    "url": "https://vi.wikisource.org/wiki/S%E1%BB%AD_k%C3%BD_T%C6%B0_M%C3%A3_Thi%C3%AAn/XV-1",
+    "original_chapter_number": 28
+  },
+  {
+    "number": 29,
+    "title": "Chương 29: Lời bình của Lâm Tây Trọng",
+    "original_title": "Sử ký Tư Mã Thiên/XV-2",
+    "filename": "Chương 29 - Lời bình của Lâm Tây Trọng_VI.md",
+    "url": "https://vi.wikisource.org/wiki/S%E1%BB%AD_k%C3%BD_T%C6%B0_M%C3%A3_Thi%C3%AAn/XV-2",
+    "original_chapter_number": 29
+  },
+  {
+    "number": 30,
+    "title": "Chương 30: Chu-A-Phu đóng quân ở Tế-Liễu",
+    "original_title": "Sử ký Tư Mã Thiên/XVI-1",
+    "filename": "Chương 30 - Chu-A-Phu đóng quân ở Tế-Liễu_VI.md",
+    "url": "https://vi.wikisource.org/wiki/S%E1%BB%AD_k%C3%BD_T%C6%B0_M%C3%A3_Thi%C3%AAn/XVI-1",
+    "original_chapter_number": 30
+  },
+  {
+    "number": 31,
+    "title": "Chương 31: Lời bình của Lâm Tây Trọng",
+    "original_title": "Sử ký Tư Mã Thiên/XVI-2",
+    "filename": "Chương 31 - Lời bình của Lâm Tây Trọng_VI.md",
+    "url": "https://vi.wikisource.org/wiki/S%E1%BB%AD_k%C3%BD_T%C6%B0_M%C3%A3_Thi%C3%AAn/XVI-2",
+    "original_chapter_number": 31
+  },
+  {
+    "number": 32,
+    "title": "Chương 32: Truyện Bá-Di",
+    "original_title": "Sử ký Tư Mã Thiên/XVII-1",
+    "filename": "Chương 32 - Truyện Bá-Di_VI.md",
+    "url": "https://vi.wikisource.org/wiki/S%E1%BB%AD_k%C3%BD_T%C6%B0_M%C3%A3_Thi%C3%AAn/XVII-1",
+    "original_chapter_number": 32
+  },
+  {
+    "number": 33,
+    "title": "Chương 33: Lời bình của Lâm Tây Trọng",
+    "original_title": "Sử ký Tư Mã Thiên/XVII-2",
+    "filename": "Chương 33 - Lời bình của Lâm Tây Trọng_VI.md",
+    "url": "https://vi.wikisource.org/wiki/S%E1%BB%AD_k%C3%BD_T%C6%B0_M%C3%A3_Thi%C3%AAn/XVII-2",
+    "original_chapter_number": 33
+  },
+  {
+    "number": 34,
+    "title": "Chương 34: Tán Lưu-Hầu",
+    "original_title": "Sử ký Tư Mã Thiên/XVIII-1",
+    "filename": "Chương 34 - Tán Lưu-Hầu_VI.md",
+    "url": "https://vi.wikisource.org/wiki/S%E1%BB%AD_k%C3%BD_T%C6%B0_M%C3%A3_Thi%C3%AAn/XVIII-1",
+    "original_chapter_number": 34
+  },
+  {
+    "number": 35,
+    "title": "Chương 35: Lời bình của Lâm Tây Trọng",
+    "original_title": "Sử ký Tư Mã Thiên/XVIII-2",
+    "filename": "Chương 35 - Lời bình của Lâm Tây Trọng_VI.md",
+    "url": "https://vi.wikisource.org/wiki/S%E1%BB%AD_k%C3%BD_T%C6%B0_M%C3%A3_Thi%C3%AAn/XVIII-2",
+    "original_chapter_number": 35
+  },
+  {
+    "number": 36,
+    "title": "Chương 36: Truyện Quản, Án",
+    "original_title": "Sử ký Tư Mã Thiên/XIX-1",
+    "filename": "Chương 36 - Truyện Quản, Án_VI.md",
+    "url": "https://vi.wikisource.org/wiki/S%E1%BB%AD_k%C3%BD_T%C6%B0_M%C3%A3_Thi%C3%AAn/XIX-1",
+    "original_chapter_number": 36
+  },
+  {
+    "number": 37,
+    "title": "Chương 37: Lời bình của Lâm Tây Trọng",
+    "original_title": "Sử ký Tư Mã Thiên/XIX-2",
+    "filename": "Chương 37 - Lời bình của Lâm Tây Trọng_VI.md",
+    "url": "https://vi.wikisource.org/wiki/S%E1%BB%AD_k%C3%BD_T%C6%B0_M%C3%A3_Thi%C3%AAn/XIX-2",
+    "original_chapter_number": 37
+  },
+  {
+    "number": 38,
+    "title": "Chương 38: Tán Trần Thừa-Tướng",
+    "original_title": "Sử ký Tư Mã Thiên/XX-1",
+    "filename": "Chương 38 - Tán Trần Thừa-Tướng_VI.md",
+    "url": "https://vi.wikisource.org/wiki/S%E1%BB%AD_k%C3%BD_T%C6%B0_M%C3%A3_Thi%C3%AAn/XX-1",
+    "original_chapter_number": 38
+  },
+  {
+    "number": 39,
+    "title": "Chương 39: Lời bình của Lâm Tây Trọng",
+    "original_title": "Sử ký Tư Mã Thiên/XX-2",
+    "filename": "Chương 39 - Lời bình của Lâm Tây Trọng_VI.md",
+    "url": "https://vi.wikisource.org/wiki/S%E1%BB%AD_k%C3%BD_T%C6%B0_M%C3%A3_Thi%C3%AAn/XX-2",
+    "original_chapter_number": 39
+  },
+  {
+    "number": 40,
+    "title": "Chương 40: Lời-Tán về Truyện Ngũ-Tử-Tư",
+    "original_title": "Sử ký Tư Mã Thiên/XXI-1",
+    "filename": "Chương 40 - Lời-Tán về Truyện Ngũ-Tử-Tư_VI.md",
+    "url": "https://vi.wikisource.org/wiki/S%E1%BB%AD_k%C3%BD_T%C6%B0_M%C3%A3_Thi%C3%AAn/XXI-1",
+    "original_chapter_number": 40
+  },
+  {
+    "number": 41,
+    "title": "Chương 41: Lời bình của Lâm Tây Trọng",
+    "original_title": "Sử ký Tư Mã Thiên/XXI-2",
+    "filename": "Chương 41 - Lời bình của Lâm Tây Trọng_VI.md",
+    "url": "https://vi.wikisource.org/wiki/S%E1%BB%AD_k%C3%BD_T%C6%B0_M%C3%A3_Thi%C3%AAn/XXI-2",
+    "original_chapter_number": 41
+  },
+  {
+    "number": 42,
+    "title": "Chương 42: Lời Tán về Truyện Thượng Ưởng",
+    "original_title": "Sử ký Tư Mã Thiên/XXII-1",
+    "filename": "Chương 42 - Lời Tán về Truyện Thượng Ưởng_VI.md",
+    "url": "https://vi.wikisource.org/wiki/S%E1%BB%AD_k%C3%BD_T%C6%B0_M%C3%A3_Thi%C3%AAn/XXII-1",
+    "original_chapter_number": 42
+  },
+  {
+    "number": 43,
+    "title": "Chương 43: Lời bình của Lâm Tây Trọng",
+    "original_title": "Sử ký Tư Mã Thiên/XXII-2",
+    "filename": "Chương 43 - Lời bình của Lâm Tây Trọng_VI.md",
+    "url": "https://vi.wikisource.org/wiki/S%E1%BB%AD_k%C3%BD_T%C6%B0_M%C3%A3_Thi%C3%AAn/XXII-2",
+    "original_chapter_number": 43
+  },
+  {
+    "number": 44,
+    "title": "Chương 44: Tương-Nghi vào làm khách khanh nước Tần",
+    "original_title": "Sử ký Tư Mã Thiên/XXIII-1",
+    "filename": "Chương 44 - Tương-Nghi vào làm khách khanh nước Tần_VI.md",
+    "url": "https://vi.wikisource.org/wiki/S%E1%BB%AD_k%C3%BD_T%C6%B0_M%C3%A3_Thi%C3%AAn/XXIII-1",
+    "original_chapter_number": 44
+  },
+  {
+    "number": 45,
+    "title": "Chương 45: Lời bình của Lâm Tây Trọng",
+    "original_title": "Sử ký Tư Mã Thiên/XXIII-2",
+    "filename": "Chương 45 - Lời bình của Lâm Tây Trọng_VI.md",
+    "url": "https://vi.wikisource.org/wiki/S%E1%BB%AD_k%C3%BD_T%C6%B0_M%C3%A3_Thi%C3%AAn/XXIII-2",
+    "original_chapter_number": 45
+  },
+  {
+    "number": 46,
+    "title": "Chương 46: Mao Toại sang Sở",
+    "original_title": "Sử ký Tư Mã Thiên/XXIV-1",
+    "filename": "Chương 46 - Mao Toại sang Sở_VI.md",
+    "url": "https://vi.wikisource.org/wiki/S%E1%BB%AD_k%C3%BD_T%C6%B0_M%C3%A3_Thi%C3%AAn/XXIV-1",
+    "original_chapter_number": 46
+  },
+  {
+    "number": 47,
+    "title": "Chương 47: Lời bình của Lâm Tây Trọng",
+    "original_title": "Sử ký Tư Mã Thiên/XXIV-2",
+    "filename": "Chương 47 - Lời bình của Lâm Tây Trọng_VI.md",
+    "url": "https://vi.wikisource.org/wiki/S%E1%BB%AD_k%C3%BD_T%C6%B0_M%C3%A3_Thi%C3%AAn/XXIV-2",
+    "original_chapter_number": 47
+  },
+  {
+    "number": 48,
+    "title": "Chương 48: Lời Tán về Truyện Bình-Nguyên-Quân",
+    "original_title": "Sử ký Tư Mã Thiên/XXV-1",
+    "filename": "Chương 48 - Lời Tán về Truyện Bình-Nguyên-Quân_VI.md",
+    "url": "https://vi.wikisource.org/wiki/S%E1%BB%AD_k%C3%BD_T%C6%B0_M%C3%A3_Thi%C3%AAn/XXV-1",
+    "original_chapter_number": 48
+  },
+  {
+    "number": 49,
+    "title": "Chương 49: Lời bình của Lâm Tây Trọng",
+    "original_title": "Sử ký Tư Mã Thiên/XXV-2",
+    "filename": "Chương 49 - Lời bình của Lâm Tây Trọng_VI.md",
+    "url": "https://vi.wikisource.org/wiki/S%E1%BB%AD_k%C3%BD_T%C6%B0_M%C3%A3_Thi%C3%AAn/XXV-2",
+    "original_chapter_number": 49
+  },
+  {
+    "number": 50,
+    "title": "Chương 50: Lời Tán về Truyện Phạm-Thư, Sai Trạch",
+    "original_title": "Sử ký Tư Mã Thiên/XXVI-1",
+    "filename": "Chương 50 - Lời Tán về Truyện Phạm-Thư, Sai Trạch_VI.md",
+    "url": "https://vi.wikisource.org/wiki/S%E1%BB%AD_k%C3%BD_T%C6%B0_M%C3%A3_Thi%C3%AAn/XXVI-1",
+    "original_chapter_number": 50
+  },
+  {
+    "number": 51,
+    "title": "Chương 51: Lời bình của Lâm Tây Trọng",
+    "original_title": "Sử ký Tư Mã Thiên/XXVI-2",
+    "filename": "Chương 51 - Lời bình của Lâm Tây Trọng_VI.md",
+    "url": "https://vi.wikisource.org/wiki/S%E1%BB%AD_k%C3%BD_T%C6%B0_M%C3%A3_Thi%C3%AAn/XXVI-2",
+    "original_chapter_number": 51
+  },
+  {
+    "number": 52,
+    "title": "Chương 52: Lời tán về truyện Liêm-Pha cùng Lạn-Tương-Như",
+    "original_title": "Sử ký Tư Mã Thiên/XXVII-1",
+    "filename": "Chương 52 - Lời tán về truyện Liêm-Pha cùng Lạn-Tương-Như_VI.md",
+    "url": "https://vi.wikisource.org/wiki/S%E1%BB%AD_k%C3%BD_T%C6%B0_M%C3%A3_Thi%C3%AAn/XXVII-1",
+    "original_chapter_number": 52
+  },
+  {
+    "number": 53,
+    "title": "Chương 53: Lời bình của Lâm Tây Trọng",
+    "original_title": "Sử ký Tư Mã Thiên/XXVII-2",
+    "filename": "Chương 53 - Lời bình của Lâm Tây Trọng_VI.md",
+    "url": "https://vi.wikisource.org/wiki/S%E1%BB%AD_k%C3%BD_T%C6%B0_M%C3%A3_Thi%C3%AAn/XXVII-2",
+    "original_chapter_number": 53
+  },
+  {
+    "number": 54,
+    "title": "Chương 54: Truyện Khuất Nguyên",
+    "original_title": "Sử ký Tư Mã Thiên/XXVIII-1",
+    "filename": "Chương 54 - Truyện Khuất Nguyên_VI.md",
+    "url": "https://vi.wikisource.org/wiki/S%E1%BB%AD_k%C3%BD_T%C6%B0_M%C3%A3_Thi%C3%AAn/XXVIII-1",
+    "original_chapter_number": 54
+  },
+  {
+    "number": 55,
+    "title": "Chương 55: Lời bình của Lâm Tây Trọng",
+    "original_title": "Sử ký Tư Mã Thiên/XXVIII-2",
+    "filename": "Chương 55 - Lời bình của Lâm Tây Trọng_VI.md",
+    "url": "https://vi.wikisource.org/wiki/S%E1%BB%AD_k%C3%BD_T%C6%B0_M%C3%A3_Thi%C3%AAn/XXVIII-2",
+    "original_chapter_number": 55
+  },
+  {
+    "number": 56,
+    "title": "Chương 56: Khoái-Thông thuyết viên lệnh Phạm-Dương cùng Vũ-Tín-Quân",
+    "original_title": "Sử ký Tư Mã Thiên/XXIX-1",
+    "filename": "Chương 56 - Khoái-Thông thuyết viên lệnh Phạm-Dương cùng Vũ-Tín-Quân_VI.md",
+    "url": "https://vi.wikisource.org/wiki/S%E1%BB%AD_k%C3%BD_T%C6%B0_M%C3%A3_Thi%C3%AAn/XXIX-1",
+    "original_chapter_number": 56
+  },
+  {
+    "number": 57,
+    "title": "Chương 57: Lời bình của Lâm Tây Trọng",
+    "original_title": "Sử ký Tư Mã Thiên/XXIX-2",
+    "filename": "Chương 57 - Lời bình của Lâm Tây Trọng_VI.md",
+    "url": "https://vi.wikisource.org/wiki/S%E1%BB%AD_k%C3%BD_T%C6%B0_M%C3%A3_Thi%C3%AAn/XXIX-2",
+    "original_chapter_number": 57
+  },
+  {
+    "number": 58,
+    "title": "Chương 58: Tên lính chăn ngựa thuyết Tướng Yên",
+    "original_title": "Sử ký Tư Mã Thiên/XXX-1",
+    "filename": "Chương 58 - Tên lính chăn ngựa thuyết Tướng Yên_VI.md",
+    "url": "https://vi.wikisource.org/wiki/S%E1%BB%AD_k%C3%BD_T%C6%B0_M%C3%A3_Thi%C3%AAn/XXX-1",
+    "original_chapter_number": 58
+  },
+  {
+    "number": 59,
+    "title": "Chương 59: Lời bình của Lâm Tây Trọng",
+    "original_title": "Sử ký Tư Mã Thiên/XXX-2",
+    "filename": "Chương 59 - Lời bình của Lâm Tây Trọng_VI.md",
+    "url": "https://vi.wikisource.org/wiki/S%E1%BB%AD_k%C3%BD_T%C6%B0_M%C3%A3_Thi%C3%AAn/XXX-2",
+    "original_chapter_number": 59
+  },
+  {
+    "number": 60,
+    "title": "Chương 60: Lời tán về truyện Trần-Dư Trương-Nhĩ",
+    "original_title": "Sử ký Tư Mã Thiên/XXXI-1",
+    "filename": "Chương 60 - Lời tán về truyện Trần-Dư Trương-Nhĩ_VI.md",
+    "url": "https://vi.wikisource.org/wiki/S%E1%BB%AD_k%C3%BD_T%C6%B0_M%C3%A3_Thi%C3%AAn/XXXI-1",
+    "original_chapter_number": 60
+  },
+  {
+    "number": 61,
+    "title": "Chương 61: Lời bình của Lâm Tây Trọng",
+    "original_title": "Sử ký Tư Mã Thiên/XXXI-2",
+    "filename": "Chương 61 - Lời bình của Lâm Tây Trọng_VI.md",
+    "url": "https://vi.wikisource.org/wiki/S%E1%BB%AD_k%C3%BD_T%C6%B0_M%C3%A3_Thi%C3%AAn/XXXI-2",
+    "original_chapter_number": 61
+  },
+  {
+    "number": 62,
+    "title": "Chương 62: Lời tán về truyện Ngụy-Báo, Bành Việt",
+    "original_title": "Sử ký Tư Mã Thiên/XXXII-1",
+    "filename": "Chương 62 - Lời tán về truyện Ngụy-Báo, Bành Việt_VI.md",
+    "url": "https://vi.wikisource.org/wiki/S%E1%BB%AD_k%C3%BD_T%C6%B0_M%C3%A3_Thi%C3%AAn/XXXII-1",
+    "original_chapter_number": 62
+  },
+  {
+    "number": 63,
+    "title": "Chương 63: Lời bình của Lâm Tây Trọng",
+    "original_title": "Sử ký Tư Mã Thiên/XXXII-2",
+    "filename": "Chương 63 - Lời bình của Lâm Tây Trọng_VI.md",
+    "url": "https://vi.wikisource.org/wiki/S%E1%BB%AD_k%C3%BD_T%C6%B0_M%C3%A3_Thi%C3%AAn/XXXII-2",
+    "original_chapter_number": 63
+  },
+  {
+    "number": 64,
+    "title": "Chương 64: Tuỳ-Hà thuyết Cữu-Giang Vương",
+    "original_title": "Sử ký Tư Mã Thiên/XXXIII-1",
+    "filename": "Chương 64 - Tuỳ-Hà thuyết Cữu-Giang Vương_VI.md",
+    "url": "https://vi.wikisource.org/wiki/S%E1%BB%AD_k%C3%BD_T%C6%B0_M%C3%A3_Thi%C3%AAn/XXXIII-1",
+    "original_chapter_number": 64
+  },
+  {
+    "number": 65,
+    "title": "Chương 65: Lời bình của Lâm Tây Trọng",
+    "original_title": "Sử ký Tư Mã Thiên/XXXIII-2",
+    "filename": "Chương 65 - Lời bình của Lâm Tây Trọng_VI.md",
+    "url": "https://vi.wikisource.org/wiki/S%E1%BB%AD_k%C3%BD_T%C6%B0_M%C3%A3_Thi%C3%AAn/XXXIII-2",
+    "original_chapter_number": 65
+  },
+  {
+    "number": 66,
+    "title": "Chương 66: Khoái-thông thuyết Hàn-tín",
+    "original_title": "Sử ký Tư Mã Thiên/XXXIV-1",
+    "filename": "Chương 66 - Khoái-thông thuyết Hàn-tín_VI.md",
+    "url": "https://vi.wikisource.org/wiki/S%E1%BB%AD_k%C3%BD_T%C6%B0_M%C3%A3_Thi%C3%AAn/XXXIV-1",
+    "original_chapter_number": 66
+  },
+  {
+    "number": 67,
+    "title": "Chương 67: Lời bình của Lâm Tây Trọng",
+    "original_title": "Sử ký Tư Mã Thiên/XXXIV-2",
+    "filename": "Chương 67 - Lời bình của Lâm Tây Trọng_VI.md",
+    "url": "https://vi.wikisource.org/wiki/S%E1%BB%AD_k%C3%BD_T%C6%B0_M%C3%A3_Thi%C3%AAn/XXXIV-2",
+    "original_chapter_number": 67
+  },
+  {
+    "number": 68,
+    "title": "Chương 68: Hàn-Tín khi về Hán",
+    "original_title": "Sử ký Tư Mã Thiên/XXXV",
+    "filename": "Chương 68 - Hàn-Tín khi về Hán_VI.md",
+    "url": "https://vi.wikisource.org/wiki/S%E1%BB%AD_k%C3%BD_T%C6%B0_M%C3%A3_Thi%C3%AAn/XXXV",
+    "original_chapter_number": 68
+  },
+  {
+    "number": 69,
+    "title": "Chương 69: Lời tán về truyện Hoài-âm Hầu",
+    "original_title": "Sử ký Tư Mã Thiên/XXXVI-1",
+    "filename": "Chương 69 - Lời tán về truyện Hoài-âm Hầu_VI.md",
+    "url": "https://vi.wikisource.org/wiki/S%E1%BB%AD_k%C3%BD_T%C6%B0_M%C3%A3_Thi%C3%AAn/XXXVI-1",
+    "original_chapter_number": 69
+  },
+  {
+    "number": 70,
+    "title": "Chương 70: Lời bình của Lâm Tây Trọng",
+    "original_title": "Sử ký Tư Mã Thiên/XXXVI-2",
+    "filename": "Chương 70 - Lời bình của Lâm Tây Trọng_VI.md",
+    "url": "https://vi.wikisource.org/wiki/S%E1%BB%AD_k%C3%BD_T%C6%B0_M%C3%A3_Thi%C3%AAn/XXXVI-2",
+    "original_chapter_number": 70
+  },
+  {
+    "number": 71,
+    "title": "Chương 71: Lời tán về truyện Loan-Bá, Quý Bá",
+    "original_title": "Sử ký Tư Mã Thiên/XXXVII-1",
+    "filename": "Chương 71 - Lời tán về truyện Loan-Bá, Quý Bá_VI.md",
+    "url": "https://vi.wikisource.org/wiki/S%E1%BB%AD_k%C3%BD_T%C6%B0_M%C3%A3_Thi%C3%AAn/XXXVII-1",
+    "original_chapter_number": 71
+  },
+  {
+    "number": 72,
+    "title": "Chương 72: Lời bình của Lâm Tây-Trọng",
+    "original_title": "Sử ký Tư Mã Thiên/XXXVII-2",
+    "filename": "Chương 72 - Lời bình của Lâm Tây-Trọng_VI.md",
+    "url": "https://vi.wikisource.org/wiki/S%E1%BB%AD_k%C3%BD_T%C6%B0_M%C3%A3_Thi%C3%AAn/XXXVII-2",
+    "original_chapter_number": 72
+  },
+  {
+    "number": 73,
+    "title": "Chương 73: Tựa truyện Các-Khốc-Lại",
+    "original_title": "Sử ký Tư Mã Thiên/XXXVIII-1",
+    "filename": "Chương 73 - Tựa truyện Các-Khốc-Lại_VI.md",
+    "url": "https://vi.wikisource.org/wiki/S%E1%BB%AD_k%C3%BD_T%C6%B0_M%C3%A3_Thi%C3%AAn/XXXVIII-1",
+    "original_chapter_number": 73
+  },
+  {
+    "number": 74,
+    "title": "Chương 74: Lời bình của Lâm Tây Trọng",
+    "original_title": "Sử ký Tư Mã Thiên/XXXVIII-2",
+    "filename": "Chương 74 - Lời bình của Lâm Tây Trọng_VI.md",
+    "url": "https://vi.wikisource.org/wiki/S%E1%BB%AD_k%C3%BD_T%C6%B0_M%C3%A3_Thi%C3%AAn/XXXVIII-2",
+    "original_chapter_number": 74
+  },
+  {
+    "number": 75,
+    "title": "Chương 75: Tựa Truyện Du-Hiệp",
+    "original_title": "Sử ký Tư Mã Thiên/XXXIX-1",
+    "filename": "Chương 75 - Tựa Truyện Du-Hiệp_VI.md",
+    "url": "https://vi.wikisource.org/wiki/S%E1%BB%AD_k%C3%BD_T%C6%B0_M%C3%A3_Thi%C3%AAn/XXXIX-1",
+    "original_chapter_number": 75
+  },
+  {
+    "number": 76,
+    "title": "Chương 76: Lời bình của Lâm Tây Trọng",
+    "original_title": "Sử ký Tư Mã Thiên/XXXIX-2",
+    "filename": "Chương 76 - Lời bình của Lâm Tây Trọng_VI.md",
+    "url": "https://vi.wikisource.org/wiki/S%E1%BB%AD_k%C3%BD_T%C6%B0_M%C3%A3_Thi%C3%AAn/XXXIX-2",
+    "original_chapter_number": 76
+  },
+  {
+    "number": 77,
+    "title": "Chương 77: Truyện Thuần-Vu-Khôn",
+    "original_title": "Sử ký Tư Mã Thiên/XL",
+    "filename": "Chương 77 - Truyện Thuần-Vu-Khôn_VI.md",
+    "url": "https://vi.wikisource.org/wiki/S%E1%BB%AD_k%C3%BD_T%C6%B0_M%C3%A3_Thi%C3%AAn/XL",
+    "original_chapter_number": 77
+  },
+  {
+    "number": 78,
+    "title": "Chương 78: Bài tựa truyện Hóa-thực",
+    "original_title": "Sử ký Tư Mã Thiên/XLI",
+    "filename": "Chương 78 - Bài tựa truyện Hóa-thực_VI.md",
+    "url": "https://vi.wikisource.org/wiki/S%E1%BB%AD_k%C3%BD_T%C6%B0_M%C3%A3_Thi%C3%AAn/XLI",
+    "original_chapter_number": 78
+  },
+  {
+    "number": 79,
+    "title": "Chương 79: Truyện Kinh-Kha",
+    "original_title": "Sử ký Tư Mã Thiên/XLII",
+    "filename": "Chương 79 - Truyện Kinh-Kha_VI.md",
+    "url": "https://vi.wikisource.org/wiki/S%E1%BB%AD_k%C3%BD_T%C6%B0_M%C3%A3_Thi%C3%AAn/XLII",
+    "original_chapter_number": 79
+  },
+  {
+    "number": 80,
+    "title": "Chương 80: Thế gia Ngô-Thái-Bá",
+    "original_title": "Sử ký Tư Mã Thiên/XLIII",
+    "filename": "Chương 80 - Thế gia Ngô-Thái-Bá_VI.md",
+    "url": "https://vi.wikisource.org/wiki/S%E1%BB%AD_k%C3%BD_T%C6%B0_M%C3%A3_Thi%C3%AAn/XLIII",
+    "original_chapter_number": 80
+  },
+  {
+    "number": 81,
+    "title": "Chương 81: Thế gia Lưu-Hầu",
+    "original_title": "Sử ký Tư Mã Thiên/XLIV",
+    "filename": "Chương 81 - Thế gia Lưu-Hầu_VI.md",
+    "url": "https://vi.wikisource.org/wiki/S%E1%BB%AD_k%C3%BD_T%C6%B0_M%C3%A3_Thi%C3%AAn/XLIV",
+    "original_chapter_number": 81
+  },
+  {
+    "number": 82,
+    "title": "Chương 82: Truyện Liêm Kha và Lạn-Tương-Như",
+    "original_title": "Sử ký Tư Mã Thiên/XLV",
+    "filename": "Chương 82 - Truyện Liêm Kha và Lạn-Tương-Như_VI.md",
+    "url": "https://vi.wikisource.org/wiki/S%E1%BB%AD_k%C3%BD_T%C6%B0_M%C3%A3_Thi%C3%AAn/XLV",
+    "original_chapter_number": 82
+  },
+  {
+    "number": 83,
+    "title": "Chương 83: Truyện Dự-Nhượng",
+    "original_title": "Sử ký Tư Mã Thiên/XLVI",
+    "filename": "Chương 83 - Truyện Dự-Nhượng_VI.md",
+    "url": "https://vi.wikisource.org/wiki/S%E1%BB%AD_k%C3%BD_T%C6%B0_M%C3%A3_Thi%C3%AAn/XLVI",
+    "original_chapter_number": 83
+  },
+  {
+    "number": 84,
+    "title": "Chương 84: Truyện Biểu-Tước",
+    "original_title": "Sử ký Tư Mã Thiên/XLVII",
+    "filename": "Chương 84 - Truyện Biểu-Tước_VI.md",
+    "url": "https://vi.wikisource.org/wiki/S%E1%BB%AD_k%C3%BD_T%C6%B0_M%C3%A3_Thi%C3%AAn/XLVII",
+    "original_chapter_number": 84
+  },
+  {
+    "number": 85,
+    "title": "Chương 85: Truyện Tướng-Quân Lý-Quảng",
+    "original_title": "Sử ký Tư Mã Thiên/XLVIII",
+    "filename": "Chương 85 - Truyện Tướng-Quân Lý-Quảng_VI.md",
+    "url": "https://vi.wikisource.org/wiki/S%E1%BB%AD_k%C3%BD_T%C6%B0_M%C3%A3_Thi%C3%AAn/XLVIII",
+    "original_chapter_number": 85
+  },
+  {
+    "number": 86,
+    "title": "Chương 86: Truyện Lã Bất Vi",
+    "original_title": "Sử ký Tư Mã Thiên/XLIX",
+    "filename": "Chương 86 - Truyện Lã Bất Vi_VI.md",
+    "url": "https://vi.wikisource.org/wiki/S%E1%BB%AD_k%C3%BD_T%C6%B0_M%C3%A3_Thi%C3%AAn/XLIX",
+    "original_chapter_number": 86
+  },
+  {
+    "number": 87,
+    "title": "Chương 87: Bức thư trả lời Nhâm Thiếu Khanh",
+    "original_title": "Sử ký Tư Mã Thiên/Phụ lục-1",
+    "filename": "Chương 87 - Bức thư trả lời Nhâm Thiếu Khanh_VI.md",
+    "url": "https://vi.wikisource.org/wiki/S%E1%BB%AD_k%C3%BD_T%C6%B0_M%C3%A3_Thi%C3%AAn/Ph%E1%BB%A5_l%E1%BB%A5c-1",
+    "original_chapter_number": 87
+  },
+  {
+    "number": 88,
+    "title": "Chương 88: Lời Tán về truyện Tư Mã Thiên",
+    "original_title": "Sử ký Tư Mã Thiên/Phụ lục-2",
+    "filename": "Chương 88 - Lời Tán về truyện Tư Mã Thiên_VI.md",
+    "url": "https://vi.wikisource.org/wiki/S%E1%BB%AD_k%C3%BD_T%C6%B0_M%C3%A3_Thi%C3%AAn/Ph%E1%BB%A5_l%E1%BB%A5c-2",
+    "original_chapter_number": 88
+  }
+]

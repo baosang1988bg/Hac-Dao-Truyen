@@ -1,0 +1,243 @@
+{
+  "version": 1,
+  "description": "Danh mục nguồn Phạm vi Công cộng (Public Domain) đã xác minh sống trên Wikisource tiếng Việt & Project Gutenberg, cùng danh sách ưu tiên tách EPUB sẵn có của HacDaoTruyen.",
+  "epub_extract_priority": [
+    { "slug": "kiem-lai", "title": "Kiếm Lai", "author": "Phong Hỏa Hí Chư Hầu", "note": "Đã có EPUB trên HacDaoTruyen (chapter_count=0)" },
+    { "slug": "muc-than-ky", "title": "Mục Thần Ký", "author": "Trạch Trư", "note": "Đã có EPUB trên HacDaoTruyen (chapter_count=0)" },
+    { "slug": "khanh-du-nien", "title": "Khánh Dư Niên", "author": "Miêu Nị", "note": "Đã có EPUB trên HacDaoTruyen (chapter_count=0)" },
+    { "slug": "tru-tien", "title": "Tru Tiên", "author": "Tiêu Đỉnh", "note": "Đã có EPUB trên HacDaoTruyen (chapter_count=0)" },
+    { "slug": "tuyet-trung-han-dao-hanh", "title": "Tuyết Trung Hãn Đao Hành", "author": "Phong Hỏa Hí Chư Hầu", "note": "Đã có EPUB trên HacDaoTruyen (chapter_count=0)" },
+    { "slug": "tam-tan-ky", "title": "Tầm Tần Ký", "author": "Huỳnh Dị", "note": "Đã có EPUB trên HacDaoTruyen (chapter_count=0)" },
+    { "slug": "tuong-da", "title": "Tương Dạ", "author": "Miêu Nị", "note": "Đã có EPUB trên HacDaoTruyen (chapter_count=0)" },
+    { "slug": "trach-thien-ky", "title": "Trạch Thiên Ký", "author": "Miêu Nị", "note": "Đã có EPUB trên HacDaoTruyen (chapter_count=0)" }
+  ],
+  "wikisource": [
+    {
+      "slug": "viet-nam-su-luoc",
+      "title": "Việt Nam Sử Lược",
+      "author": "Trần Trọng Kim",
+      "genre": "Lịch Sử, Cổ Điển",
+      "tags": "Lịch Sử Việt Nam, Kinh Điển",
+      "wikisource_page": "Việt Nam sử lược",
+      "mode": "toc_recursive",
+      "toc_roots": ["Việt Nam sử lược/Quyển I", "Việt Nam sử lược/Quyển II/1971"],
+      "rights": "Phạm vi công cộng — tác giả Trần Trọng Kim (1883–1953) đã hết thời hạn bảo hộ quyền tác giả theo Luật SHTT Việt Nam. Nguồn văn bản: Wikisource tiếng Việt."
+    },
+    {
+      "slug": "viet-nam-phong-tuc",
+      "title": "Việt Nam Phong Tục",
+      "author": "Phan Kế Bính",
+      "genre": "Lịch Sử, Văn Hóa",
+      "tags": "Phong Tục Việt Nam, Kinh Điển",
+      "wikisource_page": "Việt Nam phong tục",
+      "mode": "toc",
+      "rights": "Phạm vi công cộng — tác giả Phan Kế Bính (1875–1921). Nguồn văn bản: Wikisource tiếng Việt."
+    },
+    {
+      "slug": "dai-viet-su-ky-toan-thu",
+      "title": "Đại Việt Sử Ký Toàn Thư",
+      "author": "Lê Văn Hưu, Phan Phu Tiên, Ngô Sĩ Liên",
+      "genre": "Lịch Sử, Cổ Điển",
+      "tags": "Chính Sử, Lịch Sử Việt Nam",
+      "wikisource_page": "Đại Việt sử ký toàn thư",
+      "mode": "toc_recursive",
+      "rights": "Nguyên tác thuộc phạm vi công cộng (biên soạn thế kỷ XIII–XVII). Nguồn văn bản: Wikisource tiếng Việt (CC BY-SA)."
+    },
+    {
+      "slug": "tam-quoc-dien-nghia-phan-ke-binh",
+      "title": "Tam Quốc Diễn Nghĩa",
+      "original_title": "三国演义",
+      "author": "La Quán Trung",
+      "translator": "Phan Kế Bính dịch, Bùi Kỷ hiệu đính",
+      "genre": "Lịch Sử, Cổ Điển",
+      "tags": "Tứ Đại Danh Tác, Tam Quốc, Kinh Điển",
+      "wikisource_page": "Tam quốc diễn nghĩa (Phan Kế Bính dịch, Bùi Kỷ hiệu đính)",
+      "mode": "toc",
+      "rights": "Phạm vi công cộng — nguyên tác La Quán Trung, dịch giả Phan Kế Bính (mất 1921) và hiệu đính Bùi Kỷ (mất 1960) đều hết thời hạn bảo hộ. Nguồn: Wikisource tiếng Việt."
+    },
+    {
+      "slug": "leu-chong",
+      "title": "Lều Chõng",
+      "author": "Ngô Tất Tố",
+      "genre": "Văn Học, Cổ Điển",
+      "tags": "Văn Học Hiện Thực, Khoa Cử, Việt Nam",
+      "wikisource_page": "Lều chõng",
+      "mode": "toc",
+      "rights": "Phạm vi công cộng — tác giả Ngô Tất Tố (1894–1954) đã hết thời hạn bảo hộ quyền tác giả. Nguồn văn bản: Wikisource tiếng Việt."
+    },
+    {
+      "slug": "su-ky-tu-ma-thien",
+      "title": "Sử Ký Tư Mã Thiên",
+      "original_title": "史记",
+      "author": "Tư Mã Thiên",
+      "genre": "Lịch Sử, Cổ Điển",
+      "tags": "Chính Sử, Trung Hoa Cổ Đại",
+      "wikisource_page": "Sử ký Tư Mã Thiên",
+      "mode": "toc",
+      "rights": "Nguyên tác thuộc phạm vi công cộng. Nguồn văn bản: Wikisource tiếng Việt (CC BY-SA)."
+    },
+    {
+      "slug": "ton-tu-binh-phap",
+      "title": "Tôn Tử Binh Pháp",
+      "original_title": "孙子兵法",
+      "author": "Tôn Vũ",
+      "genre": "Lịch Sử, Mưu Lược",
+      "tags": "Binh Pháp, Kinh Điển",
+      "wikisource_page": "Tôn Tử binh pháp",
+      "mode": "toc",
+      "rights": "Nguyên tác thuộc phạm vi công cộng. Nguồn văn bản: Wikisource tiếng Việt (CC BY-SA)."
+    },
+    {
+      "slug": "hoang-le-nhat-thong-chi",
+      "title": "Hoàng Lê Nhất Thống Chí",
+      "author": "Ngô Gia Văn Phái",
+      "genre": "Lịch Sử, Cổ Điển",
+      "tags": "Tiểu Thuyết Lịch Sử, Việt Nam",
+      "wikisource_page": "Hoàng Lê nhất thống chí",
+      "mode": "toc",
+      "rights": "Nguyên tác thuộc phạm vi công cộng (thế kỷ XVIII–XIX). Nguồn văn bản: Wikisource tiếng Việt."
+    },
+    {
+      "slug": "truyen-ky-man-luc",
+      "title": "Truyền Kỳ Mạn Lục",
+      "author": "Nguyễn Dữ",
+      "genre": "Cổ Điển, Linh Dị",
+      "tags": "Truyền Kỳ, Văn Học Trung Đại Việt Nam",
+      "wikisource_page": "Truyền kỳ mạn lục",
+      "mode": "toc",
+      "rights": "Nguyên tác thuộc phạm vi công cộng (thế kỷ XVI). Nguồn văn bản: Wikisource tiếng Việt."
+    },
+    {
+      "slug": "vu-trung-tuy-but",
+      "title": "Vũ Trung Tùy Bút",
+      "author": "Phạm Đình Hổ",
+      "genre": "Lịch Sử, Văn Hóa",
+      "tags": "Tùy Bút, Văn Học Trung Đại Việt Nam",
+      "wikisource_page": "Vũ trung tùy bút",
+      "mode": "toc",
+      "rights": "Nguyên tác thuộc phạm vi công cộng (Phạm Đình Hổ, 1768–1839). Nguồn văn bản: Wikisource tiếng Việt."
+    },
+    {
+      "slug": "nam-hai-di-nhan-liet-truyen",
+      "title": "Nam Hải Dị Nhân Liệt Truyện",
+      "author": "Phan Kế Bính",
+      "genre": "Lịch Sử, Cổ Điển",
+      "tags": "Danh Nhân Việt Nam, Dã Sử",
+      "wikisource_page": "Nam Hải dị nhân liệt truyện",
+      "mode": "toc",
+      "rights": "Phạm vi công cộng — tác giả Phan Kế Bính (1875–1921). Nguồn văn bản: Wikisource tiếng Việt."
+    },
+    {
+      "slug": "linh-nam-dat-su",
+      "title": "Lĩnh Nam Dật Sử",
+      "author": "Trần Đại Sỹ (cổ bản)",
+      "genre": "Lịch Sử, Cổ Điển",
+      "tags": "Dã Sử, Văn Học Việt Nam",
+      "wikisource_page": "Lĩnh Nam dật sử",
+      "mode": "toc_recursive",
+      "rights": "Nguồn văn bản mở trên Wikisource tiếng Việt (CC BY-SA)."
+    },
+    {
+      "slug": "tat-den",
+      "title": "Tắt Đèn",
+      "author": "Ngô Tất Tố",
+      "genre": "Văn Học, Cổ Điển",
+      "tags": "Văn Học Hiện Thực, Việt Nam",
+      "wikisource_page": "Tắt đèn",
+      "mode": "toc",
+      "rights": "Phạm vi công cộng — tác giả Ngô Tất Tố (1894–1954) đã hết thời hạn bảo hộ quyền tác giả. Nguồn: Wikisource tiếng Việt."
+    },
+    {
+      "slug": "truyen-kieu",
+      "title": "Truyện Kiều",
+      "author": "Nguyễn Du",
+      "genre": "Văn Học, Cổ Điển",
+      "tags": "Truyện Thơ, Kinh Điển Việt Nam",
+      "wikisource_page": "Truyện Kiều",
+      "mode": "single",
+      "rights": "Phạm vi công cộng — tác giả Nguyễn Du (1765–1820). Nguồn văn bản: Wikisource tiếng Việt."
+    },
+    {
+      "slug": "viec-lang",
+      "title": "Việc Làng",
+      "author": "Ngô Tất Tố",
+      "genre": "Văn Học, Văn Hóa",
+      "tags": "Phóng Sự, Văn Học Hiện Thực, Việt Nam",
+      "wikisource_page": "Việc làng",
+      "mode": "toc",
+      "rights": "Phạm vi công cộng — tác giả Ngô Tất Tố (1894–1954) đã hết thời hạn bảo hộ quyền tác giả. Nguồn văn bản: Wikisource tiếng Việt."
+    },
+    {
+      "slug": "luc-van-tien",
+      "title": "Lục Vân Tiên",
+      "author": "Nguyễn Đình Chiểu",
+      "genre": "Văn Học, Cổ Điển",
+      "tags": "Truyện Thơ, Kinh Điển Việt Nam",
+      "wikisource_page": "Lục Vân Tiên (bản Quốc ngữ 2082 câu)",
+      "mode": "toc",
+      "rights": "Phạm vi công cộng — tác giả Nguyễn Đình Chiểu (1822–1888). Nguồn văn bản: Wikisource tiếng Việt."
+    },
+    {
+      "slug": "chi-pheo",
+      "title": "Chí Phèo",
+      "author": "Nam Cao",
+      "genre": "Văn Học, Cổ Điển",
+      "tags": "Truyện Ngắn, Văn Học Hiện Thực",
+      "wikisource_page": "Chí Phèo",
+      "mode": "single",
+      "rights": "Phạm vi công cộng — tác giả Nam Cao (1915–1951). Nguồn văn bản: Wikisource tiếng Việt."
+    },
+    {
+      "slug": "lao-hac",
+      "title": "Lão Hạc",
+      "author": "Nam Cao",
+      "genre": "Văn Học, Cổ Điển",
+      "tags": "Truyện Ngắn, Văn Học Hiện Thực",
+      "wikisource_page": "Lão Hạc",
+      "mode": "single",
+      "rights": "Phạm vi công cộng — tác giả Nam Cao (1915–1951). Nguồn văn bản: Wikisource tiếng Việt."
+    }
+  ],
+  "gutenberg": [
+    {
+      "slug": "sherlock-holmes-adventures",
+      "title": "Những Cuộc Phiêu Lưu Của Sherlock Holmes",
+      "original_title": "The Adventures of Sherlock Holmes",
+      "author": "Arthur Conan Doyle",
+      "genre": "Trinh Thám, Cổ Điển",
+      "tags": "Sherlock Holmes, Song Ngữ, Kinh Điển",
+      "gutenberg_id": 1661,
+      "rights": "Phạm vi công cộng — tác giả Arthur Conan Doyle (1859–1930). Nguyên tác tiếng Anh từ Project Gutenberg (#1661)."
+    },
+    {
+      "slug": "sherlock-holmes-baskervilles",
+      "title": "Con Chó Săn Của Dòng Họ Baskerville",
+      "original_title": "The Hound of the Baskervilles",
+      "author": "Arthur Conan Doyle",
+      "genre": "Trinh Thám, Cổ Điển",
+      "tags": "Sherlock Holmes, Song Ngữ, Kinh Điển",
+      "gutenberg_id": 2852,
+      "rights": "Phạm vi công cộng — tác giả Arthur Conan Doyle (1859–1930). Nguyên tác tiếng Anh từ Project Gutenberg (#2852)."
+    },
+    {
+      "slug": "arsene-lupin-gentleman-burglar",
+      "title": "Arsène Lupin — Siêu Trộm Hào Hoa",
+      "original_title": "Arsène Lupin, Gentleman-Burglar",
+      "author": "Maurice Leblanc",
+      "genre": "Trinh Thám, Cổ Điển",
+      "tags": "Arsène Lupin, Song Ngữ, Kinh Điển",
+      "gutenberg_id": 6133,
+      "rights": "Phạm vi công cộng — tác giả Maurice Leblanc (1864–1941). Nguyên tác tiếng Anh từ Project Gutenberg (#6133)."
+    },
+    {
+      "slug": "grimms-fairy-tales",
+      "title": "Truyện Cổ Grimm",
+      "original_title": "Grimms' Fairy Tales",
+      "author": "Jacob Grimm, Wilhelm Grimm",
+      "genre": "Cổ Tích, Cổ Điển",
+      "tags": "Cổ Tích, Song Ngữ, Kinh Điển",
+      "gutenberg_id": 2591,
+      "rights": "Phạm vi công cộng — anh em nhà Grimm (thế kỷ XIX). Nguyên tác tiếng Anh từ Project Gutenberg (#2591)."
+    }
+  ]
+}

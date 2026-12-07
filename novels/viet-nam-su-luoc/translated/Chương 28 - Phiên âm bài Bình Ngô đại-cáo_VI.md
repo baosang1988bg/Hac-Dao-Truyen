@@ -1,0 +1,31 @@
+# Chương 28: Phiên âm bài Bình Ngô đại-cáo
+
+PHỤ-LỤC
+
+Phiên âm bài Hán-văn từ trang 237 đến trang 241
+(Việt-Nam sử-lược)
+
+**BÌNH NGÔ ĐẠI-CÁO**
+
+Cái văn: nhân nghĩa chi cử, yếu tại an dân; điếu phạt chi sư, mạc tiên khử bạo. Duy ngã Đại-Việt chi quốc, thực vi văn-hiến chi bang. Sơn xuyên chi phong vực ký thù, Nam Bắc chi phong-tục diệc dị. Tự Triệu Đinh Lý Trần chi triệu tạo ngã quốc, dữ Hán Đường Tống Nguyên nhi các đế nhất phương. Tuy cường nhược thì hữu bất đồng, nhi hào kiệt thế vị thường phạp.
+
+Cố Lưu Cung tham công dĩ thủ bại, nhi Triệu Tiết hiếu đại dĩ xúc vong. Toa Đô ký cầm ư Hàm-tử quan, Ô Mã hựu ế ư Bạch-đằng hải. Kê chư vãng cổ, quyết hữu minh trưng.
+
+Khoảnh nhân Hồ-chính chi phiền-hà, trí sử nhân-tâm chi oán-bạn. Cuồng-Minh tứ khích, nhân dĩ độc ngã dân; ngụy-đảng hoài gian, cánh dĩ mãi ngã quốc. Hân thương-sinh ư ngược-diễm, hảm xích-tử ư họa-khanh. Khi thiên võng dân, quỷ-kế cái thiên vạn trạng; liên binh kết hấn, nẫm ác đãi nhị thập niên. Bại nghĩa thương nhân, kiền khôn ky hồ dục tức; trọng khoa hậu liễm, sơn trạch mỹ hữu kiết di. Khai kim-trường, tắc mạo lam-chướng nhi phủ sơn đào sa; thái minh-châu, tắc xúc giao-long nhi hoàn yêu thộn hải. Nhiễu dân thiết huyền lộc chi hãm tịnh, điễn vật chức thúy cầm chi võng la. Côn trùng thảo mộc giai bất đắc dĩ toại kỳ sinh, quan quả điên-liên câu bất hoạch dĩ an kỳ sở. Tuấn sinh dân chi huyết, dĩ nhuận kiệt-hiệt chi vẫn nha; cực thổ mộc chi công, dĩ sùng công tư chi giải vũ. Châu lý chi chinh dao trọng khốn, lư diêm chi trữ trục giai không. Quyết Đông-hải chi thủy, bất túc dĩ trạc kỳ ô; Khánh Nam-sơn chi trúc, bất túc dĩ thư kỳ ác. Thần nhân chi sở cộng phẫn, thiên địa chi sở bất dung.
+
+Dư phấn tích Lam-sơn, thê thân hoang dã. Niệm thế-thù khởi khả cộng đái, thệ nghịch-tặc nan dữ câu sinh. Thống tâm tật thủ giả thùy thập dư niên, thường đảm ngọa tân giả cái phi nhất nhật. Phát phẫn vong thực, mỗi nghiên đàm thao-lược chi thư; tức cổ nghiệm kim, tế suy cứu hưng vong chi lý. Đồ hồi chi chí, ngộ mỵ bất vong. Đương nghĩa kỳ sơ khởi chi thì, chính tặc thế phương trương chi nhật.
+
+Nại dĩ nhân tài thu diệp, tuấn kiệt thần tinh. Bôn tẩu tiền hậu giả ký phạp kỳ nhân, mưu mô duy ác giả hựu quả kỳ trợ. Đặc dĩ cứu dân chi niệm, mỗi uất-uất nhi dục đông; cố ư đãi hiền chi xa, thường cấp-cấp dĩ hư tả. Nhiên kỳ đắc nhân chi hiệu, mang nhược vọng dương; do kỷ chi thành, thậm ư chửng nịch. Phẫn hung-đồ chi vị diệt, niệm quốc-bộ chi tao truân. Linh-sơn chi thực tận kiêm tuần, Khôi-huyện chi chúng vô nhất lữ. Cái thiên dục khốn ngã dĩ giáng quyết nhâm, cố dư ích lệ chi dĩ tế vu nạn. Yết can vi kỳ, manh lệ chi đồ tứ tập; đầu giao hưởng sĩ, phụ tử chi binh nhất tâm. Dĩ nhược chế cường, hoặc công nhân chi bất bị; dĩ quả địch chúng, thường thiết phục dĩ xuất kỳ.
+
+Tốt năng dĩ đại nghĩa nhi thắng hung-tàn, dĩ chi nhân nhi dịch cường-bạo. Bồ-đằng chi đình khu điện xiết, Trà-lân chi trúc phá khôi phi. Sĩ khí dĩ chi ích tăng, quân thanh dĩ chi đại chấn. Trần Trí, Sơn Thọ, văn phong nhi trĩ phách; Lý An, Phương Chính, dả tức dĩ thâu sinh. Thừa thắng trường khu, Tây-kinh ký vi ngã hữu; tuyển phong tiến thủ, Đông-đô tận phục cựu cương. Ninh-kiều chi huyết thành xuyên, lưu tinh vạn lý; Tụy-động chi thi tích dã, di xú thiên niên. Trần Hiệp tặc chi phúc tâm, ký kiêu kỳ thủ; Lý Lượng tặc chi gian đố, hựu bộc quyết thi. Vương Thông lý loạn nhi phần giả ích phần, Mã Anh cứu đấu nhi nộ giả ích nộ. Bỉ trí cùng nhi lực tận, thúc thủ đãi vong; ngã mưu phạt nhi tâm công, bất chiến tự khuất. Vị bỉ tất dịch tâm nhi cải lự, khởi ý phục tác nghiệt dĩ tốc cô. Chấp nhất kỷ chi kiến, dĩ giá họa ư tha nhân; tham nhất thì chi công, dĩ di tiếu ư thiên-hạ. Toại lệnh Tuyên-đức chi giảo đồng, độc binh vô yếm; nhưng mệnh Thạnh Thăng chi nhụ tướng, dĩ du cứu phần. Đinh-vị cửu nguyệt, Liễu Thăng toại dẫn binh do Khâu-ôn nhi tiến; bản niên bản nguyệt, Mộc Thạnh diệc phân đồ tự Vân-nam nhi lai. Dư tiền ký tuyển binh tắc hiểm dĩ tồi kỳ phong, dư hậu tái điều binh tiệt lộ dĩ đoạn kỳ thực. Bản nguyệt thập bát nhật, Liễu Thăng vi ngã quân sở công, kế đọa ư Chi-lăng nhi dã; bản nguyệt nhị thập nhật, Liễu Thăng vi ngã quân sở bại, thân tử ư Mã-yên chi sơn. Nhị thập ngũ nhật, Bảo-định bá Lương Minh trận hãm nhi táng khu; nhị thập bát nhật, thượng-thư Lý Khánh kế cùng nhi vẫn thủ.
+
+Ngã toại nghinh nhận nhi giải, bỉ tự đảo qua tương công. Kế nhi tứ diện thiêm binh dĩ bao vi, kỳ dĩ thập nguyệt trung tuần nhi điễn diệt. Viên tuyển tỳ hưu chi sĩ, thân mệnh trảo nha chi thần. Ẩm tượng nhi hà thủy can, ma đao nhi sơn thạch khuyết. Nhất cổ nhi kình khô ngạc đoạn, tái cổ nhi điểu tán quân kinh. Quyết hội nghị ư băng đê, chấn cương phong ư cảo diệp. Đô-đốc Thôi Tụ tất hàng nhi tống khoản, thượng-thư Hoàng Phúc diện phược dĩ tựu cầm. Cương-thi tắc Lạng-giang, Lạng-sơn chi đồ; chiến-huyết xích Xương-giang, Bình-than chi thủy. Phong vân vị chi biến sắc, nhật nguyệt thảm dĩ vô quang.
+
+Kỳ Vân-nam binh vi ngã quân sở ách ư Lê-hoa, tự đỗng nghi hư hát nhi tiên dĩ phá đảm. Kỳ Mộc Thạnh chúng văn Thăng quân đại bại ư Cần-trạm, toại lận tạ bôn hội nhi cận đắc thoát thân. Lãnh-câu chi huyết xử phiêu, giang-thủy vị chi ô yết; Đan-xá chi thi sơn tích, dã thảo vị chi ân hồng. Lưỡng lộ cứu binh, ký bất tuyền chủng nhi câu bại; các thành cùng khấu, diệc tương giải giáp dĩ xuất hàng. Tặc thủ thành cầm, bỉ ký điệu ngạ-hổ khất liên chi vỹ; thần vũ bất sát, dư diệc thể Thượng-đế hiếu sinh chi tâm. Tham-tướng Phương Chính, nội-quan Mã Kỳ, tiên cấp hạm ngũ bách dư sưu, ký độ hải nhi do thả hồn phi phách táng. Tổng-binh Vương Thông, tham-chính Mã-Anh, hựu cấp mã sổ thiên dư thất, dĩ hoàn quốc nhi ích tự cổ lật tâm kinh. Bỉ ký úy tử tham sinh, nhi tu hiếu hữu thành; dư dĩ toàn quân vi thượng, nhi dục dân đắc tức.
+
+Phi duy kế mưu chi cực kỳ thâm viễn, cái diệc cổ kim chi sở vị kiến văn. Xã-tắc dĩ chi điện an, sơn xuyên dĩ chi cải quán. Kiền khôn ký bĩ nhi phục thái, nhật nguyệt ký hối nhi phục minh. Vu dĩ khai vạn thế thái bình chi cơ, vu dĩ tuyết thiên cổ vô-cùng chi sỉ. Thị do thiên địa tổ tông chi linh, hữu dĩ mặc tương âm hựu, nhi trí nhiên dã.
+
+Ô-hô! Nhất nhung đại-định, ngật thành vô cạnh chi công; tứ hải vĩnh-thanh, đản bố duy-tân chi cáo. Bá cáo hà nhĩ, hàm sử văn tri.
+
+Xem bài dịch nghĩa in từ trang 242 đến trang 245,
+sách Việt-Nam sử-lược

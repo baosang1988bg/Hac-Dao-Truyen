@@ -8,13 +8,19 @@ import {
 import api from '../api'
 import userApi, { isLoggedIn } from '../userApi'
 import ReaderSettingsPanel from '../components/ReaderSettingsPanel'
+import PagedBookSpread from '../components/PagedBookSpread'
 import InlineGlossaryModal from '../components/InlineGlossaryModal'
 import ReplacementsManagerModal from '../components/ReplacementsManagerModal'
 import { trackEvent } from '../utils/analytics'
 import useReaderSettings, { THEMES } from '../hooks/useReaderSettings'
+import useBackOverlay from '../hooks/useBackOverlay'
 import useRealReadTracking from '../hooks/useRealReadTracking'
 import useTextToSpeech from '../hooks/useTextToSpeech'
 import { clearBootTheme } from '../utils/bootTheme'
+import { ensureReaderFonts } from '../utils/readerFonts'
+import { formatReaderCopy } from '../utils/copyAttribution'
+import { polishVietnameseJustify, isCjkOnlyLine } from '../utils/typography'
+import { openRangeEpub, RangeEpubUnsupportedError } from '../utils/rangeEpub'
 import { customThemeStyle } from '../utils/contrast'
 import { fetchPublicReplacements } from '../engagementApi'
 import {
@@ -72,17 +78,27 @@ function extractEpubParagraphs(rendition) {
 export default function EpubReader() {
   const { slug } = useParams()
   const viewerRef = useRef(null)
+  const streamScrollRef = useRef(null)
   const bookRef   = useRef(null)
   const renditionRef = useRef(null)
+  const streamBookRef = useRef(null)
 
   const [novel, setNovel]         = useState(null)
   const [toc, setToc]             = useState([])
   const [currentHref, setCurrentHref] = useState('')
+  const [streamMode, setStreamMode] = useState(false)
+  const [streamChapter, setStreamChapter] = useState(null) // { index, href, title, paragraphs }
+  const [streamLoading, setStreamLoading] = useState(false)
   const [loading, setLoading]     = useState(true)
   const [error, setError]         = useState(null)
   const [showToc, setShowToc]     = useState(false)
   const [showSettings, setShowSettings] = useState(false)
   const [progress, setProgress]   = useState(0) // 0-100%
+
+  const closeToc = useCallback(() => setShowToc(false), [])
+  const closeSettings = useCallback(() => setShowSettings(false), [])
+  useBackOverlay(showToc, closeToc, 'epub-toc')
+  useBackOverlay(showSettings, closeSettings, 'epub-settings')
 
   // ── Sửa Name (đồng bộ cùng hệ thống với Reader.jsx) ───────────────────────
   const [replacements, setReplacements] = useState(() => getReplacements(slug))
@@ -141,6 +157,9 @@ export default function EpubReader() {
   const { settings, onChange } = useReaderSettings()
   const { fontSize, fontFamily, contentWidth, lineHeight, textAlign, paragraphSpacing, customBg, customFg } = settings
   const theme = THEMES[settings.theme] ? settings.theme : 'sepia'
+  const isPagedStream = streamMode && settings.readMode === 'paged'
+  const isPagedStreamRef = useRef(isPagedStream)
+  isPagedStreamRef.current = isPagedStream
 
   // ── TTS (Text-to-Speech) cho EPUB ─────────────────────────────────────────
   const ttsAutoTurnRef = useRef(false)
@@ -148,8 +167,22 @@ export default function EpubReader() {
   const tts = useTextToSpeech({
     onEnd: () => ttsHandlersRef.current.onEnd?.(),
     media: {
-      onNextTrack: () => { renditionRef.current?.next() },
-      onPrevTrack: () => { renditionRef.current?.prev() },
+      onNextTrack: () => {
+        if (streamBookRef.current && streamChapterRef.current) {
+          const n = streamChapterRef.current.index + 1
+          if (n < streamBookRef.current.spine.length) loadStreamChapterRef.current(n)
+          return
+        }
+        renditionRef.current?.next()
+      },
+      onPrevTrack: () => {
+        if (streamBookRef.current && streamChapterRef.current) {
+          const p = streamChapterRef.current.index - 1
+          if (p >= 0) loadStreamChapterRef.current(p)
+          return
+        }
+        renditionRef.current?.prev()
+      },
     },
   })
   const { stop: ttsStop, playParagraphs: ttsPlayParagraphs, pause: ttsPause, resume: ttsResume, setVoiceOptions } = tts
@@ -158,8 +191,52 @@ export default function EpubReader() {
     setVoiceOptions({ voiceName: settings.ttsVoice, rate: settings.ttsRate })
   }, [setVoiceOptions, settings.ttsVoice, settings.ttsRate])
 
+  const streamChapterRef = useRef(null)
+  streamChapterRef.current = streamChapter
+
+  const loadStreamChapter = useCallback(async (idx, { autoTts = false } = {}) => {
+    const book = streamBookRef.current
+    if (!book) return null
+    const safeIdx = Math.max(0, Math.min(book.spine.length - 1, Number(idx) || 0))
+    setStreamLoading(true)
+    try {
+      const ch = await book.loadChapter(safeIdx)
+      setStreamChapter(ch)
+      setCurrentHref(ch.href)
+      setShowSelectionBtn(false)
+      if (!autoTts) ttsStop()
+      const pct = book.spine.length > 0 ? Math.round(((safeIdx + 1) / book.spine.length) * 100) : 0
+      setProgress(pct)
+      const posVal = `spine:${safeIdx}`
+      try {
+        localStorage.setItem(`epub_spine_${slug}`, String(safeIdx))
+        localStorage.setItem('last_read_novel', slug)
+        localStorage.setItem(`last_read_chapter_${slug}`, 'EPUB')
+        localStorage.setItem(`last_read_time_${slug}`, String(Date.now()))
+      } catch { /* bỏ qua */ }
+      if (isLoggedIn() && lastSyncedCfiRef.current !== posVal) {
+        lastSyncedCfiRef.current = posVal
+        userApi.put(`/user/progress/${slug}`, { type: 'epub', position: posVal }).catch(() => {})
+      }
+      if (streamScrollRef.current) streamScrollRef.current.scrollTop = 0
+      return ch
+    } finally {
+      setStreamLoading(false)
+    }
+  }, [slug, ttsStop])
+
+  const loadStreamChapterRef = useRef(loadStreamChapter)
+  loadStreamChapterRef.current = loadStreamChapter
+
   const startTts = useCallback(() => {
-    const texts = extractEpubParagraphs(renditionRef.current)
+    let texts = []
+    if (streamBookRef.current && streamChapterRef.current) {
+      texts = streamChapterRef.current.paragraphs
+        .map(p => (isCjkOnlyLine(p) ? '' : applyReplacements(p, effectiveRulesRef.current)))
+        .filter(Boolean)
+    } else {
+      texts = extractEpubParagraphs(renditionRef.current)
+    }
     if (!texts.length) return
     trackEvent('tts_start', { novel_slug: slug, tts_rate: settings.ttsRate, has_custom_voice: Boolean(settings.ttsVoice), source: 'epub' })
     ttsPlayParagraphs(texts, { voiceName: settings.ttsVoice, rate: settings.ttsRate, startParagraph: 0 })
@@ -173,7 +250,22 @@ export default function EpubReader() {
 
   ttsHandlersRef.current = {
     onEnd: () => {
-      if (settings.ttsAutoNext === false || !renditionRef.current) return
+      if (settings.ttsAutoNext === false) return
+      if (streamBookRef.current && streamChapterRef.current) {
+        const nextIdx = streamChapterRef.current.index + 1
+        if (nextIdx >= streamBookRef.current.spine.length) return
+        loadStreamChapterRef.current(nextIdx, { autoTts: true }).then((nextCh) => {
+          if (!nextCh) return
+          const nextTexts = nextCh.paragraphs
+            .map(p => applyReplacements(p, effectiveRulesRef.current))
+            .filter(Boolean)
+          if (nextTexts.length) {
+            ttsPlayParagraphs(nextTexts, { voiceName: settings.ttsVoice, rate: settings.ttsRate, startParagraph: 0 })
+          }
+        }).catch(() => {})
+        return
+      }
+      if (!renditionRef.current) return
       ttsAutoTurnRef.current = true
       Promise.resolve(renditionRef.current.next()).then(() => {
         setTimeout(() => {
@@ -214,7 +306,10 @@ export default function EpubReader() {
   const applyThemeRef = useRef(applyTheme)
   useEffect(() => { applyThemeRef.current = applyTheme }, [applyTheme])
 
-  useEffect(() => { clearBootTheme() }, [])
+  useEffect(() => {
+    clearBootTheme()
+    ensureReaderFonts()
+  }, [])
 
   useEffect(() => {
     api.get(`/novels/${slug}`).then(r => setNovel(r.data)).catch(() => {})
@@ -239,9 +334,74 @@ export default function EpubReader() {
     lastSyncedCfiRef.current = null
 
     const initEpub = async () => {
+      const epubUrl = `${API_BASE}/api/novels/${slug}/epub`
+      // 1. Ưu tiên chế độ stream từng chương qua HTTP Range (mở file 10–30 MB trong < 1s).
+      try {
+        const rangeBook = await openRangeEpub(epubUrl, { signal: controller.signal })
+        if (destroyed) return
+        streamBookRef.current = rangeBook
+        setStreamMode(true)
+        setToc(rangeBook.toc)
+
+        let startIdx = Math.max(0, parseInt(localStorage.getItem(`epub_spine_${slug}`) || '0', 10) || 0)
+        if (isLoggedIn()) {
+          try {
+            const { data } = await userApi.get('/user/progress')
+            const remote = data.find(p => p.slug === slug && p.type === 'epub' && p.position)
+            if (remote && !destroyed && /^spine:\d+$/.test(remote.position)) {
+              const timestamp = remote.updated_at.replace(' ', 'T')
+              const remoteMs = Date.parse(/(?:Z|[+-]\d{2}:?\d{2})$/i.test(timestamp) ? timestamp : timestamp + 'Z')
+              const localMs = Number(localStorage.getItem(`last_read_time_${slug}`)) || 0
+              if (Number.isFinite(remoteMs) && remoteMs > localMs) {
+                startIdx = parseInt(remote.position.slice(6), 10) || 0
+                lastSyncedCfiRef.current = remote.position
+              }
+            }
+          } catch { /* bỏ qua khi offline */ }
+        }
+        if (destroyed) return
+        await loadStreamChapterRef.current(startIdx)
+        if (destroyed) return
+        setLoading(false)
+        trackEvent('epub_open', { novel_slug: slug, resumed: startIdx > 0, mode: rangeBook.streamed ? 'range_stream' : 'range_mem' })
+
+        const onKey = (e) => {
+          if (isPagedStreamRef.current) return
+          const tag = e.target?.tagName
+          if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
+          if (e.key === 'ArrowRight') {
+            const cur = streamChapterRef.current?.index ?? 0
+            if (cur + 1 < rangeBook.spine.length) loadStreamChapterRef.current(cur + 1)
+          }
+          if (e.key === 'ArrowLeft') {
+            const cur = streamChapterRef.current?.index ?? 0
+            if (cur > 0) loadStreamChapterRef.current(cur - 1)
+          }
+        }
+        document.addEventListener('keydown', onKey)
+        removeKeyboard = () => document.removeEventListener('keydown', onKey)
+        return
+      } catch (rangeErr) {
+        if (destroyed) return
+        if (!(rangeErr instanceof RangeEpubUnsupportedError)) {
+          // Lỗi HTTP thật (404/429/mạng) → không thử kéo lại nguyên file vô ích.
+          const msg = String(rangeErr.message || rangeErr)
+          const friendly = /\b429\b/.test(msg)
+            ? 'Bạn mở chương EPUB hơi nhanh — chờ vài giây rồi thử lại nhé.'
+            : msg
+          trackEvent('epub_load_error', { novel_slug: slug, description: msg })
+          setError(friendly || 'Không thể tải EPUB')
+          setLoading(false)
+          return
+        }
+        // Fallback mượt về epub.js khi trình duyệt/file không hỗ trợ chế độ Range.
+        streamBookRef.current = null
+        setStreamMode(false)
+      }
+
       try {
         const ePub = (await import('epubjs')).default
-        const res = await fetch(`${API_BASE}/api/novels/${slug}/epub`, { signal: controller.signal })
+        const res = await fetch(epubUrl, { signal: controller.signal })
         if (!res.ok) throw new Error(`EPUB chưa có trên R2 (${res.status})`)
         const buffer = await res.arrayBuffer()
         if (destroyed) return
@@ -378,6 +538,7 @@ export default function EpubReader() {
       ttsStop()
       controller.abort()
       removeKeyboard()
+      streamBookRef.current = null
       bookRef.current?.destroy()
       bookRef.current = null
       renditionRef.current = null
@@ -398,6 +559,12 @@ export default function EpubReader() {
       setReplacements(updated)
       schedulePrefsPush()
     } else {
+      if (streamBookRef.current) {
+        setStreamChapter(prevCh => (prevCh ? {
+          ...prevCh,
+          paragraphs: prevCh.paragraphs.map(p => applyReplacements(p, [{ from, to, whole: whole === true }])),
+        } : prevCh))
+      }
       const list = renditionRef.current?.getContents?.() || []
       for (const c of list) {
         if (c?.document) applyRulesToDocument(c.document, [...effectiveRules, { from, to, whole: whole === true }])
@@ -422,9 +589,56 @@ export default function EpubReader() {
     return res
   }, [slug])
 
-  const next = () => renditionRef.current?.next()
-  const prev = () => renditionRef.current?.prev()
-  const goTo = (href) => { renditionRef.current?.display(href); setShowToc(false) }
+  const next = () => {
+    if (streamBookRef.current && streamChapterRef.current) {
+      const idx = streamChapterRef.current.index + 1
+      if (idx < streamBookRef.current.spine.length) loadStreamChapter(idx)
+      return
+    }
+    renditionRef.current?.next()
+  }
+  const prev = () => {
+    if (streamBookRef.current && streamChapterRef.current) {
+      const idx = streamChapterRef.current.index - 1
+      if (idx >= 0) loadStreamChapter(idx)
+      return
+    }
+    renditionRef.current?.prev()
+  }
+  const goTo = (href) => {
+    if (streamBookRef.current) {
+      loadStreamChapter(streamBookRef.current.findSpineIndex(href))
+      setShowToc(false)
+      return
+    }
+    renditionRef.current?.display(href)
+    setShowToc(false)
+  }
+
+  const handleStreamSelection = () => {
+    if (typeof window === 'undefined') return
+    const t = String(window.getSelection?.() || '').trim()
+    if (t.length >= 1 && t.length <= 80) {
+      setSelectedText(t)
+      setShowSelectionBtn(true)
+    } else {
+      setShowSelectionBtn(false)
+    }
+  }
+
+  const handleStreamCopy = (e) => {
+    if (typeof window === 'undefined' || !e.clipboardData) return
+    const raw = String(window.getSelection?.() || '')
+    if (!raw) return
+    const formatted = formatReaderCopy(raw, {
+      novelTitle: novel?.title || slug,
+      chapterLabel: streamChapter?.title || '',
+    })
+    if (formatted !== raw) {
+      e.preventDefault()
+      e.clipboardData.setData('text/plain', formatted)
+    }
+  }
 
   const bgColor = 'var(--reader-bg)'
   const textColor = 'var(--reader-text)'
@@ -478,13 +692,15 @@ export default function EpubReader() {
       {/* ── Main area ── */}
       <div style={{ flex: 1, display: 'flex', position: 'relative', overflow: 'hidden' }}>
 
-        {/* Prev button */}
-        <button type="button" aria-label="Trang trước" className="epub-reader__nav" onClick={prev} style={navBtnStyle('left', textColor)}>
-          <ChevronLeft size={24} />
-        </button>
+        {/* Prev button (ẩn khi đang ở chế độ sách 2 trang vì PagedBookSpread có sẵn vùng chạm mép + nút lật trang) */}
+        {!isPagedStream && (
+          <button type="button" aria-label="Trang trước" className="epub-reader__nav" onClick={prev} style={navBtnStyle('left', textColor)}>
+            <ChevronLeft size={24} />
+          </button>
+        )}
 
         {/* EPUB Viewer */}
-        <div style={{ flex: 1, position: 'relative' }}>
+        <div style={{ flex: 1, minWidth: 0, position: 'relative' }}>
           {loading && (
             <div className="epub-reader__loading" role="status" style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '16px', opacity: 0.7 }}>
               <div className="spin" style={{ width: 40, height: 40, border: '3px solid currentColor', borderTopColor: 'transparent', borderRadius: '50%' }} />
@@ -501,18 +717,134 @@ export default function EpubReader() {
               </div>
             </div>
           )}
-          <div
-            ref={viewerRef}
-            style={{ width: '100%', height: '100%', maxWidth: `${contentWidth}px`, margin: '0 auto' }}
-            onTouchStart={e => { touchStartX.current = e.touches[0].clientX }}
-            onTouchEnd={e => {
-              if (touchStartX.current === null) return
-              const dx = e.changedTouches[0].clientX - touchStartX.current
-              touchStartX.current = null
-              if (Math.abs(dx) < 40) return
-              if (dx < 0) next(); else prev()
-            }}
-          />
+          {isPagedStream ? (
+            <div style={{ width: '100%', maxWidth: '1240px', height: '100%', margin: '0 auto', overflowY: 'auto', padding: '4px 16px', boxSizing: 'border-box' }}>
+              <PagedBookSpread
+                slug={slug}
+                coverUrl={novel?.cover_url || ''}
+                novelTitle={novel?.title || slug}
+                chapterLabel={streamChapter?.title || ''}
+                contentKey={`epub:${streamChapter?.index ?? 0}`}
+                hasPrevChapter={(streamChapter?.index ?? 0) > 0}
+                hasNextChapter={Boolean(streamBookRef.current && streamChapter && streamChapter.index + 1 < streamBookRef.current.spine.length)}
+                onPrevChapter={prev}
+                onNextChapter={next}
+                onMouseUp={handleStreamSelection}
+                onTouchEnd={handleStreamSelection}
+                onCopy={handleStreamCopy}
+                activeParagraph={tts.paragraph}
+                viewportHeightOffset={215}
+                disabled={showSettings || showToc || isInlineGlossaryOpen || isReplacementsManagerOpen}
+                typographyStyle={{
+                  fontSize: `${fontSize}px`,
+                  fontFamily,
+                  lineHeight,
+                  '--reader-align': textAlign || 'left',
+                  '--reader-p-gap': `${paragraphSpacing ?? 1.0}em`,
+                }}
+              >
+                <div className="epub-stream-body" style={{ opacity: streamLoading ? 0.55 : 1 }}>
+                  {streamChapter?.title && <h1 className="reader-h1">{streamChapter.title}</h1>}
+                  {(streamChapter?.paragraphs || []).map((p, idx) => {
+                    if (isCjkOnlyLine(p)) {
+                      return (
+                        <p key={`${streamChapter?.index ?? 0}-${idx}`} className="reader-p reader-p--cjk-sub" data-noread="1" lang="zh-Hans">
+                          {p}
+                        </p>
+                      )
+                    }
+                    const text = applyReplacements(p, effectiveRules)
+                    const displayed = polishVietnameseJustify(text)
+                    return (
+                      <p
+                        key={`${streamChapter?.index ?? 0}-${idx}`}
+                        className={`reader-p${tts.paragraph === idx ? ' reader-tts-active' : ''}`}
+                      >
+                        {displayed}
+                      </p>
+                    )
+                  })}
+                </div>
+              </PagedBookSpread>
+            </div>
+          ) : streamMode ? (
+            <div
+              ref={streamScrollRef}
+              className="epub-stream-viewport"
+              style={{
+                width: '100%',
+                height: '100%',
+                overflowY: 'auto',
+                padding: '24px 20px 72px',
+                boxSizing: 'border-box',
+              }}
+              onMouseUp={handleStreamSelection}
+              onTouchEnd={e => {
+                handleStreamSelection()
+                if (touchStartX.current === null) return
+                const dx = e.changedTouches[0].clientX - touchStartX.current
+                touchStartX.current = null
+                if (Math.abs(dx) < 56) return
+                const sel = window.getSelection && String(window.getSelection()).trim()
+                if (sel) return
+                if (dx < 0) next(); else prev()
+              }}
+              onTouchStart={e => { touchStartX.current = e.touches[0].clientX }}
+              onCopy={handleStreamCopy}
+            >
+              <article
+                className="reader-content epub-stream-body"
+                style={{
+                  maxWidth: `${contentWidth}px`,
+                  margin: '0 auto',
+                  fontSize: `${fontSize}px`,
+                  fontFamily,
+                  lineHeight,
+                  textAlign: textAlign || 'left',
+                  '--reader-align': textAlign || 'left',
+                  '--reader-p-gap': `${paragraphSpacing ?? 1.0}em`,
+                  opacity: streamLoading ? 0.55 : 1,
+                  transition: 'opacity 150ms ease',
+                }}
+              >
+                {streamChapter?.title && (
+                  <h1 className="reader-h1" style={{ marginBottom: '1.2em' }}>{streamChapter.title}</h1>
+                )}
+                {(streamChapter?.paragraphs || []).map((p, idx) => {
+                  if (isCjkOnlyLine(p)) {
+                    return (
+                      <p key={`${streamChapter?.index ?? 0}-${idx}`} className="reader-p reader-p--cjk-sub" data-noread="1" lang="zh-Hans">
+                        {p}
+                      </p>
+                    )
+                  }
+                  const text = applyReplacements(p, effectiveRules)
+                  const displayed = textAlign === 'justify' ? polishVietnameseJustify(text) : text
+                  return (
+                    <p
+                      key={`${streamChapter?.index ?? 0}-${idx}`}
+                      className={`reader-p${tts.paragraph === idx ? ' reader-tts-active' : ''}`}
+                    >
+                      {displayed}
+                    </p>
+                  )
+                })}
+              </article>
+            </div>
+          ) : (
+            <div
+              ref={viewerRef}
+              style={{ width: '100%', height: '100%', maxWidth: `${contentWidth}px`, margin: '0 auto' }}
+              onTouchStart={e => { touchStartX.current = e.touches[0].clientX }}
+              onTouchEnd={e => {
+                if (touchStartX.current === null) return
+                const dx = e.changedTouches[0].clientX - touchStartX.current
+                touchStartX.current = null
+                if (Math.abs(dx) < 40) return
+                if (dx < 0) next(); else prev()
+              }}
+            />
+          )}
 
           {/* Nút "✏️ Sửa từ" khi người đọc bôi đen văn bản trong EPUB */}
           {showSelectionBtn && selectedText && (
@@ -529,9 +861,11 @@ export default function EpubReader() {
         </div>
 
         {/* Next button */}
-        <button type="button" aria-label="Trang sau" className="epub-reader__nav" onClick={next} style={navBtnStyle('right', textColor)}>
-          <ChevronRight size={24} />
-        </button>
+        {!isPagedStream && (
+          <button type="button" aria-label="Trang sau" className="epub-reader__nav" onClick={next} style={navBtnStyle('right', textColor)}>
+            <ChevronRight size={24} />
+          </button>
+        )}
 
         {/* ── TOC Panel ── */}
         {showToc && (
@@ -560,6 +894,7 @@ export default function EpubReader() {
                 ttsVoices={tts.supported ? tts.voices : undefined}
                 customReplacementsCount={replacements.length}
                 onOpenReplacementsManager={() => { setShowSettings(false); setIsReplacementsManagerOpen(true) }}
+                showReadModeToggle={streamMode}
               />
             </div>
           </div>

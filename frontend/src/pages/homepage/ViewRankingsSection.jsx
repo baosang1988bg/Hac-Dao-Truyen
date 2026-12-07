@@ -101,8 +101,9 @@ export default function ViewRankingsSection() {
                   <span className="qidian-rank-title" title={title} style={{ flex: 1, minWidth: 0 }}>
                     {title}
                   </span>
-                  <span className="qidian-rank-metric">
-                    {fmtNumber(Number(item.period_views) || 0)} lượt đọc
+                  <span className="qidian-rank-metric" title={`${fmtNumber(Number(item.period_views) || 0)} lượt đọc trong ${periodLabel}`}>
+                    <span className="hp-rank-momentum">+{fmtNumber(Number(item.period_views) || 0)}</span>{' '}
+                    {period === 'day' ? 'hôm nay' : period === 'week' ? 'tuần này' : 'tháng này'}
                   </span>
                 </Link>
               </li>
