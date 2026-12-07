@@ -16,6 +16,7 @@ from crawlers.auto_extractor import (
 )
 from crawlers.fetcher import FetchResult, UniversalFetcher, decode_html_bytes, detect_block_signal
 from crawlers.rule_engine import RuleEngine, RuleRegistry, import_legado_source
+from crawlers.rule_generator import extract_dom_skeleton, generate_site_rule, verify_generated_rule
 from crawlers.rule_schema import BookInfoRule, ChapterRule, SiteRule, TocRule
 
 __all__ = [
@@ -31,7 +32,10 @@ __all__ = [
     "decode_html_bytes",
     "detect_block_signal",
     "extract_chapter_auto",
+    "extract_dom_skeleton",
     "extract_toc_auto",
+    "generate_site_rule",
     "import_legado_source",
     "strip_title_pagination",
+    "verify_generated_rule",
 ]

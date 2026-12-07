@@ -10,8 +10,8 @@
 |---|---|---|---|---|
 | **GĐ 1** | Universal Fetcher (`httpx` + auto-charset + SSRF + RateLimit) + Rule JSON Engine + Legado converter + Auto-Extractor + 14 site rules + CLI `probe`/`import-url` + nâng cấp `scraper.py` & `auto_check_novel.py` | ✅ Xong | `0216070` | Pytest 609/609, Lint 0 cảnh báo, Worker & Frontend 235/235 xanh |
 | **GĐ 2** | Chrome Extension "1-Click Import" (`extension/extractor.js`, popup tab mới, context menu) + FastAPI `routers/extension_import.py` (Bearer Auth, CORS regex) | ✅ Xong | `04d033e` | Pytest 612/612, `node --check` 3 file JS + manifest OK, Lint sạch |
-| **GĐ 3** | Nâng cấp VietPhrase (`phrases_dict.json` + local importer), `tools/instant_convert.py` (`?ban=convert`), đồng bộ local `/editions` API, `tools/rolling_translator.py` + `POST /api/novels/{slug}/prefetch-ai` | ✅ Xong | *(commit GĐ 3)* | Pytest 619/619, Lint sạch, tương thích 100% `migrate_to_cloudflare --edition convert` |
-| **GĐ 4** | AI Auto-Rule Generator (`crawlers/rule_generator.py`, CLI `learn-site`) + `NovelProfile.mirror_urls` + mở rộng `source_finder.py` + Multi-Mirror Failover trong `auto_check_novel.py` | 🔄 Đang triển khai | — | — |
+| **GĐ 3** | Nâng cấp VietPhrase (`phrases_dict.json` + local importer), `tools/instant_convert.py` (`?ban=convert`), đồng bộ local `/editions` API, `tools/rolling_translator.py` + `POST /api/novels/{slug}/prefetch-ai` | ✅ Xong | `7febd3a` | Pytest 619/619, Lint sạch, tương thích 100% `migrate_to_cloudflare --edition convert` |
+| **GĐ 4** | AI Auto-Rule Generator (`crawlers/rule_generator.py`, CLI `learn-site`) + `NovelProfile.mirror_urls` + mở rộng `source_finder.py` + Multi-Mirror Failover trong `auto_check_novel.py` | ✅ Xong | *(commit GĐ 4)* | Pytest 625/625, Worker 195/195, Frontend 235/235, Lint 0 cảnh báo, Vite build OK |
 
 ## Các Quyết Định Mặc Định Đã Áp Dụng (Để Người Dùng Xem Lại Sau Khi Hoàn Tất)
 1. **Danh sách 14 site Trung mặc định (GĐ 1)**: `novel543`, `69shuba` (`.com`/`.tw`/`.cx`/`69yuedu`), `ixdzs8`/`ixdzs`, `qidian` (miễn phí), `twkan`, `piaotia`, `xbanxia`/`banxia`, `uukanshu`, `quanben`, `shuhaige`, `dxmwx`, `shukeba`, `biquge_common`, `truyendich`.
@@ -54,3 +54,49 @@
   - `main.py`: thêm CLI `python main.py convert` và `python main.py prefetch-ai`.
 - **Ghi chú**: Giữ nguyên `frontend/src/pages/Reader.jsx` sạch xung đột với nhánh `feature/ga4-data-quality-events` (Reader vốn đã tự nhận `edition_count` và bộ chọn `?ban=convert`).
 - **Xác minh**: `pytest` 619/619, `npm run lint` sạch, CLI `convert`/`prefetch-ai` OK.
+
+### GĐ 4 — AI Auto-Rule Generator + `mirror_urls` Dự Phòng Đa Nguồn (✅ Xong)
+- **Tạo mới**:
+  - `crawlers/rule_generator.py`: rút gọn DOM skeleton (`extract_dom_skeleton`), gọi Gemini sinh `SiteRule` JSON an toàn (không JS/eval), tự kiểm chứng trên mục lục + chương mẫu (`verify_generated_rule`) trước khi lưu `crawlers/sources/<id>.json`.
+  - Unit tests: `tests/test_rule_generator.py`, `tests/test_mirror_fallback.py`.
+- **Nâng cấp**:
+  - `novel_manager.py`: thêm `mirror_urls: list[str]` và `active_source_url: str` vào `NovelProfile` (hỗ trợ 3-way merge khi ghi).
+  - `source_finder.py`: tự động hợp nhất toàn bộ domain từ `RuleRegistry`, thêm tùy chọn `allow_unknown_domains=True`, và trả thêm trường `mirrors` (top 3 nguồn phụ hợp lệ).
+  - `tools/auto_check_novel.py`: thêm `fetch_chapters_with_mirrors()` tự động chuyển sang nguồn dự phòng khi nguồn chính lỗi/chậm cập nhật.
+  - `main.py`: thêm CLI `python main.py learn-site --url <toc_url> [--chapter-url <ch_url>] [--dry-run]`.
+- **Xác minh toàn diện cả 4 giai đoạn**:
+  - `pytest`: **625/625 passed**
+  - `npm run test:worker`: **195/195 passed**
+  - `npm run test:frontend`: **235/235 passed**
+  - `npm run lint`: **0 lỗi, 0 cảnh báo**
+  - `npm run build --prefix frontend`: **thành công (2.79s)**
+  - OpenAPI audit: xác nhận đủ 7 endpoint mới trong tổng 47 route của `api.py` + 14 site rule nạp sạch.
+
+## Hướng Dẫn Sử Dụng Nhanh Sau Khi Merge
+
+```bash
+# 1. Kiểm thử nhanh bất kỳ URL truyện/chương Trung Quốc nào
+python main.py probe --url "https://twkan.com/book/12345/index.html"
+
+# 2. Nhập truyện 1-Click từ URL bất kỳ (tự gợi ý tên Việt Hán-Việt nếu không truyền --title)
+python main.py import-url --url "https://twkan.com/book/12345/index.html" --title "Vạn Giới Kiếm Tôn"
+
+# 3. Convert tức thì ($0) sang bản ?ban=convert để đọc ngay trên local Reader
+python main.py convert --novel van-gioi-kiem-ton --from-chapter 1 --chapters 50
+
+# 4. Dịch AI cuốn chiếu 15 chương tiếp theo từ chương đang đọc (tận dụng text_raw có sẵn)
+python main.py prefetch-ai --novel van-gioi-kiem-ton --from-chapter 1 --window 15
+
+# 5. (Tùy chọn) Nạp file VietPhrase.txt / Names.txt cá nhân (local-only, đã gitignore)
+python tools/converter/build_phrases_dict.py --import-vietphrase ~/VietPhrase.txt --import-names ~/Names.txt
+
+# 6. Tự học & lưu file JSON rule cho 1 website Trung Quốc mới bằng Gemini
+python main.py learn-site --url "https://site-moi.example/book/1/" --dry-run
+```
+
+## Ghi Chú / Quyết Định Để Người Dùng Xem Sau Khi Hoàn Tất
+1. **Nhánh Git & Worktree**: Toàn bộ 4 giai đoạn nằm sạch trên nhánh `feature/universal-crawler` (tách từ `prod`, gồm 4 commit tương ứng 4 GĐ) để không đụng vào nhánh `feature/ga4-data-quality-events` đang có sửa đổi dở ở thư mục gốc. Khi sẵn sàng, chỉ cần merge `feature/universal-crawler` vào `dev` (rồi `prod` khi muốn).
+2. **Bổ sung tên miền Trung ưu tiên**: Nếu bạn hay đọc site nào ngoài 14 rule có sẵn trong `crawlers/sources/*.json`, chỉ cần chạy `python main.py learn-site --url <URL>` (hoặc nhập file Legado JSON qua `import_legado_source`).
+3. **Từ điển VietPhrase cá nhân**: Bản mặc định đã có 644 cụm ngữ pháp/thuật ngữ truyện mạng sạch bản quyền trong `tools/converter/data/phrases_dict.json`. Nếu bạn có bộ `VietPhrase.txt` / `Names.txt` đầy đủ riêng trên máy, chạy lệnh mục 5 ở trên sẽ tăng độ mượt lên tương đương QuickTranslator mà không commit lên git.
+4. **Nút "✨ Dịch AI 10 chương tới" trên UI Reader**: Backend `POST /api/novels/{slug}/prefetch-ai` và CLI `prefetch-ai` đã sẵn sàng; phần giao diện `Reader.jsx` cố ý chưa chạm để tránh xung đột merge với nhánh `feature/ga4-data-quality-events`. Có thể gắn thêm 1 nút nhỏ vào `Reader.jsx` ngay sau khi 2 nhánh gộp vào `dev`.
+5. **Đồng bộ bản `?ban=convert` lên Cloudflare Production (tùy chọn)**: Chỉ chạy sau khi xác nhận `migrations/016_editions.sql` đã áp trên D1 remote và kiểm tra `python tools/budget_status.py` (cần ~4 dòng ghi D1 + 1 lượt ghi R2 mỗi chương convert).

@@ -115,6 +115,10 @@ class NovelProfile:
     # Style prompt riêng (để trống = dùng global)
     translation_style: str = ""
 
+    # Nguồn dự phòng đa trang (GĐ 4 — multi-mirror failover)
+    mirror_urls: list = field(default_factory=list)
+    active_source_url: str = ""
+
     # Ghi chú
     notes: str = ""
 

@@ -645,6 +645,32 @@ def cmd_prefetch_ai(args):
     )
 
 
+def cmd_learn_site(args):
+    from crawlers.rule_generator import generate_site_rule
+
+    res = asyncio.run(
+        generate_site_rule(
+            toc_url=args.url,
+            chapter_url=args.chapter_url or None,
+            dry_run=args.dry_run,
+        )
+    )
+    if not res.get("ok"):
+        print(f"❌ Không thể học rule cho {args.url}: {res.get('error') or res.get('verification', {}).get('errors')}")
+        sys.exit(1)
+
+    ver = res["verification"]
+    print(f"\n✅ Đã học & tự kiểm chứng rule thành công!")
+    print(f"   Rule ID  : {res['rule']['id']} ({res['rule']['domains']})")
+    print(f"   Mục lục  : {ver['title']} — {ver['toc_chapters']} chương")
+    for ch_ck in ver["chapter_checks"]:
+        print(f"   Chương mẫu: {ch_ck['title']} ({ch_ck['cjk_chars']} chữ Hán) — {'OK' if ch_ck['ok'] else 'FAIL'}")
+    if res.get("rule_path"):
+        print(f"   Đã lưu tại: {res['rule_path']}")
+    else:
+        print("   (Chế độ --dry-run: chưa ghi file JSON)")
+
+
 def cmd_find_source(args):
     result = asyncio.run(source_finder.find_source(args.query, author=args.author))
 
@@ -755,6 +781,15 @@ def main():
     p_prefetch.add_argument("--from-chapter", type=int, required=True, help="Chương đang đọc hiện tại")
     p_prefetch.add_argument("--window", type=int, default=15, help="Số chương dịch trước (mặc định: 15)")
 
+    # ── learn-site (AI Auto-Rule Generator) ──
+    p_learn = subparsers.add_parser(
+        "learn-site",
+        help="Dùng Gemini học & tự kiểm chứng file JSON rule cho 1 website Trung Quốc mới",
+    )
+    p_learn.add_argument("--url", required=True, type=str, help="URL trang mục lục mẫu của site mới")
+    p_learn.add_argument("--chapter-url", type=str, default="", help="Tùy chọn URL 1 trang chương mẫu")
+    p_learn.add_argument("--dry-run", action="store_true", help="Chỉ sinh & kiểm chứng, không ghi file JSON")
+
     # ── translate ──
     p_translate = subparsers.add_parser(
         "translate",
@@ -785,6 +820,7 @@ def main():
         "import-url": cmd_import,
         "convert": cmd_convert,
         "prefetch-ai": cmd_prefetch_ai,
+        "learn-site": cmd_learn_site,
         "find-source": cmd_find_source,
     }
 

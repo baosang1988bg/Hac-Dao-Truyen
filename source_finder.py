@@ -14,9 +14,10 @@ import urllib.parse
 import urllib.request
 from collections.abc import Callable
 
+from crawlers.rule_engine import RuleRegistry
 from scraper import NovelScraper
 
-SOURCE_DOMAINS = {
+_BASE_SOURCE_DOMAINS = {
     "qidian.com": "qidian",
     "novel543.com": "novel543",
     "69shuba.com": "69shuba",
@@ -29,16 +30,45 @@ SOURCE_DOMAINS = {
     "truyendich.ai": "truyendich",
 }
 
+
+def _load_source_domains() -> dict[str, str]:
+    merged = dict(_BASE_SOURCE_DOMAINS)
+    try:
+        reg = RuleRegistry()
+        for domain, rule_id in reg.all_domains_map().items():
+            merged.setdefault(domain, rule_id)
+    except Exception:
+        pass
+    return merged
+
+
+SOURCE_DOMAINS = _load_source_domains()
+
 _SOURCE_PRIORITY = {
     "69shuba": 0,
     "novel543": 1,
     "ixdzs8": 2,
     "ixdzs": 3,
-    "fanqie": 4,
-    "faloo": 5,
-    "qidian": 6,
-    "truyendich": 7,
+    "twkan": 4,
+    "piaotia": 5,
+    "xbanxia": 6,
+    "uukanshu": 7,
+    "quanben": 8,
+    "shuhaige": 9,
+    "dxmwx": 10,
+    "shukeba": 11,
+    "biquge_common": 12,
+    "fanqie": 14,
+    "faloo": 15,
+    "qidian": 16,
+    "truyendich": 17,
 }
+
+_UNKNOWN_SKIP_DOMAINS = frozenset({
+    "baidu.com", "baike.baidu.com", "zhihu.com", "douban.com", "weibo.com",
+    "bilibili.com", "youtube.com", "facebook.com", "wikipedia.org", "reddit.com",
+    "amazon.com", "jd.com", "taobao.com", "duckduckgo.com", "google.com",
+})
 
 _UA = (
     "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
@@ -140,7 +170,16 @@ def _extract_book_id(source: str, url: str) -> str | None:
     if source == "truyendich":
         parts = [part for part in path.split("/") if part]
         return parts[1] if len(parts) >= 2 and parts[0] == "doc-truyen" else None
-    return None
+    try:
+        rule = RuleRegistry().get_by_id(source)
+        if rule and rule.book_id_regex:
+            m = re.search(rule.book_id_regex, path)
+            if m:
+                return m.group(1)
+    except Exception:
+        pass
+    m_generic = re.search(r"/(\d{2,})", path)
+    return m_generic.group(1) if m_generic else None
 
 
 def _normalize_catalog_url(source: str, book_id: str, url: str) -> str:
@@ -158,6 +197,12 @@ def _normalize_catalog_url(source: str, book_id: str, url: str) -> str:
     if source == "69shuba":
         parsed = urllib.parse.urlparse(url)
         return f"{parsed.scheme or 'https'}://{parsed.netloc}/book/{book_id}/"
+    try:
+        rule = RuleRegistry().get_by_id(source)
+        if rule and rule.catalog_url_template and "{book_id}" in rule.catalog_url_template:
+            return rule.catalog_url_template.replace("{book_id}", book_id)
+    except Exception:
+        pass
     return url
 
 
@@ -174,11 +219,12 @@ def _extract_duckduckgo_links(html: str) -> list[str]:
     return links
 
 
-def search_candidates(query: str, max_results: int = 15) -> list[dict]:
+def search_candidates(query: str, max_results: int = 15, allow_unknown_domains: bool = False) -> list[dict]:
     """
     Search DuckDuckGo Lite cho `query`, trả về candidate thuộc
-    các site trong SOURCE_DOMAINS, đã khử trùng lặp theo book_id và sắp theo
-    độ ưu tiên nguồn dễ scrape trước.
+    các site trong SOURCE_DOMAINS (tự động gồm toàn bộ RuleRegistry), đã khử trùng lặp
+    theo book_id và sắp theo độ ưu tiên nguồn dễ scrape trước.
+    Khi `allow_unknown_domains=True`, giữ thêm các domain lạ (ưu tiên thấp hơn) để AutoExtractor thử.
 
     Không raise khi lỗi mạng — trả về [] để find_source() fallback êm.
     """
@@ -196,10 +242,17 @@ def search_candidates(query: str, max_results: int = 15) -> list[dict]:
     for link in _extract_duckduckgo_links(html):
         source = detect_source(link)
         if not source:
-            continue
-        book_id = _extract_book_id(source, link)
-        if not book_id:
-            continue
+            if not allow_unknown_domains:
+                continue
+            netloc = (urllib.parse.urlparse(link).netloc or "").lower().split(":")[0]
+            if not netloc or any(netloc == bad or netloc.endswith("." + bad) for bad in _UNKNOWN_SKIP_DOMAINS):
+                continue
+            source = f"auto:{netloc}"
+            book_id = urllib.parse.urlparse(link).path.strip("/") or "root"
+        else:
+            book_id = _extract_book_id(source, link)
+            if not book_id:
+                continue
         key = f"{source}:{book_id}"
         if key in seen_keys:
             continue
@@ -207,7 +260,7 @@ def search_candidates(query: str, max_results: int = 15) -> list[dict]:
         candidates.append({
             "source": source,
             "book_id": book_id,
-            "url": _normalize_catalog_url(source, book_id, link),
+            "url": link if source.startswith("auto:") else _normalize_catalog_url(source, book_id, link),
         })
 
     candidates.sort(key=lambda c: _SOURCE_PRIORITY.get(c["source"], 99))
@@ -300,4 +353,8 @@ async def find_source(query: str, max_results: int = 15, author: str = "") -> di
         )
     )
 
-    return {"best": valid[0] if valid else None, "all": probed}
+    return {
+        "best": valid[0] if valid else None,
+        "mirrors": [c["url"] for c in valid[1:4]],
+        "all": probed,
+    }
