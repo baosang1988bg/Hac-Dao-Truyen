@@ -33,6 +33,15 @@ from tools.crawl_wikisource import clean_chapter_title, make_chapter_filename, m
 DEFAULT_SOURCES = ROOT / 'tools' / 'pd_sources.json'
 EN_NUM_RE = re.compile(r'^(\d+)_EN\.md$', re.I)
 DEFAULT_CHUNK_CHARS = 12000
+# Khóa cứng chi phí 0đ: chỉ cho phép các provider Free Tier / Local (chặn tuyệt đối deepseek trả phí)
+FREE_PROVIDERS = ('gemini', 'groq', 'ollama')
+STARTER_BATCH_SLUGS = (
+    'the-prince-machiavelli',
+    'art-of-money-getting-barnum',
+    'sherlock-holmes-study-in-scarlet',
+    'sherlock-holmes-sign-of-four',
+    'alice-in-wonderland',
+)
 
 
 def split_long_chapter(body: str, max_chars: int = DEFAULT_CHUNK_CHARS) -> list[str]:
@@ -102,18 +111,34 @@ Chương {chapter_num}: {en_title}{part_note}
 """
 
 
-def _call_translator_raw(translator, prompt: str, max_retries: int = 3) -> str:
-    """Gọi chuỗi fallback provider (Gemini/DeepSeek/Groq/Ollama) của NovelTranslator."""
+def resolve_provider_chain(provider: str, fallback_order: list[str], *, free_only: bool = True) -> list[str]:
+    """Lọc chuỗi provider thực thi — khi free_only=True, chặn cứng mọi provider trả phí (vd deepseek)."""
+    chain = list(fallback_order) if provider == 'auto' else [provider]
+    if free_only:
+        chain = [p for p in chain if p in FREE_PROVIDERS]
+        # Bảo đảm vẫn có thứ tự dự phòng miễn phí nếu .env chỉ ghi 'gemini,deepseek'
+        for fp in FREE_PROVIDERS:
+            if fp not in chain and provider == 'auto':
+                chain.append(fp)
+    return chain
+
+
+def _call_translator_raw(translator, prompt: str, max_retries: int = 3, *, free_only: bool = True) -> str:
+    """Gọi chuỗi fallback provider của NovelTranslator; mặc định free_only=True chặn tuyệt đối deepseek."""
     from config import FALLBACK_ORDER
     from providers import _DailyQuotaExhausted
 
-    active_chain = FALLBACK_ORDER if translator._provider == 'auto' else [translator._provider]
-    last_err = 'Không có provider dịch khả dụng'
+    active_chain = resolve_provider_chain(translator._provider, FALLBACK_ORDER, free_only=free_only)
+    if not active_chain:
+        raise RuntimeError(
+            f"Provider '{translator._provider}' bị chặn bởi chế độ --free-only (chỉ cho phép: {', '.join(FREE_PROVIDERS)})."
+        )
+    last_err = 'Không có provider dịch miễn phí khả dụng (hãy đặt GOOGLE_API_KEYS, GROQ_API_KEY, hoặc bật OLLAMA_ENABLED=true)'
     for p in active_chain:
         try:
             if p == 'gemini' and translator._gemini:
                 return translator._call_gemini(prompt, max_retries)
-            if p == 'deepseek' and translator._deepseek:
+            if p == 'deepseek' and translator._deepseek and not free_only:
                 return translator._call_deepseek(prompt, max_retries)
             if p == 'groq' and translator._groq:
                 return translator._call_groq(prompt, max_retries)
@@ -123,7 +148,7 @@ def _call_translator_raw(translator, prompt: str, max_retries: int = 3) -> str:
             last_err = f'{p}: {exc}'
             if translator._provider != 'auto':
                 raise RuntimeError(last_err) from exc
-    raise RuntimeError(f'Mọi provider dịch đều thất bại: {last_err}')
+    raise RuntimeError(f'Mọi provider dịch khả dụng đều thất bại hoặc hết quota miễn phí: {last_err}')
 
 
 def parse_translated_title_and_body(raw_md: str, chapter_num: int, fallback_en_title: str) -> tuple[str, str]:
@@ -168,6 +193,7 @@ def translate_gutenberg_work(
     resume: bool = True,
     dry_run: bool = False,
     build_epub: bool = False,
+    free_only: bool = True,
     call_fn=None,
 ) -> dict:
     """Dịch một tác phẩm Gutenberg từ raw_en/ sang translated/."""
@@ -215,7 +241,7 @@ def translate_gutenberg_work(
     if call_fn is None:
         from translator import NovelTranslator
         tr = NovelTranslator()
-        call_fn = lambda prompt: _call_translator_raw(tr, prompt)
+        call_fn = lambda prompt: _call_translator_raw(tr, prompt, free_only=free_only)
 
     translated_count = 0
     skipped_count = 0
@@ -293,29 +319,41 @@ def translate_gutenberg_work(
 
 
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(description='Dịch tác phẩm Gutenberg từ raw_en/ sang translated/ Tiếng Việt')
-    ap.add_argument('--slug', required=True, help='Slug truyện trong novels/')
+    ap = argparse.ArgumentParser(description='Dịch tác phẩm Gutenberg từ raw_en/ sang translated/ Tiếng Việt (mặc định 0đ --free-only)')
+    ap.add_argument('--slug', default=None, help='Slug truyện trong novels/')
+    ap.add_argument('--starter-batch', action='store_true', help='Dịch lô mở đầu 5 cuốn kinh điển ngắn ưu tiên')
     ap.add_argument('--from', dest='first', type=int, default=None, help='Chương bắt đầu')
     ap.add_argument('--to', dest='last', type=int, default=None, help='Chương kết thúc')
-    ap.add_argument('--limit', type=int, default=None, help='Giới hạn tối đa N chương')
+    ap.add_argument('--limit', type=int, default=None, help='Giới hạn tối đa N chương mỗi cuốn')
     ap.add_argument('--chunk-chars', type=int, default=DEFAULT_CHUNK_CHARS, help='Ngưỡng ký tự mỗi chunk (mặc định 12000)')
     ap.add_argument('--no-resume', action='store_true', help='Dịch đè chương đã tồn tại')
+    ap.add_argument('--allow-paid', action='store_true', help='Cho phép dùng provider trả phí (mặc định khóa cứng --free-only)')
     ap.add_argument('--dry-run', action='store_true', help='Chỉ kiểm tra số chương & số chunk, không gọi LLM')
     ap.add_argument('--build-epub', action='store_true', help='Dựng book.epub sau khi dịch xong')
     ap.add_argument('--novels-dir', default=str(ROOT / 'novels'), help='Thư mục chứa novels/')
     args = ap.parse_args(argv)
 
-    translate_gutenberg_work(
-        args.slug,
-        novels_dir=Path(args.novels_dir),
-        first=args.first,
-        last=args.last,
-        limit=args.limit,
-        chunk_chars=args.chunk_chars,
-        resume=not args.no_resume,
-        dry_run=args.dry_run,
-        build_epub=args.build_epub,
-    )
+    slugs = list(STARTER_BATCH_SLUGS) if args.starter_batch else ([args.slug] if args.slug else [])
+    if not slugs:
+        ap.error('Cần truyền --slug <slug> hoặc --starter-batch')
+
+    free_only = not args.allow_paid
+    if free_only:
+        print(f"🔒 Chế độ chi phí 0đ (--free-only): chỉ cho phép {', '.join(FREE_PROVIDERS)} (chặn cứng deepseek).")
+
+    for slug in slugs:
+        translate_gutenberg_work(
+            slug,
+            novels_dir=Path(args.novels_dir),
+            first=args.first,
+            last=args.last,
+            limit=args.limit,
+            chunk_chars=args.chunk_chars,
+            resume=not args.no_resume,
+            dry_run=args.dry_run,
+            build_epub=args.build_epub,
+            free_only=free_only,
+        )
     return 0
 
 

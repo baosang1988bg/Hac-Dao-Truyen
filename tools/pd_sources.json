@@ -2,14 +2,54 @@
   "version": 1,
   "description": "Danh mục nguồn Phạm vi Công cộng (Public Domain) đã xác minh sống trên Wikisource tiếng Việt & Project Gutenberg, cùng danh sách ưu tiên tách EPUB sẵn có của HacDaoTruyen.",
   "epub_extract_priority": [
-    { "slug": "kiem-lai", "title": "Kiếm Lai", "author": "Phong Hỏa Hí Chư Hầu", "note": "Đã có EPUB trên HacDaoTruyen (chapter_count=0)" },
-    { "slug": "muc-than-ky", "title": "Mục Thần Ký", "author": "Trạch Trư", "note": "Đã có EPUB trên HacDaoTruyen (chapter_count=0)" },
-    { "slug": "khanh-du-nien", "title": "Khánh Dư Niên", "author": "Miêu Nị", "note": "Đã có EPUB trên HacDaoTruyen (chapter_count=0)" },
-    { "slug": "tru-tien", "title": "Tru Tiên", "author": "Tiêu Đỉnh", "note": "Đã có EPUB trên HacDaoTruyen (chapter_count=0)" },
-    { "slug": "tuyet-trung-han-dao-hanh", "title": "Tuyết Trung Hãn Đao Hành", "author": "Phong Hỏa Hí Chư Hầu", "note": "Đã có EPUB trên HacDaoTruyen (chapter_count=0)" },
-    { "slug": "tam-tan-ky", "title": "Tầm Tần Ký", "author": "Huỳnh Dị", "note": "Đã có EPUB trên HacDaoTruyen (chapter_count=0)" },
-    { "slug": "tuong-da", "title": "Tương Dạ", "author": "Miêu Nị", "note": "Đã có EPUB trên HacDaoTruyen (chapter_count=0)" },
-    { "slug": "trach-thien-ky", "title": "Trạch Thiên Ký", "author": "Miêu Nị", "note": "Đã có EPUB trên HacDaoTruyen (chapter_count=0)" }
+    {
+      "slug": "kiem-lai",
+      "title": "Kiếm Lai",
+      "author": "Phong Hỏa Hí Chư Hầu",
+      "note": "Đã có EPUB trên HacDaoTruyen (chapter_count=0)"
+    },
+    {
+      "slug": "muc-than-ky",
+      "title": "Mục Thần Ký",
+      "author": "Trạch Trư",
+      "note": "Đã có EPUB trên HacDaoTruyen (chapter_count=0)"
+    },
+    {
+      "slug": "khanh-du-nien",
+      "title": "Khánh Dư Niên",
+      "author": "Miêu Nị",
+      "note": "Đã có EPUB trên HacDaoTruyen (chapter_count=0)"
+    },
+    {
+      "slug": "tru-tien",
+      "title": "Tru Tiên",
+      "author": "Tiêu Đỉnh",
+      "note": "Đã có EPUB trên HacDaoTruyen (chapter_count=0)"
+    },
+    {
+      "slug": "tuyet-trung-han-dao-hanh",
+      "title": "Tuyết Trung Hãn Đao Hành",
+      "author": "Phong Hỏa Hí Chư Hầu",
+      "note": "Đã có EPUB trên HacDaoTruyen (chapter_count=0)"
+    },
+    {
+      "slug": "tam-tan-ky",
+      "title": "Tầm Tần Ký",
+      "author": "Huỳnh Dị",
+      "note": "Đã có EPUB trên HacDaoTruyen (chapter_count=0)"
+    },
+    {
+      "slug": "tuong-da",
+      "title": "Tương Dạ",
+      "author": "Miêu Nị",
+      "note": "Đã có EPUB trên HacDaoTruyen (chapter_count=0)"
+    },
+    {
+      "slug": "trach-thien-ky",
+      "title": "Trạch Thiên Ký",
+      "author": "Miêu Nị",
+      "note": "Đã có EPUB trên HacDaoTruyen (chapter_count=0)"
+    }
   ],
   "wikisource": [
     {
@@ -20,8 +60,12 @@
       "tags": "Lịch Sử Việt Nam, Kinh Điển",
       "wikisource_page": "Việt Nam sử lược",
       "mode": "toc_recursive",
-      "toc_roots": ["Việt Nam sử lược/Quyển I", "Việt Nam sử lược/Quyển II/1971"],
-      "rights": "Phạm vi công cộng — tác giả Trần Trọng Kim (1883–1953) đã hết thời hạn bảo hộ quyền tác giả theo Luật SHTT Việt Nam. Nguồn văn bản: Wikisource tiếng Việt."
+      "toc_roots": [
+        "Việt Nam sử lược/Quyển I",
+        "Việt Nam sử lược/Quyển II/1971"
+      ],
+      "rights": "Phạm vi công cộng — tác giả Trần Trọng Kim (1883–1953) đã hết thời hạn bảo hộ quyền tác giả theo Luật SHTT Việt Nam. Nguồn văn bản: Wikisource tiếng Việt (CC BY-SA 4.0 — https://creativecommons.org/licenses/by-sa/4.0/).",
+      "author_death_year": 1953
     },
     {
       "slug": "viet-nam-phong-tuc",
@@ -31,17 +75,21 @@
       "tags": "Phong Tục Việt Nam, Kinh Điển",
       "wikisource_page": "Việt Nam phong tục",
       "mode": "toc",
-      "rights": "Phạm vi công cộng — tác giả Phan Kế Bính (1875–1921). Nguồn văn bản: Wikisource tiếng Việt."
+      "rights": "Phạm vi công cộng — tác giả Phan Kế Bính (1875–1921). Nguồn văn bản: Wikisource tiếng Việt (CC BY-SA 4.0 — https://creativecommons.org/licenses/by-sa/4.0/).",
+      "author_death_year": 1921
     },
     {
       "slug": "dai-viet-su-ky-toan-thu",
       "title": "Đại Việt Sử Ký Toàn Thư",
-      "author": "Lê Văn Hưu, Phan Phu Tiên, Ngô Sĩ Liên",
+      "author": "Ngô Sĩ Liên, Phạm Công Trứ, Lê Hy",
       "genre": "Lịch Sử, Văn Hóa",
       "tags": "Chính Sử, Lịch Sử Việt Nam",
       "wikisource_page": "Đại Việt sử ký toàn thư",
       "mode": "toc_recursive",
-      "rights": "Nguyên tác thuộc phạm vi công cộng (biên soạn thế kỷ XIII–XVII). Nguồn văn bản: Wikisource tiếng Việt (CC BY-SA)."
+      "rights": "Phạm vi công cộng (PVCC-Việt Nam) — nguyên tác thế kỷ XV–XVII, bản dịch Mạc Bảo Thần (1945). Nguồn: Wikisource tiếng Việt (CC BY-SA 4.0 — https://creativecommons.org/licenses/by-sa/4.0/).",
+      "author_death_year": 1702,
+      "translator": "Mạc Bảo Thần dịch (1945)",
+      "translator_death_year": 1960
     },
     {
       "slug": "tam-quoc-dien-nghia-phan-ke-binh",
@@ -53,7 +101,9 @@
       "tags": "Tứ Đại Danh Tác, Tam Quốc, Kinh Điển",
       "wikisource_page": "Tam quốc diễn nghĩa (Phan Kế Bính dịch, Bùi Kỷ hiệu đính)",
       "mode": "toc",
-      "rights": "Phạm vi công cộng — nguyên tác La Quán Trung, dịch giả Phan Kế Bính (mất 1921) và hiệu đính Bùi Kỷ (mất 1960) đều hết thời hạn bảo hộ. Nguồn: Wikisource tiếng Việt."
+      "rights": "Phạm vi công cộng (PVCC-Việt Nam) — nguyên tác La Quán Trung, dịch giả Phan Kế Bính (mất 1921) và hiệu đính Bùi Kỷ (mất 1960). Nguồn: Wikisource tiếng Việt (CC BY-SA 4.0 — https://creativecommons.org/licenses/by-sa/4.0/).",
+      "author_death_year": 1400,
+      "translator_death_year": 1960
     },
     {
       "slug": "leu-chong",
@@ -63,7 +113,8 @@
       "tags": "Văn Học Hiện Thực, Khoa Cử, Việt Nam",
       "wikisource_page": "Lều chõng",
       "mode": "toc",
-      "rights": "Phạm vi công cộng — tác giả Ngô Tất Tố (1894–1954) đã hết thời hạn bảo hộ quyền tác giả. Nguồn văn bản: Wikisource tiếng Việt."
+      "rights": "Phạm vi công cộng — tác giả Ngô Tất Tố (1894–1954) đã hết thời hạn bảo hộ quyền tác giả. Nguồn văn bản: Wikisource tiếng Việt (CC BY-SA 4.0 — https://creativecommons.org/licenses/by-sa/4.0/).",
+      "author_death_year": 1954
     },
     {
       "slug": "su-ky-tu-ma-thien",
@@ -74,7 +125,10 @@
       "tags": "Chính Sử, Trung Hoa Cổ Đại",
       "wikisource_page": "Sử ký Tư Mã Thiên",
       "mode": "toc",
-      "rights": "Nguyên tác thuộc phạm vi công cộng. Nguồn văn bản: Wikisource tiếng Việt (CC BY-SA)."
+      "rights": "Phạm vi công cộng (PVCC-Việt Nam) — nguyên tác Tư Mã Thiên, dịch giả Nhượng Tống (1904–1949). Nguồn: Wikisource tiếng Việt (CC BY-SA 4.0 — https://creativecommons.org/licenses/by-sa/4.0/).",
+      "author_death_year": -86,
+      "translator": "Nhượng Tống dịch (1944)",
+      "translator_death_year": 1949
     },
     {
       "slug": "ton-tu-binh-phap",
@@ -85,7 +139,10 @@
       "tags": "Binh Pháp, Chiến Lược, Kinh Điển",
       "wikisource_page": "Tôn Tử binh pháp",
       "mode": "toc",
-      "rights": "Nguyên tác thuộc phạm vi công cộng. Nguồn văn bản: Wikisource tiếng Việt (CC BY-SA)."
+      "rights": "Phạm vi công cộng (PVCC-Việt Nam) — nguyên tác Tôn Vũ, dịch giả Ngô Văn Triện (1901–1947). Nguồn: Wikisource tiếng Việt (CC BY-SA 4.0 — https://creativecommons.org/licenses/by-sa/4.0/).",
+      "author_death_year": -496,
+      "translator": "Ngô Văn Triện (Trúc Khê) dịch",
+      "translator_death_year": 1947
     },
     {
       "slug": "hoang-le-nhat-thong-chi",
@@ -95,7 +152,10 @@
       "tags": "Tiểu Thuyết Lịch Sử, Việt Nam",
       "wikisource_page": "Hoàng Lê nhất thống chí",
       "mode": "toc",
-      "rights": "Nguyên tác thuộc phạm vi công cộng (thế kỷ XVIII–XIX). Nguồn văn bản: Wikisource tiếng Việt."
+      "rights": "Phạm vi công cộng (PVCC-Việt Nam) — nguyên tác Ngô Gia Văn Phái, dịch giả Ngô Tất Tố (1894–1954). Nguồn: Wikisource tiếng Việt (CC BY-SA 4.0 — https://creativecommons.org/licenses/by-sa/4.0/).",
+      "author_death_year": 1830,
+      "translator": "Ngô Tất Tố dịch (1945)",
+      "translator_death_year": 1954
     },
     {
       "slug": "truyen-ky-man-luc",
@@ -105,7 +165,10 @@
       "tags": "Truyền Kỳ, Văn Học Trung Đại Việt Nam",
       "wikisource_page": "Truyền kỳ mạn lục",
       "mode": "toc",
-      "rights": "Nguyên tác thuộc phạm vi công cộng (thế kỷ XVI). Nguồn văn bản: Wikisource tiếng Việt."
+      "rights": "Phạm vi công cộng (PVCC-Việt Nam) — nguyên tác Nguyễn Dữ, dịch giả Ngô Văn Triện (1901–1947). Nguồn: Wikisource tiếng Việt (CC BY-SA 4.0 — https://creativecommons.org/licenses/by-sa/4.0/).",
+      "author_death_year": 1588,
+      "translator": "Ngô Văn Triện (Trúc Khê) dịch",
+      "translator_death_year": 1947
     },
     {
       "slug": "vu-trung-tuy-but",
@@ -115,7 +178,10 @@
       "tags": "Tùy Bút, Văn Học Trung Đại Việt Nam",
       "wikisource_page": "Vũ trung tùy bút",
       "mode": "toc",
-      "rights": "Nguyên tác thuộc phạm vi công cộng (Phạm Đình Hổ, 1768–1839). Nguồn văn bản: Wikisource tiếng Việt."
+      "rights": "Phạm vi công cộng (PVCC-Việt Nam) — nguyên tác Phạm Đình Hổ (1768–1839), dịch giả Nguyễn Hữu Tiến (1875–1941). Nguồn: Wikisource tiếng Việt (CC BY-SA 4.0 — https://creativecommons.org/licenses/by-sa/4.0/).",
+      "author_death_year": 1839,
+      "translator": "Nguyễn Hữu Tiến dịch",
+      "translator_death_year": 1941
     },
     {
       "slug": "nam-hai-di-nhan-liet-truyen",
@@ -125,17 +191,21 @@
       "tags": "Danh Nhân Việt Nam, Dã Sử",
       "wikisource_page": "Nam Hải dị nhân liệt truyện",
       "mode": "toc",
-      "rights": "Phạm vi công cộng — tác giả Phan Kế Bính (1875–1921). Nguồn văn bản: Wikisource tiếng Việt."
+      "rights": "Phạm vi công cộng — tác giả Phan Kế Bính (1875–1921). Nguồn văn bản: Wikisource tiếng Việt (CC BY-SA 4.0 — https://creativecommons.org/licenses/by-sa/4.0/).",
+      "author_death_year": 1921
     },
     {
       "slug": "linh-nam-dat-su",
       "title": "Lĩnh Nam Dật Sử",
-      "author": "Trần Đại Sỹ (cổ bản)",
+      "author": "Hoàng Nham",
       "genre": "Lịch Sử, Văn Học",
       "tags": "Dã Sử, Văn Học Việt Nam",
       "wikisource_page": "Lĩnh Nam dật sử",
       "mode": "toc_recursive",
-      "rights": "Nguồn văn bản mở trên Wikisource tiếng Việt (CC BY-SA)."
+      "rights": "Phạm vi công cộng (PVCC-cũ) — nguyên tác Hoàng Nham (1794), dịch giả Nguyễn Hữu Tiến (1875–1941, bản dịch 1925). Nguồn: Wikisource tiếng Việt (CC BY-SA 4.0 — https://creativecommons.org/licenses/by-sa/4.0/).",
+      "author_death_year": 1820,
+      "translator": "Nguyễn Hữu Tiến dịch (1925)",
+      "translator_death_year": 1941
     },
     {
       "slug": "tat-den",
@@ -145,7 +215,8 @@
       "tags": "Văn Học Hiện Thực, Việt Nam",
       "wikisource_page": "Tắt đèn",
       "mode": "toc",
-      "rights": "Phạm vi công cộng — tác giả Ngô Tất Tố (1894–1954) đã hết thời hạn bảo hộ quyền tác giả. Nguồn: Wikisource tiếng Việt."
+      "rights": "Phạm vi công cộng — tác giả Ngô Tất Tố (1894–1954) đã hết thời hạn bảo hộ quyền tác giả. Nguồn: Wikisource tiếng Việt (CC BY-SA 4.0 — https://creativecommons.org/licenses/by-sa/4.0/).",
+      "author_death_year": 1954
     },
     {
       "slug": "truyen-kieu",
@@ -155,7 +226,8 @@
       "tags": "Truyện Thơ, Kinh Điển Việt Nam",
       "wikisource_page": "Truyện Kiều",
       "mode": "single",
-      "rights": "Phạm vi công cộng — tác giả Nguyễn Du (1765–1820). Nguồn văn bản: Wikisource tiếng Việt."
+      "rights": "Phạm vi công cộng — tác giả Nguyễn Du (1765–1820). Nguồn văn bản: Wikisource tiếng Việt (CC BY-SA 4.0 — https://creativecommons.org/licenses/by-sa/4.0/).",
+      "author_death_year": 1820
     },
     {
       "slug": "viec-lang",
@@ -165,7 +237,8 @@
       "tags": "Phóng Sự, Văn Học Hiện Thực, Việt Nam",
       "wikisource_page": "Việc làng",
       "mode": "toc",
-      "rights": "Phạm vi công cộng — tác giả Ngô Tất Tố (1894–1954) đã hết thời hạn bảo hộ quyền tác giả. Nguồn văn bản: Wikisource tiếng Việt."
+      "rights": "Phạm vi công cộng — tác giả Ngô Tất Tố (1894–1954) đã hết thời hạn bảo hộ quyền tác giả. Nguồn văn bản: Wikisource tiếng Việt (CC BY-SA 4.0 — https://creativecommons.org/licenses/by-sa/4.0/).",
+      "author_death_year": 1954
     },
     {
       "slug": "luc-van-tien",
@@ -175,7 +248,8 @@
       "tags": "Truyện Thơ, Kinh Điển Việt Nam",
       "wikisource_page": "Lục Vân Tiên (bản Quốc ngữ 2082 câu)",
       "mode": "toc",
-      "rights": "Phạm vi công cộng — tác giả Nguyễn Đình Chiểu (1822–1888). Nguồn văn bản: Wikisource tiếng Việt."
+      "rights": "Phạm vi công cộng — tác giả Nguyễn Đình Chiểu (1822–1888). Nguồn văn bản: Wikisource tiếng Việt (CC BY-SA 4.0 — https://creativecommons.org/licenses/by-sa/4.0/).",
+      "author_death_year": 1888
     },
     {
       "slug": "chi-pheo",
@@ -185,7 +259,8 @@
       "tags": "Truyện Ngắn, Văn Học Hiện Thực",
       "wikisource_page": "Chí Phèo",
       "mode": "single",
-      "rights": "Phạm vi công cộng — tác giả Nam Cao (1915–1951). Nguồn văn bản: Wikisource tiếng Việt."
+      "rights": "Phạm vi công cộng — tác giả Nam Cao (1915–1951). Nguồn văn bản: Wikisource tiếng Việt (CC BY-SA 4.0 — https://creativecommons.org/licenses/by-sa/4.0/).",
+      "author_death_year": 1951
     },
     {
       "slug": "lao-hac",
@@ -195,7 +270,8 @@
       "tags": "Truyện Ngắn, Văn Học Hiện Thực",
       "wikisource_page": "Lão Hạc",
       "mode": "single",
-      "rights": "Phạm vi công cộng — tác giả Nam Cao (1915–1951). Nguồn văn bản: Wikisource tiếng Việt."
+      "rights": "Phạm vi công cộng — tác giả Nam Cao (1915–1951). Nguồn văn bản: Wikisource tiếng Việt (CC BY-SA 4.0 — https://creativecommons.org/licenses/by-sa/4.0/).",
+      "author_death_year": 1951
     },
     {
       "slug": "ha-noi-bam-sau-pho-phuong",
@@ -205,7 +281,8 @@
       "tags": "Tùy Bút, Hà Nội, Văn Học Việt Nam",
       "wikisource_page": "Hà Nội băm sáu phố phường",
       "mode": "toc",
-      "rights": "Phạm vi công cộng — tác giả Thạch Lam (1910–1942). Nguồn văn bản: Wikisource tiếng Việt."
+      "rights": "Phạm vi công cộng — tác giả Thạch Lam (1910–1942). Nguồn văn bản: Wikisource tiếng Việt (CC BY-SA 4.0 — https://creativecommons.org/licenses/by-sa/4.0/).",
+      "author_death_year": 1942
     },
     {
       "slug": "nua-chung-xuan",
@@ -215,27 +292,19 @@
       "tags": "Tự Lực Văn Đoàn, Tiểu Thuyết Việt Nam",
       "wikisource_page": "Nửa chừng xuân",
       "mode": "toc",
-      "rights": "Phạm vi công cộng — tác giả Khái Hưng (1896–1947). Nguồn văn bản: Wikisource tiếng Việt."
+      "rights": "Phạm vi công cộng — tác giả Khái Hưng (1896–1947). Nguồn văn bản: Wikisource tiếng Việt (CC BY-SA 4.0 — https://creativecommons.org/licenses/by-sa/4.0/).",
+      "author_death_year": 1947
     },
     {
       "slug": "hung-dao-vuong",
       "title": "Hưng Đạo Vương",
-      "author": "Phan Kế Bính",
+      "author": "Lê Văn Phúc, Phan Kế Bính",
       "genre": "Lịch Sử, Văn Học",
       "tags": "Danh Tướng, Lịch Sử Việt Nam",
       "wikisource_page": "Hưng Đạo vương",
       "mode": "toc",
-      "rights": "Phạm vi công cộng — tác giả Phan Kế Bính (1875–1921). Nguồn văn bản: Wikisource tiếng Việt."
-    },
-    {
-      "slug": "mot-con-gio-bui",
-      "title": "Một Cơn Gió Bụi",
-      "author": "Trần Trọng Kim",
-      "genre": "Lịch Sử, Văn Học",
-      "tags": "Hồi Ký, Lịch Sử Việt Nam",
-      "wikisource_page": "Một cơn gió bụi",
-      "mode": "toc",
-      "rights": "Phạm vi công cộng — tác giả Trần Trọng Kim (1883–1953). Nguồn văn bản: Wikisource tiếng Việt."
+      "rights": "Phạm vi công cộng (PVCC-cũ) — tác giả Lê Văn Phúc và Phan Kế Bính (1875–1921, xuất bản 1914). Nguồn: Wikisource tiếng Việt (CC BY-SA 4.0 — https://creativecommons.org/licenses/by-sa/4.0/).",
+      "author_death_year": 1921
     },
     {
       "slug": "tuyen-tap-tieu-thuyet-lo-tan",
@@ -246,18 +315,22 @@
       "tags": "Văn Học Hiện Thực, Kinh Điển",
       "wikisource_page": "Tuyển tập tiểu thuyết Lỗ Tấn",
       "mode": "subpages",
-      "rights": "Phạm vi công cộng — nguyên tác Lỗ Tấn (1881–1936). Nguồn văn bản: Wikisource tiếng Việt (CC BY-SA)."
+      "rights": "Phạm vi công cộng (PVCC-Việt Nam) — nguyên tác Lỗ Tấn (1881–1936), dịch giả Phan Khôi (1887–1959). Nguồn: Wikisource tiếng Việt (CC BY-SA 4.0 — https://creativecommons.org/licenses/by-sa/4.0/).",
+      "author_death_year": 1936,
+      "translator": "Phan Khôi dịch (1955)",
+      "translator_death_year": 1959
     },
     {
       "slug": "tieng-goi-cua-rung-tham",
       "title": "Tiếng Gọi Của Rừng Thẳm",
-      "original_title": "The Call of the Wild",
-      "author": "Jack London",
+      "original_title": "",
+      "author": "Lan Khai",
       "genre": "Văn Học",
-      "tags": "Phiêu Lưu, Văn Học Thế Giới, Kinh Điển",
+      "tags": "Văn Học Việt Nam, Phiêu Lưu, Kinh Điển",
       "wikisource_page": "Tiếng gọi của rừng thẳm",
       "mode": "toc",
-      "rights": "Phạm vi công cộng — nguyên tác Jack London (1876–1916). Nguồn văn bản: Wikisource tiếng Việt (CC BY-SA)."
+      "rights": "Phạm vi công cộng (PVCC-Việt Nam) — tác giả Lan Khai (1906–1945, xuất bản 1939). Nguồn: Wikisource tiếng Việt (CC BY-SA 4.0 — https://creativecommons.org/licenses/by-sa/4.0/).",
+      "author_death_year": 1945
     },
     {
       "slug": "ngon-co-gio-dua",
@@ -267,7 +340,8 @@
       "tags": "Văn Học Nam Bộ, Tiểu Thuyết Việt Nam",
       "wikisource_page": "Ngọn cỏ gió đùa",
       "mode": "toc_recursive",
-      "rights": "Phạm vi công cộng — tác giả Hồ Biểu Chánh (1885–1958). Nguồn văn bản: Wikisource tiếng Việt."
+      "rights": "Phạm vi công cộng — tác giả Hồ Biểu Chánh (1885–1958). Nguồn văn bản: Wikisource tiếng Việt (CC BY-SA 4.0 — https://creativecommons.org/licenses/by-sa/4.0/).",
+      "author_death_year": 1958
     },
     {
       "slug": "con-nha-giau",
@@ -277,7 +351,8 @@
       "tags": "Văn Học Nam Bộ, Tiểu Thuyết Việt Nam",
       "wikisource_page": "Con nhà giàu",
       "mode": "toc",
-      "rights": "Phạm vi công cộng — tác giả Hồ Biểu Chánh (1885–1958). Nguồn văn bản: Wikisource tiếng Việt."
+      "rights": "Phạm vi công cộng — tác giả Hồ Biểu Chánh (1885–1958). Nguồn văn bản: Wikisource tiếng Việt (CC BY-SA 4.0 — https://creativecommons.org/licenses/by-sa/4.0/).",
+      "author_death_year": 1958
     },
     {
       "slug": "con-nha-ngheo",
@@ -287,7 +362,8 @@
       "tags": "Văn Học Nam Bộ, Tiểu Thuyết Việt Nam",
       "wikisource_page": "Con nhà nghèo",
       "mode": "toc",
-      "rights": "Phạm vi công cộng — tác giả Hồ Biểu Chánh (1885–1958). Nguồn văn bản: Wikisource tiếng Việt."
+      "rights": "Phạm vi công cộng — tác giả Hồ Biểu Chánh (1885–1958). Nguồn văn bản: Wikisource tiếng Việt (CC BY-SA 4.0 — https://creativecommons.org/licenses/by-sa/4.0/).",
+      "author_death_year": 1958
     },
     {
       "slug": "cha-con-nghia-nang",
@@ -297,7 +373,8 @@
       "tags": "Văn Học Nam Bộ, Tiểu Thuyết Việt Nam",
       "wikisource_page": "Cha con nghĩa nặng",
       "mode": "toc",
-      "rights": "Phạm vi công cộng — tác giả Hồ Biểu Chánh (1885–1958). Nguồn văn bản: Wikisource tiếng Việt."
+      "rights": "Phạm vi công cộng — tác giả Hồ Biểu Chánh (1885–1958). Nguồn văn bản: Wikisource tiếng Việt (CC BY-SA 4.0 — https://creativecommons.org/licenses/by-sa/4.0/).",
+      "author_death_year": 1958
     },
     {
       "slug": "cay-dang-mui-doi",
@@ -307,7 +384,8 @@
       "tags": "Văn Học Nam Bộ, Tiểu Thuyết Việt Nam",
       "wikisource_page": "Cay đắng mùi đời",
       "mode": "toc",
-      "rights": "Phạm vi công cộng — tác giả Hồ Biểu Chánh (1885–1958). Nguồn văn bản: Wikisource tiếng Việt."
+      "rights": "Phạm vi công cộng — tác giả Hồ Biểu Chánh (1885–1958). Nguồn văn bản: Wikisource tiếng Việt (CC BY-SA 4.0 — https://creativecommons.org/licenses/by-sa/4.0/).",
+      "author_death_year": 1958
     },
     {
       "slug": "chua-tau-kim-quy",
@@ -317,17 +395,22 @@
       "tags": "Văn Học Nam Bộ, Phiêu Lưu",
       "wikisource_page": "Chúa tàu Kim Quy",
       "mode": "toc",
-      "rights": "Phạm vi công cộng — tác giả Hồ Biểu Chánh (1885–1958). Nguồn văn bản: Wikisource tiếng Việt."
+      "rights": "Phạm vi công cộng — tác giả Hồ Biểu Chánh (1885–1958). Nguồn văn bản: Wikisource tiếng Việt (CC BY-SA 4.0 — https://creativecommons.org/licenses/by-sa/4.0/).",
+      "author_death_year": 1958
     },
     {
       "slug": "tien-can-bao-hau",
       "title": "Tiền Căn Báo Hậu",
-      "author": "Hồ Biểu Chánh",
+      "author": "Alexandre Dumas",
       "genre": "Văn Học",
-      "tags": "Văn Học Nam Bộ, Tiểu Thuyết Việt Nam",
+      "tags": "Phiêu Lưu, Văn Học Thế Giới, Kinh Điển",
       "wikisource_page": "Tiền căn báo hậu",
       "mode": "toc",
-      "rights": "Phạm vi công cộng — tác giả Hồ Biểu Chánh (1885–1958). Nguồn văn bản: Wikisource tiếng Việt."
+      "rights": "Phạm vi công cộng (PVCC-cũ) — nguyên tác Alexandre Dumas (1802–1870), dịch giả Kỳ Lân Các / Trần Chánh Chiếu (1867–1919, bản dịch 1914). Nguồn: Wikisource tiếng Việt (CC BY-SA 4.0 — https://creativecommons.org/licenses/by-sa/4.0/).",
+      "original_title": "Le Comte de Monte-Cristo",
+      "author_death_year": 1870,
+      "translator": "Kỳ Lân Các (Trần Chánh Chiếu) dịch (1914)",
+      "translator_death_year": 1919
     },
     {
       "slug": "giot-mau-chung-tinh",
@@ -337,7 +420,8 @@
       "tags": "Tiểu Thuyết Lịch Sử, Văn Học Nam Bộ",
       "wikisource_page": "Giọt máu chung tình",
       "mode": "toc",
-      "rights": "Phạm vi công cộng — tác giả Tân Dân Tử (1875–1955). Nguồn văn bản: Wikisource tiếng Việt."
+      "rights": "Phạm vi công cộng — tác giả Tân Dân Tử (1875–1955). Nguồn văn bản: Wikisource tiếng Việt (CC BY-SA 4.0 — https://creativecommons.org/licenses/by-sa/4.0/).",
+      "author_death_year": 1955
     },
     {
       "slug": "gia-long-tau-quoc",
@@ -347,7 +431,8 @@
       "tags": "Tiểu Thuyết Lịch Sử, Văn Học Nam Bộ",
       "wikisource_page": "Gia Long tẩu quốc",
       "mode": "toc",
-      "rights": "Phạm vi công cộng — tác giả Tân Dân Tử (1875–1955). Nguồn văn bản: Wikisource tiếng Việt."
+      "rights": "Phạm vi công cộng — tác giả Tân Dân Tử (1875–1955). Nguồn văn bản: Wikisource tiếng Việt (CC BY-SA 4.0 — https://creativecommons.org/licenses/by-sa/4.0/).",
+      "author_death_year": 1955
     },
     {
       "slug": "nhon-tinh-am-lanh",
@@ -357,7 +442,8 @@
       "tags": "Văn Học Nam Bộ, Tiểu Thuyết Việt Nam",
       "wikisource_page": "Nhơn tình ấm lạnh",
       "mode": "toc",
-      "rights": "Phạm vi công cộng — tác giả Hồ Biểu Chánh (1885–1958). Nguồn văn bản: Wikisource tiếng Việt."
+      "rights": "Phạm vi công cộng — tác giả Hồ Biểu Chánh (1885–1958). Nguồn văn bản: Wikisource tiếng Việt (CC BY-SA 4.0 — https://creativecommons.org/licenses/by-sa/4.0/).",
+      "author_death_year": 1958
     },
     {
       "slug": "chut-phan-linh-dinh",
@@ -367,7 +453,8 @@
       "tags": "Văn Học Nam Bộ, Tiểu Thuyết Việt Nam",
       "wikisource_page": "Chút phận linh đinh",
       "mode": "toc",
-      "rights": "Phạm vi công cộng — tác giả Hồ Biểu Chánh (1885–1958). Nguồn văn bản: Wikisource tiếng Việt."
+      "rights": "Phạm vi công cộng — tác giả Hồ Biểu Chánh (1885–1958). Nguồn văn bản: Wikisource tiếng Việt (CC BY-SA 4.0 — https://creativecommons.org/licenses/by-sa/4.0/).",
+      "author_death_year": 1958
     },
     {
       "slug": "ke-lam-nguoi-chiu",
@@ -377,7 +464,8 @@
       "tags": "Văn Học Nam Bộ, Tiểu Thuyết Việt Nam",
       "wikisource_page": "Kẻ làm người chịu",
       "mode": "toc",
-      "rights": "Phạm vi công cộng — tác giả Hồ Biểu Chánh (1885–1958). Nguồn văn bản: Wikisource tiếng Việt."
+      "rights": "Phạm vi công cộng — tác giả Hồ Biểu Chánh (1885–1958). Nguồn văn bản: Wikisource tiếng Việt (CC BY-SA 4.0 — https://creativecommons.org/licenses/by-sa/4.0/).",
+      "author_death_year": 1958
     },
     {
       "slug": "nang-ganh-cang-thuong",
@@ -387,7 +475,8 @@
       "tags": "Văn Học Nam Bộ, Tiểu Thuyết Việt Nam",
       "wikisource_page": "Nặng gánh cang thường",
       "mode": "toc",
-      "rights": "Phạm vi công cộng — tác giả Hồ Biểu Chánh (1885–1958). Nguồn văn bản: Wikisource tiếng Việt."
+      "rights": "Phạm vi công cộng — tác giả Hồ Biểu Chánh (1885–1958). Nguồn văn bản: Wikisource tiếng Việt (CC BY-SA 4.0 — https://creativecommons.org/licenses/by-sa/4.0/).",
+      "author_death_year": 1958
     },
     {
       "slug": "khoc-tham",
@@ -397,7 +486,8 @@
       "tags": "Văn Học Nam Bộ, Tiểu Thuyết Việt Nam",
       "wikisource_page": "Khóc thầm",
       "mode": "toc",
-      "rights": "Phạm vi công cộng — tác giả Hồ Biểu Chánh (1885–1958). Nguồn văn bản: Wikisource tiếng Việt."
+      "rights": "Phạm vi công cộng — tác giả Hồ Biểu Chánh (1885–1958). Nguồn văn bản: Wikisource tiếng Việt (CC BY-SA 4.0 — https://creativecommons.org/licenses/by-sa/4.0/).",
+      "author_death_year": 1958
     },
     {
       "slug": "tinh-mong",
@@ -407,7 +497,8 @@
       "tags": "Văn Học Nam Bộ, Tiểu Thuyết Việt Nam",
       "wikisource_page": "Tỉnh mộng",
       "mode": "toc",
-      "rights": "Phạm vi công cộng — tác giả Hồ Biểu Chánh (1885–1958). Nguồn văn bản: Wikisource tiếng Việt."
+      "rights": "Phạm vi công cộng — tác giả Hồ Biểu Chánh (1885–1958). Nguồn văn bản: Wikisource tiếng Việt (CC BY-SA 4.0 — https://creativecommons.org/licenses/by-sa/4.0/).",
+      "author_death_year": 1958
     },
     {
       "slug": "ai-lam-duoc",
@@ -417,7 +508,8 @@
       "tags": "Văn Học Nam Bộ, Tiểu Thuyết Việt Nam",
       "wikisource_page": "Ai làm được",
       "mode": "toc",
-      "rights": "Phạm vi công cộng — tác giả Hồ Biểu Chánh (1885–1958). Nguồn văn bản: Wikisource tiếng Việt."
+      "rights": "Phạm vi công cộng — tác giả Hồ Biểu Chánh (1885–1958). Nguồn văn bản: Wikisource tiếng Việt (CC BY-SA 4.0 — https://creativecommons.org/licenses/by-sa/4.0/).",
+      "author_death_year": 1958
     },
     {
       "slug": "tien-bac-bac-tien",
@@ -427,27 +519,21 @@
       "tags": "Văn Học Nam Bộ, Tiểu Thuyết Việt Nam",
       "wikisource_page": "Tiền bạc, bạc tiền",
       "mode": "toc",
-      "rights": "Phạm vi công cộng — tác giả Hồ Biểu Chánh (1885–1958). Nguồn văn bản: Wikisource tiếng Việt."
+      "rights": "Phạm vi công cộng — tác giả Hồ Biểu Chánh (1885–1958). Nguồn văn bản: Wikisource tiếng Việt (CC BY-SA 4.0 — https://creativecommons.org/licenses/by-sa/4.0/).",
+      "author_death_year": 1958
     },
     {
       "slug": "vo-quyt-day-mong-tay-nhon",
       "title": "Vỏ Quýt Dày, Móng Tay Nhọn",
-      "author": "Hồ Biểu Chánh",
+      "author": "Khuyết danh",
       "genre": "Văn Học",
       "tags": "Văn Học Nam Bộ, Tiểu Thuyết Việt Nam",
       "wikisource_page": "Vỏ quýt dày, móng tay nhọn",
       "mode": "toc",
-      "rights": "Phạm vi công cộng — tác giả Hồ Biểu Chánh (1885–1958). Nguồn văn bản: Wikisource tiếng Việt."
-    },
-    {
-      "slug": "lam-di-vu-trong-phung",
-      "title": "Làm Đĩ",
-      "author": "Vũ Trọng Phụng",
-      "genre": "Văn Học",
-      "tags": "Văn Học Hiện Thực, Tiểu Thuyết Việt Nam",
-      "wikisource_page": "Làm đĩ",
-      "mode": "subpages",
-      "rights": "Phạm vi công cộng — tác giả Vũ Trọng Phụng (1912–1939). Nguồn văn bản: Wikisource tiếng Việt."
+      "rights": "Phạm vi công cộng (PVCC-cũ) — dịch giả Phạm Quang Sán (1882–1936, xuất bản 1926). Nguồn: Wikisource tiếng Việt (CC BY-SA 4.0 — https://creativecommons.org/licenses/by-sa/4.0/).",
+      "author_death_year": 1926,
+      "translator": "Phạm Quang Sán dịch (1926)",
+      "translator_death_year": 1936
     },
     {
       "slug": "nam-cuc-tinh-huy",
@@ -457,7 +543,8 @@
       "tags": "Văn Học Nam Bộ, Tiểu Thuyết Việt Nam",
       "wikisource_page": "Nam cực tinh huy",
       "mode": "toc",
-      "rights": "Phạm vi công cộng — tác giả Hồ Biểu Chánh (1885–1958). Nguồn văn bản: Wikisource tiếng Việt."
+      "rights": "Phạm vi công cộng — tác giả Hồ Biểu Chánh (1885–1958). Nguồn văn bản: Wikisource tiếng Việt (CC BY-SA 4.0 — https://creativecommons.org/licenses/by-sa/4.0/).",
+      "author_death_year": 1958
     },
     {
       "slug": "dai-nghia-diet-than",
@@ -467,7 +554,8 @@
       "tags": "Văn Học Nam Bộ, Tiểu Thuyết Việt Nam",
       "wikisource_page": "Đại nghĩa diệt thân",
       "mode": "toc",
-      "rights": "Phạm vi công cộng — tác giả Hồ Biểu Chánh (1885–1958). Nguồn văn bản: Wikisource tiếng Việt."
+      "rights": "Phạm vi công cộng — tác giả Hồ Biểu Chánh (1885–1958). Nguồn văn bản: Wikisource tiếng Việt (CC BY-SA 4.0 — https://creativecommons.org/licenses/by-sa/4.0/).",
+      "author_death_year": 1958
     },
     {
       "slug": "loi-the-truoc-mieu",
@@ -477,17 +565,19 @@
       "tags": "Văn Học Nam Bộ, Tiểu Thuyết Việt Nam",
       "wikisource_page": "Lời thề trước miễu",
       "mode": "toc",
-      "rights": "Phạm vi công cộng — tác giả Hồ Biểu Chánh (1885–1958). Nguồn văn bản: Wikisource tiếng Việt."
+      "rights": "Phạm vi công cộng — tác giả Hồ Biểu Chánh (1885–1958). Nguồn văn bản: Wikisource tiếng Việt (CC BY-SA 4.0 — https://creativecommons.org/licenses/by-sa/4.0/).",
+      "author_death_year": 1958
     },
     {
       "slug": "trong-rung-nho",
       "title": "Trong Rừng Nho",
-      "author": "Nguyễn Bá Học",
+      "author": "Ngô Tất Tố",
       "genre": "Văn Học, Văn Hóa",
       "tags": "Văn Học Việt Nam, Kinh Điển",
       "wikisource_page": "Trong rừng nho",
       "mode": "toc",
-      "rights": "Phạm vi công cộng — tác giả Nguyễn Bá Học (1857–1921). Nguồn văn bản: Wikisource tiếng Việt."
+      "rights": "Phạm vi công cộng (PVCC-Việt Nam) — tác giả Ngô Tất Tố (1894–1954, xuất bản 1942). Nguồn: Wikisource tiếng Việt (CC BY-SA 4.0 — https://creativecommons.org/licenses/by-sa/4.0/).",
+      "author_death_year": 1954
     },
     {
       "slug": "kho-tang-co-tich-viet-nam",
@@ -497,7 +587,8 @@
       "tags": "Cổ Tích, Văn Học Dân Gian, Thiếu Nhi",
       "wikisource_page": "Thể loại:Cổ tích Việt Nam",
       "mode": "category_anthology",
-      "rights": "Phạm vi công cộng — kho tàng truyện cổ tích dân gian Việt Nam. Nguồn văn bản: Wikisource tiếng Việt (CC BY-SA)."
+      "rights": "Phạm vi công cộng — kho tàng truyện cổ tích dân gian Việt Nam. Nguồn văn bản: Wikisource tiếng Việt (CC BY-SA) (CC BY-SA 4.0 — https://creativecommons.org/licenses/by-sa/4.0/).",
+      "author_death_year": 0
     },
     {
       "slug": "truyen-trang-quynh",
@@ -507,18 +598,23 @@
       "tags": "Truyện Cười Dân Gian, Văn Học Dân Gian",
       "wikisource_page": "Thể loại:Trạng Quỳnh",
       "mode": "category_anthology",
-      "rights": "Phạm vi công cộng — truyện dân gian Việt Nam. Nguồn văn bản: Wikisource tiếng Việt (CC BY-SA)."
+      "rights": "Phạm vi công cộng — truyện dân gian Việt Nam. Nguồn văn bản: Wikisource tiếng Việt (CC BY-SA) (CC BY-SA 4.0 — https://creativecommons.org/licenses/by-sa/4.0/).",
+      "author_death_year": 0
     },
     {
       "slug": "tuyen-tap-truyen-ngan-viet-nam",
       "title": "Tuyển Tập Truyện Ngắn Việt Nam Kinh Điển",
-      "author": "Nhiều Tác Giả",
+      "author": "Thạch Lam, Nam Cao, Vũ Trọng Phụng, Phan Khôi, Hồ Biểu Chánh, Tản Đà, Nguyễn Trọng Quản",
       "genre": "Văn Học",
       "tags": "Truyện Ngắn, Văn Học Việt Nam",
       "wikisource_page": "Thể loại:Truyện ngắn",
       "mode": "category_anthology",
-      "exclude_pages": ["Chí Phèo", "Lão Hạc"],
-      "rights": "Phạm vi công cộng — tuyển tập truyện ngắn kinh điển đã hết thời hạn bảo hộ. Nguồn văn bản: Wikisource tiếng Việt (CC BY-SA)."
+      "exclude_pages": [
+        "Chí Phèo",
+        "Lão Hạc"
+      ],
+      "rights": "Phạm vi công cộng (PVCC-Việt Nam) — toàn bộ các tác giả & dịch giả đều qua đời từ năm 1959 trở về trước (đã quá 50 năm theo Điều 27 Luật SHTT Việt Nam). Nguồn: Wikisource tiếng Việt (CC BY-SA 4.0 — https://creativecommons.org/licenses/by-sa/4.0/).",
+      "author_death_year": 1959
     }
   ],
   "gutenberg": [
@@ -530,7 +626,8 @@
       "genre": "Trinh Thám, Văn Học",
       "tags": "Sherlock Holmes, Song Ngữ, Kinh Điển",
       "gutenberg_id": 1661,
-      "rights": "Phạm vi công cộng — tác giả Arthur Conan Doyle (1859–1930). Nguyên tác tiếng Anh từ Project Gutenberg (#1661)."
+      "rights": "Phạm vi công cộng — tác giả Arthur Conan Doyle (1859–1930). Nguyên tác tiếng Anh từ Project Gutenberg (#1661).",
+      "author_death_year": 1930
     },
     {
       "slug": "sherlock-holmes-baskervilles",
@@ -540,7 +637,8 @@
       "genre": "Trinh Thám, Văn Học",
       "tags": "Sherlock Holmes, Song Ngữ, Kinh Điển",
       "gutenberg_id": 2852,
-      "rights": "Phạm vi công cộng — tác giả Arthur Conan Doyle (1859–1930). Nguyên tác tiếng Anh từ Project Gutenberg (#2852)."
+      "rights": "Phạm vi công cộng — tác giả Arthur Conan Doyle (1859–1930). Nguyên tác tiếng Anh từ Project Gutenberg (#2852).",
+      "author_death_year": 1930
     },
     {
       "slug": "arsene-lupin-gentleman-burglar",
@@ -550,7 +648,9 @@
       "genre": "Trinh Thám, Văn Học",
       "tags": "Arsène Lupin, Song Ngữ, Kinh Điển",
       "gutenberg_id": 6133,
-      "rights": "Phạm vi công cộng — tác giả Maurice Leblanc (1864–1941). Nguyên tác tiếng Anh từ Project Gutenberg (#6133)."
+      "rights": "Phạm vi công cộng — tác giả Maurice Leblanc (1864–1941). Nguyên tác tiếng Anh từ Project Gutenberg (#6133).",
+      "author_death_year": 1941,
+      "translator_death_year": 1941
     },
     {
       "slug": "grimms-fairy-tales",
@@ -560,7 +660,9 @@
       "genre": "Cổ Tích, Văn Học",
       "tags": "Cổ Tích, Song Ngữ, Kinh Điển",
       "gutenberg_id": 2591,
-      "rights": "Phạm vi công cộng — anh em nhà Grimm (thế kỷ XIX). Nguyên tác tiếng Anh từ Project Gutenberg (#2591)."
+      "rights": "Phạm vi công cộng — anh em nhà Grimm (thế kỷ XIX). Nguyên tác tiếng Anh từ Project Gutenberg (#2591).",
+      "author_death_year": 1863,
+      "translator_death_year": 1920
     },
     {
       "slug": "the-prince-machiavelli",
@@ -570,7 +672,9 @@
       "genre": "Triết Học, Kỹ Năng",
       "tags": "Lãnh Đạo, Chiến Lược, Song Ngữ, Kinh Điển",
       "gutenberg_id": 1232,
-      "rights": "Phạm vi công cộng — tác giả Niccolò Machiavelli (1469–1527). Nguyên tác tiếng Anh từ Project Gutenberg (#1232)."
+      "rights": "Phạm vi công cộng — tác giả Niccolò Machiavelli (1469–1527). Nguyên tác tiếng Anh từ Project Gutenberg (#1232).",
+      "author_death_year": 1527,
+      "translator_death_year": 1915
     },
     {
       "slug": "meditations-marcus-aurelius",
@@ -580,7 +684,9 @@
       "genre": "Triết Học, Kỹ Năng",
       "tags": "Khắc Kỷ, Tư Duy, Song Ngữ, Kinh Điển",
       "gutenberg_id": 2680,
-      "rights": "Phạm vi công cộng — tác giả Marcus Aurelius (121–180). Nguyên tác tiếng Anh từ Project Gutenberg (#2680)."
+      "rights": "Phạm vi công cộng — tác giả Marcus Aurelius (121–180). Nguyên tác tiếng Anh từ Project Gutenberg (#2680).",
+      "author_death_year": 180,
+      "translator_death_year": 1900
     },
     {
       "slug": "the-crowd-gustave-le-bon",
@@ -590,7 +696,9 @@
       "genre": "Tâm Lý, Văn Hóa",
       "tags": "Tâm Lý Học, Xã Hội, Song Ngữ, Kinh Điển",
       "gutenberg_id": 445,
-      "rights": "Phạm vi công cộng — tác giả Gustave Le Bon (1841–1931). Nguyên tác tiếng Anh từ Project Gutenberg (#445)."
+      "rights": "Phạm vi công cộng — tác giả Gustave Le Bon (1841–1931). Nguyên tác tiếng Anh từ Project Gutenberg (#445).",
+      "author_death_year": 1931,
+      "translator_death_year": 1931
     },
     {
       "slug": "self-help-samuel-smiles",
@@ -600,7 +708,8 @@
       "genre": "Kỹ Năng, Tâm Lý",
       "tags": "Phát Triển Bản Thân, Song Ngữ, Kinh Điển",
       "gutenberg_id": 935,
-      "rights": "Phạm vi công cộng — tác giả Samuel Smiles (1812–1904). Nguyên tác tiếng Anh từ Project Gutenberg (#935)."
+      "rights": "Phạm vi công cộng — tác giả Samuel Smiles (1812–1904). Nguyên tác tiếng Anh từ Project Gutenberg (#935).",
+      "author_death_year": 1904
     },
     {
       "slug": "art-of-money-getting-barnum",
@@ -610,7 +719,8 @@
       "genre": "Kinh Doanh, Kỹ Năng",
       "tags": "Tài Chính Cá Nhân, Kinh Doanh, Song Ngữ",
       "gutenberg_id": 8581,
-      "rights": "Phạm vi công cộng — tác giả P. T. Barnum (1810–1891). Nguyên tác tiếng Anh từ Project Gutenberg (#8581)."
+      "rights": "Phạm vi công cộng — tác giả P. T. Barnum (1810–1891). Nguyên tác tiếng Anh từ Project Gutenberg (#8581).",
+      "author_death_year": 1891
     },
     {
       "slug": "wealth-of-nations-adam-smith",
@@ -620,7 +730,8 @@
       "genre": "Kinh Doanh, Triết Học",
       "tags": "Kinh Tế Học, Kinh Điển, Song Ngữ",
       "gutenberg_id": 3300,
-      "rights": "Phạm vi công cộng — tác giả Adam Smith (1723–1790). Nguyên tác tiếng Anh từ Project Gutenberg (#3300)."
+      "rights": "Phạm vi công cộng — tác giả Adam Smith (1723–1790). Nguyên tác tiếng Anh từ Project Gutenberg (#3300).",
+      "author_death_year": 1790
     },
     {
       "slug": "the-republic-plato",
@@ -630,7 +741,9 @@
       "genre": "Triết Học",
       "tags": "Triết Học Cổ Đại, Song Ngữ, Kinh Điển",
       "gutenberg_id": 1497,
-      "rights": "Phạm vi công cộng — tác giả Plato (428–348 TCN). Nguyên tác tiếng Anh từ Project Gutenberg (#1497)."
+      "rights": "Phạm vi công cộng — tác giả Plato (428–348 TCN). Nguyên tác tiếng Anh từ Project Gutenberg (#1497).",
+      "author_death_year": -348,
+      "translator_death_year": 1893
     },
     {
       "slug": "origin-of-species-darwin",
@@ -640,7 +753,8 @@
       "genre": "Khoa Học",
       "tags": "Sinh Học, Tiến Hóa, Song Ngữ, Kinh Điển",
       "gutenberg_id": 1228,
-      "rights": "Phạm vi công cộng — tác giả Charles Darwin (1809–1882). Nguyên tác tiếng Anh từ Project Gutenberg (#1228)."
+      "rights": "Phạm vi công cộng — tác giả Charles Darwin (1809–1882). Nguyên tác tiếng Anh từ Project Gutenberg (#1228).",
+      "author_death_year": 1882
     },
     {
       "slug": "relativity-einstein",
@@ -650,7 +764,9 @@
       "genre": "Khoa Học",
       "tags": "Vật Lý, Khoa Học Thường Thức, Song Ngữ",
       "gutenberg_id": 30155,
-      "rights": "Phạm vi công cộng — ấn bản 1920 của Albert Einstein. Nguyên tác tiếng Anh từ Project Gutenberg (#30155)."
+      "rights": "Phạm vi công cộng — ấn bản 1920 của Albert Einstein. Nguyên tác tiếng Anh từ Project Gutenberg (#30155).",
+      "author_death_year": 1955,
+      "translator_death_year": 1955
     },
     {
       "slug": "art-of-war-sun-tzu-en",
@@ -660,7 +776,9 @@
       "genre": "Kỹ Năng, Triết Học",
       "tags": "Chiến Lược, Binh Pháp, Song Ngữ",
       "gutenberg_id": 132,
-      "rights": "Phạm vi công cộng — bản dịch tiếng Anh của Lionel Giles (1910). Project Gutenberg (#132)."
+      "rights": "Phạm vi công cộng — bản dịch tiếng Anh của Lionel Giles (1910). Project Gutenberg (#132).",
+      "author_death_year": -496,
+      "translator_death_year": 1958
     },
     {
       "slug": "sherlock-holmes-study-in-scarlet",
@@ -670,7 +788,8 @@
       "genre": "Trinh Thám, Văn Học",
       "tags": "Sherlock Holmes, Song Ngữ, Kinh Điển",
       "gutenberg_id": 244,
-      "rights": "Phạm vi công cộng — tác giả Arthur Conan Doyle (1859–1930). Nguyên tác tiếng Anh từ Project Gutenberg (#244)."
+      "rights": "Phạm vi công cộng — tác giả Arthur Conan Doyle (1859–1930). Nguyên tác tiếng Anh từ Project Gutenberg (#244).",
+      "author_death_year": 1930
     },
     {
       "slug": "sherlock-holmes-sign-of-four",
@@ -680,7 +799,8 @@
       "genre": "Trinh Thám, Văn Học",
       "tags": "Sherlock Holmes, Song Ngữ, Kinh Điển",
       "gutenberg_id": 2097,
-      "rights": "Phạm vi công cộng — tác giả Arthur Conan Doyle (1859–1930). Nguyên tác tiếng Anh từ Project Gutenberg (#2097)."
+      "rights": "Phạm vi công cộng — tác giả Arthur Conan Doyle (1859–1930). Nguyên tác tiếng Anh từ Project Gutenberg (#2097).",
+      "author_death_year": 1930
     },
     {
       "slug": "sherlock-holmes-memoirs",
@@ -690,7 +810,8 @@
       "genre": "Trinh Thám, Văn Học",
       "tags": "Sherlock Holmes, Song Ngữ, Kinh Điển",
       "gutenberg_id": 834,
-      "rights": "Phạm vi công cộng — tác giả Arthur Conan Doyle (1859–1930). Nguyên tác tiếng Anh từ Project Gutenberg (#834)."
+      "rights": "Phạm vi công cộng — tác giả Arthur Conan Doyle (1859–1930). Nguyên tác tiếng Anh từ Project Gutenberg (#834).",
+      "author_death_year": 1930
     },
     {
       "slug": "sherlock-holmes-return",
@@ -700,7 +821,8 @@
       "genre": "Trinh Thám, Văn Học",
       "tags": "Sherlock Holmes, Song Ngữ, Kinh Điển",
       "gutenberg_id": 108,
-      "rights": "Phạm vi công cộng — tác giả Arthur Conan Doyle (1859–1930). Nguyên tác tiếng Anh từ Project Gutenberg (#108)."
+      "rights": "Phạm vi công cộng — tác giả Arthur Conan Doyle (1859–1930). Nguyên tác tiếng Anh từ Project Gutenberg (#108).",
+      "author_death_year": 1930
     },
     {
       "slug": "twenty-thousand-leagues-verne",
@@ -710,7 +832,9 @@
       "genre": "Khoa Huyễn, Văn Học",
       "tags": "Phiêu Lưu, Song Ngữ, Kinh Điển",
       "gutenberg_id": 164,
-      "rights": "Phạm vi công cộng — tác giả Jules Verne (1828–1905). Nguyên tác tiếng Anh từ Project Gutenberg (#164)."
+      "rights": "Phạm vi công cộng — tác giả Jules Verne (1828–1905). Nguyên tác tiếng Anh từ Project Gutenberg (#164).",
+      "author_death_year": 1905,
+      "translator_death_year": 1920
     },
     {
       "slug": "around-the-world-80-days",
@@ -720,7 +844,9 @@
       "genre": "Văn Học",
       "tags": "Phiêu Lưu, Song Ngữ, Kinh Điển",
       "gutenberg_id": 103,
-      "rights": "Phạm vi công cộng — tác giả Jules Verne (1828–1905). Nguyên tác tiếng Anh từ Project Gutenberg (#103)."
+      "rights": "Phạm vi công cộng — tác giả Jules Verne (1828–1905). Nguyên tác tiếng Anh từ Project Gutenberg (#103).",
+      "author_death_year": 1905,
+      "translator_death_year": 1920
     },
     {
       "slug": "count-of-monte-cristo",
@@ -730,7 +856,9 @@
       "genre": "Văn Học",
       "tags": "Phiêu Lưu, Báo Thù, Song Ngữ, Kinh Điển",
       "gutenberg_id": 1184,
-      "rights": "Phạm vi công cộng — tác giả Alexandre Dumas (1802–1870). Nguyên tác tiếng Anh từ Project Gutenberg (#1184)."
+      "rights": "Phạm vi công cộng — tác giả Alexandre Dumas (1802–1870). Nguyên tác tiếng Anh từ Project Gutenberg (#1184).",
+      "author_death_year": 1870,
+      "translator_death_year": 1900
     },
     {
       "slug": "three-musketeers",
@@ -740,7 +868,9 @@
       "genre": "Văn Học, Lịch Sử",
       "tags": "Phiêu Lưu, Song Ngữ, Kinh Điển",
       "gutenberg_id": 1257,
-      "rights": "Phạm vi công cộng — tác giả Alexandre Dumas (1802–1870). Nguyên tác tiếng Anh từ Project Gutenberg (#1257)."
+      "rights": "Phạm vi công cộng — tác giả Alexandre Dumas (1802–1870). Nguyên tác tiếng Anh từ Project Gutenberg (#1257).",
+      "author_death_year": 1870,
+      "translator_death_year": 1900
     },
     {
       "slug": "crime-and-punishment",
@@ -750,7 +880,9 @@
       "genre": "Văn Học, Tâm Lý",
       "tags": "Tâm Lý, Văn Học Nga, Song Ngữ, Kinh Điển",
       "gutenberg_id": 2554,
-      "rights": "Phạm vi công cộng — tác giả Fyodor Dostoevsky (1821–1881). Nguyên tác tiếng Anh từ Project Gutenberg (#2554)."
+      "rights": "Phạm vi công cộng — tác giả Fyodor Dostoevsky (1821–1881). Nguyên tác tiếng Anh từ Project Gutenberg (#2554).",
+      "author_death_year": 1881,
+      "translator_death_year": 1946
     },
     {
       "slug": "pride-and-prejudice",
@@ -760,7 +892,8 @@
       "genre": "Văn Học",
       "tags": "Lãng Mạn, Văn Học Anh, Song Ngữ, Kinh Điển",
       "gutenberg_id": 1342,
-      "rights": "Phạm vi công cộng — tác giả Jane Austen (1775–1817). Nguyên tác tiếng Anh từ Project Gutenberg (#1342)."
+      "rights": "Phạm vi công cộng — tác giả Jane Austen (1775–1817). Nguyên tác tiếng Anh từ Project Gutenberg (#1342).",
+      "author_death_year": 1817
     },
     {
       "slug": "dracula-bram-stoker",
@@ -770,7 +903,8 @@
       "genre": "Linh Dị, Văn Học",
       "tags": "Kinh Dị, Ma Cà Rồng, Song Ngữ, Kinh Điển",
       "gutenberg_id": 345,
-      "rights": "Phạm vi công cộng — tác giả Bram Stoker (1847–1912). Nguyên tác tiếng Anh từ Project Gutenberg (#345)."
+      "rights": "Phạm vi công cộng — tác giả Bram Stoker (1847–1912). Nguyên tác tiếng Anh từ Project Gutenberg (#345).",
+      "author_death_year": 1912
     },
     {
       "slug": "frankenstein-mary-shelley",
@@ -780,7 +914,8 @@
       "genre": "Khoa Huyễn, Linh Dị, Văn Học",
       "tags": "Kinh Điển, Song Ngữ",
       "gutenberg_id": 84,
-      "rights": "Phạm vi công cộng — tác giả Mary Shelley (1797–1851). Nguyên tác tiếng Anh từ Project Gutenberg (#84)."
+      "rights": "Phạm vi công cộng — tác giả Mary Shelley (1797–1851). Nguyên tác tiếng Anh từ Project Gutenberg (#84).",
+      "author_death_year": 1851
     },
     {
       "slug": "time-machine-hg-wells",
@@ -790,7 +925,8 @@
       "genre": "Khoa Huyễn, Văn Học",
       "tags": "Du Hành Thời Gian, Song Ngữ, Kinh Điển",
       "gutenberg_id": 35,
-      "rights": "Phạm vi công cộng — tác giả H. G. Wells (1866–1946). Nguyên tác tiếng Anh từ Project Gutenberg (#35)."
+      "rights": "Phạm vi công cộng — tác giả H. G. Wells (1866–1946). Nguyên tác tiếng Anh từ Project Gutenberg (#35).",
+      "author_death_year": 1946
     },
     {
       "slug": "alice-in-wonderland",
@@ -800,7 +936,8 @@
       "genre": "Cổ Tích, Văn Học",
       "tags": "Thiếu Nhi, Song Ngữ, Kinh Điển",
       "gutenberg_id": 11,
-      "rights": "Phạm vi công cộng — tác giả Lewis Carroll (1832–1898). Nguyên tác tiếng Anh từ Project Gutenberg (#11)."
+      "rights": "Phạm vi công cộng — tác giả Lewis Carroll (1832–1898). Nguyên tác tiếng Anh từ Project Gutenberg (#11).",
+      "author_death_year": 1898
     },
     {
       "slug": "aesops-fables",
@@ -810,7 +947,9 @@
       "genre": "Cổ Tích, Kỹ Năng",
       "tags": "Ngụ Ngôn, Thiếu Nhi, Song Ngữ",
       "gutenberg_id": 21,
-      "rights": "Phạm vi công cộng — nguyên tác Aesop (thế kỷ VI TCN). Nguyên tác tiếng Anh từ Project Gutenberg (#21)."
+      "rights": "Phạm vi công cộng — nguyên tác Aesop (thế kỷ VI TCN). Nguyên tác tiếng Anh từ Project Gutenberg (#21).",
+      "author_death_year": -564,
+      "translator_death_year": 1920
     },
     {
       "slug": "andersens-fairy-tales",
@@ -820,7 +959,9 @@
       "genre": "Cổ Tích, Văn Học",
       "tags": "Cổ Tích, Thiếu Nhi, Song Ngữ",
       "gutenberg_id": 1597,
-      "rights": "Phạm vi công cộng — tác giả Hans Christian Andersen (1805–1875). Nguyên tác tiếng Anh từ Project Gutenberg (#1597)."
+      "rights": "Phạm vi công cộng — tác giả Hans Christian Andersen (1805–1875). Nguyên tác tiếng Anh từ Project Gutenberg (#1597).",
+      "author_death_year": 1875,
+      "translator_death_year": 1920
     }
   ]
 }

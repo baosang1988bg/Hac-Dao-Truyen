@@ -26,7 +26,7 @@ if str(ROOT) not in sys.path:
 
 DEFAULT_HOST = 'hac-dao-truyen.nguyenbaosang1998.workers.dev'
 EDITION_CODE = 'en'
-EDITION_NAME = 'Nguyên bản Tiếng Anh (Project Gutenberg)'
+EDITION_NAME = 'Nguyên bản Tiếng Anh (Phạm vi Công cộng)'
 CHUNK_SIZE = 25
 EN_NUM_RE = re.compile(r'^(\d+)_EN\.md$', re.I)
 

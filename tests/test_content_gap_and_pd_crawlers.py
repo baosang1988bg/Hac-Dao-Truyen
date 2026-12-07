@@ -534,9 +534,56 @@ def test_publish_en_edition_builds_valid_payloads(tmp_path):
     assert len(payloads[1]['chapters']) == 2
     assert payloads[0]['edition']['code'] == 'en'
     assert payloads[0]['edition']['kind'] == 'human'
+    assert 'gutenberg' not in payloads[0]['edition']['name'].lower()
     assert 'Project Gutenberg' in payloads[0]['edition']['license_note']
     assert pee.publish_en_edition('demo-en', novels_dir=tmp_path, dry_run=True) is True
 
     with pytest.raises(ValueError):
         pee.build_edition_payloads('demo-en', {'slug': 'demo-en', 'notes': ''}, chapters)
+
+
+def test_legal_audit_pd_passes_live_registry_and_blocks_violations(tmp_path):
+    from tools import legal_audit_pd as lap
+
+    # Toàn bộ 48 bộ Wikisource + 30 bộ Gutenberg thật phải đạt 100%
+    assert lap.audit_pd_sources(PD_SOURCES, ROOT / 'novels', max_death_year=1975) == []
+
+    # Chặn tác giả/dịch giả mất sau mốc 1975 (chưa đủ 50 năm theo Điều 27 Luật SHTT VN)
+    bad = tmp_path / 'bad.json'
+    bad.write_text(json.dumps({
+        'wikisource': [{
+            'slug': 'modern-book',
+            'title': 'Sách Hiện Đại',
+            'author': 'Tác Giả Hiện Đại',
+            'author_death_year': 2005,
+            'rights': 'Phạm vi công cộng — CC BY-SA 4.0',
+        }],
+        'gutenberg': [{
+            'slug': 'bad-trans',
+            'title': 'Bản Dịch Mới',
+            'author': 'Old Author',
+            'author_death_year': 1900,
+            'translator_death_year': 1995,
+            'rights': 'Phạm vi công cộng.',
+        }],
+    }), encoding='utf-8')
+    errs = lap.audit_pd_sources(bad, tmp_path, max_death_year=1975, check_files=False)
+    assert any('author_death_year=2005' in e for e in errs)
+    assert any('translator_death_year=1995' in e for e in errs)
+
+
+def test_translate_gutenberg_free_only_blocks_deepseek():
+    from tools import translate_gutenberg as tg
+
+    chain = tg.resolve_provider_chain('auto', ['gemini', 'deepseek'], free_only=True)
+    assert 'deepseek' not in chain
+    assert chain == ['gemini', 'groq', 'ollama']
+
+    blocked = tg.resolve_provider_chain('deepseek', ['deepseek'], free_only=True)
+    assert blocked == []
+
+    allowed = tg.resolve_provider_chain('deepseek', ['deepseek'], free_only=False)
+    assert allowed == ['deepseek']
+    assert len(tg.STARTER_BATCH_SLUGS) == 5
+
 
