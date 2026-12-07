@@ -11,6 +11,11 @@ chrome.runtime.onInstalled.addListener(() => {
     title: '📄 Tóm tắt trang này',
     contexts: ['page'],
   });
+  chrome.contextMenus.create({
+    id: 'import-to-hacdao',
+    title: '📥 Quét trang này để nhập vào Hắc Đạo Truyện',
+    contexts: ['page'],
+  });
 });
 
 chrome.contextMenus.onClicked.addListener((info, tab) => {
@@ -48,6 +53,21 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
       }
     );
   }
+
+  if (info.menuItemId === 'import-to-hacdao') {
+    chrome.scripting.executeScript(
+      { target: { tabId: tab.id }, files: ['extractor.js'] },
+      results => {
+        const extracted = results?.[0]?.result;
+        if (extracted) {
+          chrome.storage.local.set({ lastExtractedPage: extracted });
+        }
+        if (chrome.action?.openPopup) {
+          chrome.action.openPopup().catch(() => {});
+        }
+      }
+    );
+  }
 });
 
 // ── Message Listener for Translation ─────────────────────────────────────────
@@ -59,7 +79,29 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
       .catch(err => sendResponse({ success: false, error: err.message }));
     return true; // Giữ kênh tin nhắn mở để trả về bất đồng bộ
   }
+  if (request.action === 'hacdao:api') {
+    handleHacDaoApi(request)
+      .then(data => sendResponse({ success: true, data }))
+      .catch(err => sendResponse({ success: false, error: err.message }));
+    return true;
+  }
 });
+
+async function handleHacDaoApi({ baseUrl, path, method = 'GET', body = null, token = '' }) {
+  const cleanBase = (baseUrl || 'http://127.0.0.1:4444').replace(/\/+$/, '');
+  const headers = { 'Content-Type': 'application/json' };
+  if (token) headers['Authorization'] = `Bearer ${token}`;
+  const resp = await fetch(`${cleanBase}${path}`, {
+    method,
+    headers,
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const data = await resp.json().catch(() => ({}));
+  if (!resp.ok) {
+    throw new Error(data?.detail || `HTTP ${resp.status}`);
+  }
+  return data;
+}
 
 async function handleTranslation(text, mode) {
   // 1. Thử gọi qua local backend trước (bảo mật tuyệt đối, key nằm ở file .env của backend)

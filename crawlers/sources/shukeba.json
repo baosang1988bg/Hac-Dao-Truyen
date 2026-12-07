@@ -1,0 +1,28 @@
+{
+  "id": "shukeba",
+  "name": "书客吧 (shukeba)",
+  "domains": ["shukeba.com", "shukeju.com"],
+  "fetcher": ["http", "playwright", "jina"],
+  "charset": "auto",
+  "min_interval": 1.5,
+  "priority": 30,
+  "book_id_regex": "/(?:book|txt)/(\\d+)",
+  "book_info": {
+    "title": ["h1", "meta[property='og:novel:book_name']", "meta[property='og:title']"],
+    "author": ["meta[property='og:novel:author']", ".author"],
+    "cover": ["meta[property='og:image']", "#fmimg img"],
+    "genre": ["meta[property='og:novel:category']"],
+    "synopsis": ["#intro", "meta[property='og:description']"]
+  },
+  "toc": {
+    "link_selectors": ["#list dd a", ".listmain dd a", ".chapterlist a"],
+    "href_regex": "/\\d+\\.html$",
+    "reverse_dedupe": true
+  },
+  "chapter": {
+    "title": [".bookname h1", "h1"],
+    "content": ["#content", ".content", "#booktext"],
+    "remove_selectors": ["script", "style", "iframe", "ins", ".ad"],
+    "noise_regex": ["(?i)书客吧|shukeba|shukeju"]
+  }
+}

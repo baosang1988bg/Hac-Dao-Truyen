@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "Truyện Dịch — Chinese Novel Translator",
-  "version": "1.0.0",
-  "description": "Dịch text tiếng Trung sang tiếng Việt ngay trên trang web bằng Gemini AI",
+  "name": "Hắc Đạo Truyện — 1-Click Import & Translator",
+  "version": "1.1.0",
+  "description": "Nhập mục lục/chương từ bất kỳ trang truyện Trung Quốc nào vào Hắc Đạo Truyện & dịch nhanh bằng Gemini AI",
   "permissions": [
     "storage",
     "contextMenus",
@@ -32,7 +32,7 @@
       "48": "icons/icon48.png",
       "128": "icons/icon128.png"
     },
-    "default_title": "Truyện Dịch"
+    "default_title": "Hắc Đạo Truyện — 1-Click Import & Dịch"
   },
   "icons": {
     "16": "icons/icon16.png",

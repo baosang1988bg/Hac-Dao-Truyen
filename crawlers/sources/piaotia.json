@@ -1,0 +1,29 @@
+{
+  "id": "piaotia",
+  "name": "飘天文学 (piaotia)",
+  "domains": ["piaotia.com", "piaotian.com", "ptwxz.com"],
+  "fetcher": ["http", "playwright", "jina"],
+  "charset": "gb18030",
+  "min_interval": 1.5,
+  "priority": 18,
+  "book_id_regex": "/(?:bookinfo|html)/\\d+/(\\d+)",
+  "book_info": {
+    "title": ["h1", ".title h1", "meta[property='og:novel:book_name']"],
+    "author": ["meta[property='og:novel:author']", ".list"],
+    "cover": ["meta[property='og:image']", "img[src*='files/article/image']"],
+    "genre": ["meta[property='og:novel:category']"],
+    "synopsis": ["meta[property='og:description']", ".intro"]
+  },
+  "toc": {
+    "link_selectors": [".centent ul li a", ".mainbody ul li a", "a[href$='.html']"],
+    "href_regex": "\\d+\\.html$",
+    "reverse_dedupe": false
+  },
+  "chapter": {
+    "title": ["h1", "#title"],
+    "content": ["#content", "#maincontent"],
+    "remove_selectors": ["script", "style", "iframe", "table", ".toplink", ".bottomlink", "#guild", "#shop"],
+    "noise_regex": ["(?i)飘天文学|piaotia|ptwxz", "(?i)最快更新.*最新章节", "(?i)重要声明.*|Copyright ©.*|All rights reserved.*"]
+  },
+  "notes": "Site cổ điển tĩnh siêu nhanh (GB18030); thân chương nằm trực tiếp trong body (được AutoExtractor fallback tự động bóc sạch)."
+}

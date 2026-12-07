@@ -18,7 +18,7 @@ def isolated_app(tmp_path, monkeypatch):
     import security_utils
     import state
     import user_store
-    from routers import novels, logs
+    from routers import novels, logs, extension_import
     from routers.rate_limit import (
         admin_login_rate_limiter,
         login_rate_limiter,
@@ -30,7 +30,7 @@ def isolated_app(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     for module, attr in [(novel_manager, "NOVELS_BASE_DIR"),
                          (security_utils, "NOVELS_DIR"), (novels, "NOVELS_DIR"),
-                         (logs, "NOVELS_DIR")]:
+                         (logs, "NOVELS_DIR"), (extension_import, "NOVELS_DIR")]:
         monkeypatch.setattr(module, attr, str(root))
     monkeypatch.setattr(user_store, "DATA_DIR", str(tmp_path))
     monkeypatch.setattr(user_store, "DB_PATH", str(tmp_path / "users.db"))

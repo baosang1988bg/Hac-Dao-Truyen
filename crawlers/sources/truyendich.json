@@ -1,0 +1,30 @@
+{
+  "id": "truyendich",
+  "name": "TruyenDich.ai",
+  "domains": ["truyendich.ai"],
+  "fetcher": ["http", "playwright", "jina"],
+  "charset": "utf-8",
+  "min_interval": 1.5,
+  "priority": 45,
+  "book_id_regex": "/doc-truyen/([^/]+)",
+  "catalog_url_template": "https://truyendich.ai/doc-truyen/{book_id}",
+  "book_info": {
+    "title": ["h1", "meta[property='og:title']"],
+    "author": [".author", "a[href*='tac-gia']"],
+    "cover": ["meta[property='og:image']", "img[src*='cover']"],
+    "genre": [".tag", ".category"],
+    "synopsis": [".synopsis", "meta[property='og:description']"]
+  },
+  "toc": {
+    "api_type": "truyendich",
+    "link_selectors": ["a[href*='/chuong-']"],
+    "href_regex": "/doc-truyen/[^/]+/chuong-\\d+",
+    "reverse_dedupe": false
+  },
+  "chapter": {
+    "title": ["h1", ".chapter-title"],
+    "content": ["#content", ".chapter-content", "article"],
+    "remove_selectors": ["script", "style", "iframe", "ins"],
+    "noise_regex": []
+  }
+}

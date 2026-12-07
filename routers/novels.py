@@ -190,6 +190,48 @@ def list_novels(
     return {"novels": page_items, "total": total, "page": page, "limit": limit, "pages": pages}
 
 
+_EDITION_CODE_RE = re.compile(r"^[a-z0-9-]{1,40}$")
+_EDITION_KINDS = frozenset({"ai", "human", "convert"})
+
+
+def _list_local_editions(slug: str) -> list[dict]:
+    """Đọc các bản dịch phụ đang `published=True` trong `novels/<slug>/editions/<code>/`."""
+    ed_root = os.path.join(NOVELS_DIR, slug, "editions")
+    if not os.path.isdir(ed_root):
+        return []
+    result = []
+    for code in sorted(os.listdir(ed_root)):
+        if code == "he-thong" or not _EDITION_CODE_RE.match(code):
+            continue
+        ed_dir = os.path.join(ed_root, code)
+        meta_path = os.path.join(ed_dir, "edition.json")
+        trans_dir = os.path.join(ed_dir, "translated")
+        if not os.path.isfile(meta_path) or not os.path.isdir(trans_dir):
+            continue
+        try:
+            with open(meta_path, "r", encoding="utf-8") as f:
+                meta = json.load(f)
+        except Exception:
+            continue
+        if not isinstance(meta, dict) or not meta.get("published", False):
+            continue
+        ch_files = [fn for fn in os.listdir(trans_dir) if fn.endswith("_VI.md")]
+        if not ch_files:
+            continue
+        kind = meta.get("kind") if meta.get("kind") in _EDITION_KINDS else "human"
+        result.append({
+            "code": code,
+            "name": meta.get("name") or code,
+            "translator": meta.get("translator") or "",
+            "kind": kind,
+            "license_note": meta.get("license_note") or "",
+            "chapter_count": len(ch_files),
+            "updated_at": None,
+            "default": False,
+        })
+    return result
+
+
 @router.get("/api/novels/{slug}")
 def get_novel(slug: str, authorization: str = Header(default="")):
     """
@@ -204,12 +246,14 @@ def get_novel(slug: str, authorization: str = Header(default="")):
     with open(json_path, "r", encoding="utf-8") as f:
         data = json.load(f)
 
+    edition_count = len(_list_local_editions(slug))
     if _is_admin_request(authorization):
         # Admin vẫn xem được truyện đã gỡ (để quản lý/restore) — field
         # `published` nằm sẵn trong `data` (novel.json), không cần thêm gì.
         data.setdefault("slug", slug)
         data.update(_translated_stats(slug))
         data["glossary_count"] = len(data.get("glossary", {}) or {})
+        data["edition_count"] = edition_count
         return data
 
     if not data.get("published", True):
@@ -220,8 +264,32 @@ def get_novel(slug: str, authorization: str = Header(default="")):
     item = _public_view(data)
     item["slug"] = item.get("slug") or slug
     item["glossary_count"] = len(data.get("glossary", {}) or {})
+    item["edition_count"] = edition_count
     item.update(_translated_stats(slug))
     return item
+
+
+@router.get("/api/novels/{slug}/editions")
+def get_novel_editions(slug: str):
+    """Danh sách bản dịch của truyện (khớp contract Cloudflare Worker `GET /api/novels/:slug/editions`)."""
+    validate_slug(slug)
+    if not is_published(slug):
+        raise HTTPException(status_code=404, detail="Novel not found")
+    default_stats = _translated_stats(slug)
+    editions = [
+        {
+            "code": "he-thong",
+            "name": "Bản dịch hệ thống",
+            "translator": "Hắc Đạo Truyện",
+            "kind": "ai",
+            "license_note": "",
+            "chapter_count": default_stats["chapter_count"],
+            "updated_at": None,
+            "default": True,
+        }
+    ]
+    editions.extend(_list_local_editions(slug))
+    return {"slug": slug, "default": "he-thong", "editions": editions}
 
 
 @router.post("/api/novels/{slug}/glossary", dependencies=[Depends(require_admin)])

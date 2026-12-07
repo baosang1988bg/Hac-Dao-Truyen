@@ -1,0 +1,30 @@
+{
+  "id": "69shuba",
+  "name": "69书吧 (69shuba)",
+  "domains": ["69shuba.com", "69shuba.tw", "69shuba.cx", "69shu.com", "69yuedu.net"],
+  "fetcher": ["http", "playwright", "jina"],
+  "charset": "gb18030",
+  "min_interval": 2.0,
+  "priority": 10,
+  "book_id_regex": "/(?:book|txt)/(\\d+)",
+  "catalog_url_template": "https://www.69shuba.com/book/{book_id}/",
+  "book_info": {
+    "title": [".booknav2 h1 a", ".booknav2 h1", "h1", "meta[property='og:novel:book_name']", "meta[property='og:title']"],
+    "author": [".booknav2 p a[href*='author']", "meta[property='og:novel:author']", ".author"],
+    "cover": [".bookimg2 img", "meta[property='og:image']", "img[src*='cover']"],
+    "genre": ["meta[property='og:novel:category']", ".booknav2 p a[href*='class']"],
+    "synopsis": [".navtxt p", "meta[property='og:description']", ".intro"]
+  },
+  "toc": {
+    "link_selectors": ["#catalog ul li a", ".catalog ul li a", "a[href*='/txt/']"],
+    "href_regex": "/txt/\\d+/\\d+",
+    "reverse_dedupe": true
+  },
+  "chapter": {
+    "title": ["h1.hide720", ".txtnav h1", "h1", ".title69", ".booktitle"],
+    "content": [".txtnav", "#contentbox", ".contentbox", "#content", ".readcontent", "#nr"],
+    "remove_selectors": ["script", "style", "iframe", "ins", ".txtinfo", ".hide720", ".bottom-ad", ".contentadv", ".txtad"],
+    "noise_regex": ["(?i)69书吧|69shuba|loadAdv\\(", "(?i)本章完"]
+  },
+  "notes": "Họ 69shuba dùng bảng mã GBK/GB18030."
+}

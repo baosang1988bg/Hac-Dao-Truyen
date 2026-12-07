@@ -1,0 +1,28 @@
+{
+  "id": "dxmwx",
+  "name": "大熊猫文学 (dxmwx)",
+  "domains": ["dxmwx.org", "dxmwx.com"],
+  "fetcher": ["http", "playwright", "jina"],
+  "charset": "utf-8",
+  "min_interval": 1.5,
+  "priority": 28,
+  "book_id_regex": "/(?:book|chapter)/(\\d+)",
+  "book_info": {
+    "title": ["h1", "meta[property='og:novel:book_name']", "meta[property='og:title']"],
+    "author": ["meta[property='og:novel:author']", ".author"],
+    "cover": ["meta[property='og:image']", "img[src*='cover']"],
+    "genre": ["meta[property='og:novel:category']"],
+    "synopsis": ["meta[property='og:description']", ".intro"]
+  },
+  "toc": {
+    "link_selectors": ["#chapterlist a", ".chapter-list a", "a[href*='/read/']"],
+    "href_regex": "/read/\\d+_\\d+\\.html",
+    "reverse_dedupe": true
+  },
+  "chapter": {
+    "title": ["#ChapterTitle", "h1"],
+    "content": ["#Lab_Contents", "#content", ".content"],
+    "remove_selectors": ["script", "style", "iframe", "ins", ".ad"],
+    "noise_regex": ["(?i)大熊猫文学|dxmwx"]
+  }
+}

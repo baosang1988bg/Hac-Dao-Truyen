@@ -26,6 +26,11 @@ class TranslateRequest(BaseModel):
     url: Optional[str] = None
 
 
+class PrefetchAIRequest(BaseModel):
+    from_chapter: int = 1
+    window: int = 10
+
+
 class QuickTranslateRequest(BaseModel):
     text: str
     model: str = ""
@@ -178,6 +183,88 @@ def start_translation(slug: str, req: TranslateRequest, background_tasks: Backgr
         return {"status": "success", "message": f"Started translating {req.chapters} chapters in background"}
     except FileNotFoundError:
         raise HTTPException(status_code=404, detail="Novel not found")
+
+
+@router.post("/api/novels/{slug}/prefetch-ai", dependencies=[Depends(require_admin)])
+def start_rolling_prefetch_ai(slug: str, req: PrefetchAIRequest, background_tasks: BackgroundTasks):
+    """Dịch AI cuốn chiếu các chương thiếu trong cửa sổ `[from_chapter, from_chapter + window - 1]` (admin)."""
+    validate_slug(slug)
+    window = max(1, min(int(req.window), 30))
+    from_ch = max(1, int(req.from_chapter))
+    try:
+        load_novel(slug)
+    except FileNotFoundError:
+        raise HTTPException(status_code=404, detail="Novel not found")
+
+    from tools.rolling_translator import plan_rolling_window, run_rolling_prefetch
+
+    plan = plan_rolling_window(slug, from_chapter=from_ch, window=window)
+    if not plan:
+        return {"status": "already_done", "planned": 0, "message": "Các chương trong cửa sổ đã có bản dịch AI."}
+
+    with TASKS_LOCK:
+        existing = translation_tasks.get(slug)
+        if existing and existing.get("status") in ("running", "cancelling"):
+            raise HTTPException(status_code=409, detail="Truyện này đang có phiên dịch chạy")
+        translation_tasks[slug] = {
+            "status": "running",
+            "current": 0,
+            "total": len(plan),
+            "logs": [f"✨ Bắt đầu dịch AI cuốn chiếu {len(plan)} chương từ Ch.{from_ch}..."],
+            "active_batches": 1,
+            "scraped_count": 0,
+            "current_chapter": f"Chương {plan[0]['number']}",
+            "crawling_chapter": "",
+            "current_model": "",
+            "tokens_used": 0,
+            "cost_so_far": 0.0,
+            "chapters_ok": [],
+            "chapters_fail": [],
+            "batch_details": [],
+        }
+        cancel_flags[slug] = False
+
+    def progress_callback(current, total, status, log_msg="", current_chapter=None, **_kw):
+        with TASKS_LOCK:
+            task = translation_tasks.get(slug)
+            if task:
+                task["current"] = current
+                task["total"] = total
+                task["status"] = status
+                if current_chapter is not None:
+                    task["current_chapter"] = current_chapter
+                if log_msg:
+                    task["logs"].append(log_msg)
+                    if len(task["logs"]) > 100:
+                        task["logs"] = task["logs"][-100:]
+
+    def _run_bg():
+        loop = asyncio.new_event_loop()
+        try:
+            loop.run_until_complete(
+                run_rolling_prefetch(
+                    slug=slug,
+                    from_chapter=from_ch,
+                    window=window,
+                    progress_callback=progress_callback,
+                )
+            )
+        except Exception as exc:
+            with TASKS_LOCK:
+                if slug in translation_tasks:
+                    translation_tasks[slug]["status"] = "error"
+                    translation_tasks[slug]["logs"].append(f"Lỗi prefetch AI: {exc}")
+        finally:
+            loop.close()
+            cancel_flags.pop(slug, None)
+
+    background_tasks.add_task(_run_bg)
+    return {
+        "status": "started",
+        "planned": len(plan),
+        "chapters": [p["number"] for p in plan],
+        "message": f"Đang dịch AI cuốn chiếu {len(plan)} chương từ chương {from_ch}",
+    }
 
 
 @router.get("/api/novels/{slug}/translate/status")

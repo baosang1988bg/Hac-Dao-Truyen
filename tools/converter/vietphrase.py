@@ -26,6 +26,11 @@ from pathlib import Path
 DATA_DIR = Path(__file__).resolve().parent / "data"
 PHIENAM_FILE = DATA_DIR / "chinese_phienam.txt"
 PHRASES_FILE = DATA_DIR / "phrases_dict.json"
+LOCAL_PHRASES_FILE = DATA_DIR / "local_phrases.json"
+
+_CN_CHAPTER_HEAD_RE = re.compile(
+    r"^\s*第\s*([一二三四五六七八九十百千万零两兩\d]+)\s*[章节回卷節]\s*[:：\-—\s]*(.*)$"
+)
 
 # Bảng chuyển đổi dấu câu tiếng Trung sang dấu câu chuẩn tiếng Việt
 PUNCTUATION_MAP = {
@@ -87,6 +92,7 @@ class VietphraseConverter:
     def __init__(self, novel_glossary: dict | None = None):
         self.trie = VietphraseTrie()
         self.hanviet_dict = {}
+        self._glossary_keys: dict[str, str] = {}
         self.load_dictionaries()
         if novel_glossary:
             self.load_glossary(novel_glossary)
@@ -101,7 +107,7 @@ class VietphraseConverter:
                         k, v = line.split('=', 1)
                         self.hanviet_dict[k.strip()] = v.strip()
 
-        # 2. Load common phrases dictionary
+        # 2. Load open core phrases dictionary
         if PHRASES_FILE.exists():
             try:
                 with open(PHRASES_FILE, 'r', encoding='utf-8') as f:
@@ -111,13 +117,26 @@ class VietphraseConverter:
             except Exception as e:
                 print(f"[vietphrase] Cảnh báo khi tải phrases: {e}")
 
+        # 3. Load optional user-imported local phrases (gitignored, ưu tiên cao hơn core)
+        if LOCAL_PHRASES_FILE.exists():
+            try:
+                with open(LOCAL_PHRASES_FILE, 'r', encoding='utf-8') as f:
+                    local_phrases = json.load(f)
+                    for k, v in local_phrases.items():
+                        self.trie.insert(k.strip(), v.strip())
+            except Exception as e:
+                print(f"[vietphrase] Cảnh báo khi tải local_phrases: {e}")
+
     def load_glossary(self, glossary: dict):
         """Nạp glossary riêng của truyện vào Trie với độ ưu tiên cao nhất."""
         if not glossary or not isinstance(glossary, dict):
             return
         for k, v in glossary.items():
             if isinstance(k, str) and isinstance(v, str):
-                self.trie.insert(k.strip(), v.strip())
+                ks, vs = k.strip(), v.strip()
+                if ks and vs:
+                    self.trie.insert(ks, vs)
+                    self._glossary_keys[ks] = vs
 
     def convert_paragraph(self, text: str) -> str:
         """Chuyển đổi một đoạn văn từ tiếng Trung sang VietPhrase/Hán-Việt."""
@@ -190,6 +209,45 @@ class VietphraseConverter:
         # Viết hoa sau dấu mở ngoặc kép
         result = re.sub(r'(["“]\s*)([a-zà-ỹ])', cap, result)
         return result
+
+    def convert_title(self, raw_title: str, chapter_number: int | None = None) -> str:
+        """Chuẩn hoá tiêu đề chương tiếng Trung (vd `第12章 剑斩苍穹`) sang `Chương 12: ...`."""
+        raw = (raw_title or "").strip()
+        if not raw:
+            return f"Chương {chapter_number}" if chapter_number is not None else "Chương"
+        m = _CN_CHAPTER_HEAD_RE.match(raw)
+        if m:
+            num_token, rest = m.group(1), m.group(2).strip()
+            num_val = chapter_number
+            if num_val is None:
+                if num_token.isdigit():
+                    num_val = int(num_token)
+                else:
+                    try:
+                        from chapter_utils import chinese_to_arabic
+                        parsed = chinese_to_arabic(num_token)
+                        num_val = parsed if parsed else None
+                    except Exception:
+                        num_val = None
+            rest_vi = self.convert_paragraph(rest).strip() if rest else ""
+            if rest_vi:
+                rest_vi = rest_vi[0].upper() + rest_vi[1:]
+                return f"Chương {num_val}: {rest_vi}" if num_val is not None else rest_vi
+            return f"Chương {num_val}" if num_val is not None else raw
+        vi = self.convert_paragraph(raw).strip()
+        if chapter_number is not None and not vi.lower().startswith("chương "):
+            return f"Chương {chapter_number}: {vi}"
+        return vi
+
+    def convert_with_name_map(self, raw_content: str, chapter_title: str = "") -> tuple[str, list[dict]]:
+        """Convert toàn bộ chương + trả kèm danh sách ánh xạ `{vi, zh}` khớp glossary cho UI Sửa Name."""
+        seen: dict[str, str] = {}
+        for zh, vi in self._glossary_keys.items():
+            if zh in (raw_content or ""):
+                seen[zh] = vi
+        md = self.convert_chapter(raw_content, chapter_title=chapter_title)
+        name_map = [{"vi": vi, "zh": zh} for zh, vi in seen.items()]
+        return md, name_map
 
     def convert_chapter(self, raw_content: str, chapter_title: str = "") -> str:
         """Chuyển đổi toàn bộ chương truyện sang Markdown."""

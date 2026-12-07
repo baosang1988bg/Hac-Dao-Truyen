@@ -1,0 +1,29 @@
+{
+  "id": "xbanxia",
+  "name": "半夏小说 (xbanxia/banxia)",
+  "domains": ["xbanxia.com", "xbanxia.cc", "banxia.co", "banxia.cc"],
+  "fetcher": ["http", "playwright", "jina"],
+  "charset": "utf-8",
+  "min_interval": 1.5,
+  "priority": 20,
+  "book_id_regex": "/books/(\\d+)",
+  "catalog_url_template": "https://www.xbanxia.cc/books/{book_id}.html",
+  "book_info": {
+    "title": ["meta[property='og:novel:book_name']", ".book-describe h1", "article h1", "h1"],
+    "author": ["meta[property='og:novel:author']", ".book-describe p a"],
+    "cover": [".book-img img", "meta[property='og:image']"],
+    "genre": ["meta[property='og:novel:category']"],
+    "synopsis": [".describe-html", "meta[property='og:description']"]
+  },
+  "toc": {
+    "link_selectors": [".book-list ul li a", ".book-list a"],
+    "href_regex": "/books/\\d+/\\d+\\.html",
+    "reverse_dedupe": false
+  },
+  "chapter": {
+    "title": ["#nr_title", "article h1", "h1"],
+    "content": ["#nr1", "#nr", ".content"],
+    "remove_selectors": ["script", "style", "iframe", "ins", ".ad", "#comment", ".comments-area", ".recommend-wrap", ".bh-rec-embed", ".recommend-list"],
+    "noise_regex": ["(?i)半夏小说|xbanxia|banxia"]
+  }
+}

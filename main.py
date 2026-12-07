@@ -461,11 +461,79 @@ def cmd_retranslate(args):
     print(f"{'─'*50}\n")
 
 
-async def async_import_novel(url: str, slug: str = ""):
+def _suggest_vietnamese_title(raw_title: str) -> str:
+    """Chuyển tên truyện tiếng Trung sang Hán-Việt viết hoa nếu chưa có tên tiếng Việt."""
+    import re
+    if not raw_title or not re.search(r"[\u3400-\u4dbf\u4e00-\u9fff]", raw_title):
+        return raw_title
+    try:
+        from tools.converter.vietphrase import VietphraseConverter
+        conv = VietphraseConverter()
+        vi = conv.convert_paragraph(raw_title).strip()
+        if vi:
+            return " ".join(w.capitalize() for w in vi.split())
+    except Exception:
+        pass
+    return raw_title
+
+
+async def async_probe_url(url: str):
+    """Kiểm thử nhanh khả năng crawl bất kỳ URL truyện/chương Trung Quốc nào."""
     from scraper import NovelScraper
-    from slugify import slugify
+
+    scraper = NovelScraper()
+    try:
+        print(f"🔍 Đang kiểm thử URL: {url}")
+        html = await scraper.fetch_html(url)
+        fetch_meta = dict(scraper.last_fetch_meta)
+        if not html:
+            print(f"❌ Không thể tải URL ({fetch_meta.get('error') or 'blocked/empty'}).")
+            return False
+
+        print(
+            f"✅ Tải xong bằng [{fetch_meta.get('fetcher_used')}] "
+            f"| charset={fetch_meta.get('charset')} "
+            f"| rule={fetch_meta.get('rule_id')} "
+            f"| {fetch_meta.get('elapsed_ms')}ms"
+        )
+        toc = scraper._rule_engine.parse_book_and_toc(html, url)
+        ch = scraper._rule_engine.parse_chapter(html, url)
+
+        if len(toc.get("chapters") or []) >= 3:
+            print(f"📚 Phát hiện: TRANG MỤC LỤC")
+            print(f"   Tiêu đề gốc : {toc.get('title')}")
+            print(f"   Tên Việt gợi ý: {_suggest_vietnamese_title(toc.get('title', ''))}")
+            print(f"   Tác giả     : {toc.get('author') or '(chưa rõ)'}")
+            print(f"   Số chương   : {len(toc['chapters'])} (báo cáo: {toc.get('reported_chapter_count')})")
+            sample = toc["chapters"][0]
+            print(f"   Chương đầu  : #{sample['number']} {sample['title']} → {sample['url']}")
+            last = toc["chapters"][-1]
+            print(f"   Chương cuối : #{last['number']} {last['title']} → {last['url']}")
+        else:
+            content = ch.get("content") or ""
+            print(f"📄 Phát hiện: TRANG CHƯƠNG")
+            print(f"   Tiêu đề : {ch.get('title')}")
+            print(f"   Độ dài  : {len(content)} ký tự")
+            print(f"   Prev    : {ch.get('prev_url')}")
+            print(f"   Next    : {ch.get('next_url') or ch.get('next_page_url')}")
+            print(f"   Trích   :\n{content[:300]}{'...' if len(content) > 300 else ''}")
+        return True
+    finally:
+        await scraper.close()
+
+
+def cmd_probe(args):
+    ok = asyncio.run(async_probe_url(args.url))
+    if not ok:
+        sys.exit(1)
+
+
+async def async_import_novel(url: str, slug: str = "", title_vi: str = ""):
+    """Import truyện mới 1-Click từ URL của bất kỳ nguồn Trung Quốc nào."""
     import json
     from pathlib import Path
+    from slugify import slugify
+    from scraper import NovelScraper
 
     scraper = NovelScraper()
     print(f"🔍 Đang tự động bóc tách thông tin từ URL: {url}...")
@@ -476,26 +544,37 @@ async def async_import_novel(url: str, slug: str = ""):
         print("❌ Không thể lấy thông tin truyện từ URL cung cấp.")
         return
 
-    novel_slug = slug or slugify(meta["title"])
+    display_title = title_vi.strip() or _suggest_vietnamese_title(meta["title"])
+    novel_slug = slug or slugify(display_title) or slugify(meta["title"])
     novel_dir = Path("novels") / novel_slug
     novel_dir.mkdir(parents=True, exist_ok=True)
-    (novel_dir / "raw").mkdir(exist_ok=True)
+    (novel_dir / "text_raw").mkdir(exist_ok=True)
     (novel_dir / "translated").mkdir(exist_ok=True)
 
-    # 1. novel.json
+    # Bảo toàn title tiếng Việt & glossary nếu truyện đã tồn tại
+    novel_json_path = novel_dir / "novel.json"
+    existing = {}
+    if novel_json_path.exists():
+        try:
+            existing = json.loads(novel_json_path.read_text(encoding="utf-8"))
+        except Exception:
+            existing = {}
+
+    final_title = title_vi.strip() or existing.get("title") or display_title
     novel_info = {
+        **existing,
         "slug": novel_slug,
-        "title": meta["title"],
-        "original_title": meta["original_title"],
-        "author": meta["author"],
+        "title": final_title,
+        "original_title": meta.get("original_title") or meta["title"],
+        "author": meta.get("author") or existing.get("author", ""),
         "source_url": url,
-        "genre": meta["genre"],
-        "last_translated_url": meta["chapters"][0]["url"] if meta["chapters"] else url,
-        "last_chapter_number": 0,
+        "genre": meta.get("genre") or existing.get("genre", "cultivation"),
+        "last_translated_url": existing.get("last_translated_url") or (meta["chapters"][0]["url"] if meta["chapters"] else url),
+        "last_chapter_number": existing.get("last_chapter_number", 0),
         "total_chapters": len(meta["chapters"]),
-        "glossary": {}
+        "glossary": existing.get("glossary", {}),
     }
-    with open(novel_dir / "novel.json", "w", encoding="utf-8") as f:
+    with open(novel_json_path, "w", encoding="utf-8") as f:
         json.dump(novel_info, f, ensure_ascii=False, indent=2)
 
     # 2. catalog.json
@@ -519,14 +598,77 @@ async def async_import_novel(url: str, slug: str = ""):
             f.write(meta["synopsis"])
 
     print(f"\n🎉 Nhập truyện 1-Click thành công!")
-    print(f"  📖 Tên truyện: {meta['title']}")
-    print(f"  ✍️ Tác giả: {meta['author']}")
-    print(f"  📚 Tổng số chương tìm thấy: {len(meta['chapters'])}")
+    print(f"  📖 Tên truyện: {final_title} ({novel_info['original_title']})")
+    print(f"  ✍️ Tác giả: {novel_info['author']}")
+    print(f"  📚 Tổng số chương tìm thấy: {len(meta['chapters'])} (rule: {meta.get('rule_id', 'auto')})")
     print(f"  📁 Thư mục lưu: novels/{novel_slug}")
     print(f"  👉 Chạy dịch tiếp: python main.py translate --novel {novel_slug} --chapters 10\n")
 
 def cmd_import(args):
-    asyncio.run(async_import_novel(args.url, args.slug))
+    asyncio.run(async_import_novel(args.url, args.slug, getattr(args, "title", "")))
+
+
+def cmd_convert(args):
+    from tools.instant_convert import convert_novel_range
+
+    stats = asyncio.run(
+        convert_novel_range(
+            slug=args.novel,
+            from_chapter=args.from_chapter,
+            chapters=args.chapters,
+            all_chapters=args.all_chapters,
+            concurrency=args.concurrency,
+            force=args.force,
+        )
+    )
+    print(
+        f"\n✅ Convert tức thì xong [{stats['slug']}] → ?ban={stats['edition']}\n"
+        f"   Đã convert: {stats['converted']} (từ raw: {stats['from_raw']}, crawl mới: {stats['crawled']})\n"
+        f"   Bỏ qua    : {stats['skipped']} | Lỗi: {stats['failed']} | Thời gian: {stats['elapsed_s']}s\n"
+    )
+
+
+def cmd_prefetch_ai(args):
+    from tools.rolling_translator import run_rolling_prefetch
+
+    stats = asyncio.run(
+        run_rolling_prefetch(
+            slug=args.novel,
+            from_chapter=args.from_chapter,
+            window=args.window,
+        )
+    )
+    print(
+        f"\n✨ Rolling AI Prefetch xong [{stats['slug']}] (Ch.{stats['from_chapter']} +{stats['window']})\n"
+        f"   Đã dịch: {stats['translated']}/{stats['planned']} (từ raw: {stats['from_raw']}, crawl mới: {stats['crawled']})\n"
+        f"   Lỗi    : {stats['failed']} | Thời gian: {stats['elapsed_s']}s\n"
+    )
+
+
+def cmd_learn_site(args):
+    from crawlers.rule_generator import generate_site_rule
+
+    res = asyncio.run(
+        generate_site_rule(
+            toc_url=args.url,
+            chapter_url=args.chapter_url or None,
+            dry_run=args.dry_run,
+        )
+    )
+    if not res.get("ok"):
+        print(f"❌ Không thể học rule cho {args.url}: {res.get('error') or res.get('verification', {}).get('errors')}")
+        sys.exit(1)
+
+    ver = res["verification"]
+    print(f"\n✅ Đã học & tự kiểm chứng rule thành công!")
+    print(f"   Rule ID  : {res['rule']['id']} ({res['rule']['domains']})")
+    print(f"   Mục lục  : {ver['title']} — {ver['toc_chapters']} chương")
+    for ch_ck in ver["chapter_checks"]:
+        print(f"   Chương mẫu: {ch_ck['title']} ({ch_ck['cjk_chars']} chữ Hán) — {'OK' if ch_ck['ok'] else 'FAIL'}")
+    if res.get("rule_path"):
+        print(f"   Đã lưu tại: {res['rule_path']}")
+    else:
+        print("   (Chế độ --dry-run: chưa ghi file JSON)")
 
 
 def cmd_find_source(args):
@@ -578,13 +720,22 @@ def main():
     p_info = subparsers.add_parser("info", help="Xem chi tiết 1 truyện")
     p_info.add_argument("--novel", required=True, metavar="SLUG", help="Slug của truyện")
 
-    # ── import ──
+    # ── probe ──
+    p_probe = subparsers.add_parser(
+        "probe",
+        help="Kiểm thử nhanh bất kỳ URL truyện/chương Trung Quốc nào (rule, charset, số chương, trích đoạn)",
+    )
+    p_probe.add_argument("--url", required=True, type=str, help="URL trang mục lục hoặc trang chương cần kiểm thử")
+
+    # ── import / import-url ──
     p_import = subparsers.add_parser(
         "import",
-        help="Nhập truyện mới 1-Click tự động từ URL (Qidian, 69shuba, novel543...)",
+        aliases=["import-url"],
+        help="Nhập truyện mới 1-Click tự động từ URL bất kỳ trang Trung Quốc nào",
     )
     p_import.add_argument("--url", required=True, type=str, help="URL của trang truyện bên Trung")
     p_import.add_argument("--slug", type=str, default="", help="Tùy chọn slug riêng")
+    p_import.add_argument("--title", type=str, default="", help="Tùy chọn tên truyện tiếng Việt")
 
     # ── find-source ──
     p_find = subparsers.add_parser(
@@ -608,6 +759,36 @@ def main():
         "--force", action="store_true",
         help="Dịch lại TẤT CẢ file raw, kể cả những file đã dịch thành công",
     )
+
+    # ── convert (instant VietPhrase ?ban=convert) ──
+    p_convert = subparsers.add_parser(
+        "convert",
+        help="Crawl nhanh + Convert tức thì ($0) sang bản ?ban=convert để đọc ngay",
+    )
+    p_convert.add_argument("--novel", required=True, metavar="SLUG", help="Slug của truyện")
+    p_convert.add_argument("--from-chapter", type=int, default=1, help="Số chương bắt đầu (mặc định: 1)")
+    p_convert.add_argument("--chapters", type=int, default=50, help="Số chương tối đa (mặc định: 50)")
+    p_convert.add_argument("--all", action="store_true", dest="all_chapters", help="Convert toàn bộ catalog")
+    p_convert.add_argument("--concurrency", type=int, default=2, help="Số luồng tải raw lịch sự (1–4)")
+    p_convert.add_argument("--force", action="store_true", help="Ghi đè bản convert đã có")
+
+    # ── prefetch-ai (rolling AI translation) ──
+    p_prefetch = subparsers.add_parser(
+        "prefetch-ai",
+        help="Dịch AI cuốn chiếu N chương kế tiếp tính từ chương đang đọc",
+    )
+    p_prefetch.add_argument("--novel", required=True, metavar="SLUG", help="Slug của truyện")
+    p_prefetch.add_argument("--from-chapter", type=int, required=True, help="Chương đang đọc hiện tại")
+    p_prefetch.add_argument("--window", type=int, default=15, help="Số chương dịch trước (mặc định: 15)")
+
+    # ── learn-site (AI Auto-Rule Generator) ──
+    p_learn = subparsers.add_parser(
+        "learn-site",
+        help="Dùng Gemini học & tự kiểm chứng file JSON rule cho 1 website Trung Quốc mới",
+    )
+    p_learn.add_argument("--url", required=True, type=str, help="URL trang mục lục mẫu của site mới")
+    p_learn.add_argument("--chapter-url", type=str, default="", help="Tùy chọn URL 1 trang chương mẫu")
+    p_learn.add_argument("--dry-run", action="store_true", help="Chỉ sinh & kiểm chứng, không ghi file JSON")
 
     # ── translate ──
     p_translate = subparsers.add_parser(
@@ -634,7 +815,12 @@ def main():
         "glossary": cmd_glossary,
         "translate": cmd_translate,
         "retranslate": cmd_retranslate,
+        "probe": cmd_probe,
         "import": cmd_import,
+        "import-url": cmd_import,
+        "convert": cmd_convert,
+        "prefetch-ai": cmd_prefetch_ai,
+        "learn-site": cmd_learn_site,
         "find-source": cmd_find_source,
     }
 

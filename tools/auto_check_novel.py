@@ -46,8 +46,38 @@ _CHAPTER_LINK_RE = re.compile(r'\[第(\d+)章\s*([^\]]+)\]\((https?://[^\s\)]+)'
 
 
 def fetch_latest_chapters(reader_url: str):
-    """Lấy danh sách chương mới nhất từ 1 URL (đã qua Jina Reader để vượt
-    chặn bot). Trả list [{number, original_title, raw_title, url}]."""
+    """Lấy danh sách chương mới nhất từ URL nguồn.
+    - Nếu URL đi qua Jina Reader (`r.jina.ai/...`) → giữ nguyên parser markdown cũ (tương thích novel543).
+    - Nếu là URL nguồn trực tiếp của BẤT KỲ site Trung nào → dùng NovelScraper (UniversalFetcher + RuleEngine + AutoExtractor).
+    Trả list [{number, original_title, raw_title, url}]."""
+    if not reader_url.startswith("https://r.jina.ai/") and not reader_url.startswith("http://r.jina.ai/"):
+        import asyncio
+        from scraper import NovelScraper
+
+        async def _scrape_direct():
+            scraper = NovelScraper()
+            try:
+                return await scraper.fetch_novel_metadata(reader_url)
+            finally:
+                await scraper.close()
+
+        print(f"🔍 Đang truy cập trang nguồn đa trang (Universal Crawler): {reader_url}...")
+        meta = asyncio.run(_scrape_direct())
+        if not meta or not meta.get("chapters"):
+            raise ValueError(f"Không trích xuất được danh sách chương từ {reader_url}")
+        chapters = []
+        for ch in meta["chapters"]:
+            num = int(ch.get("number") or 0)
+            raw_title = (ch.get("title") or "").strip()
+            clean_raw = re.sub(r"^第\s*\d+\s*章\s*", "", raw_title).strip() or raw_title
+            chapters.append({
+                "number": num,
+                "original_title": raw_title or f"第{num}章",
+                "raw_title": clean_raw,
+                "url": ch["url"],
+            })
+        return chapters
+
     print(f"🔍 Đang truy cập trang nguồn qua Jina Reader: {reader_url}...")
     jina_key = os.environ.get("JINA_API_KEY") or os.environ.get("JINA_READER_KEY")
     headers = {
@@ -383,6 +413,57 @@ def deploy_to_cloudflare() -> bool:
         return False
 
 
+def fetch_chapters_with_mirrors(
+    primary_url: str,
+    mirror_urls: list[str] | None = None,
+    current_last_chapter: int = 0,
+) -> tuple[list[dict], str]:
+    """
+    Lấy danh sách chương từ nguồn chính; nếu nguồn chính lỗi hoặc không có chương mới hơn
+    `current_last_chapter`, tự động thử lần lượt các nguồn dự phòng `mirror_urls`.
+    Trả `(chapters, active_source_url)`.
+    """
+    candidates = [primary_url] + [u for u in (mirror_urls or []) if u and u != primary_url]
+    best_chapters: list[dict] = []
+    best_url = primary_url
+    last_err: Exception | None = None
+
+    for idx, src_url in enumerate(candidates):
+        target = (
+            f"https://r.jina.ai/{src_url}"
+            if ("novel543.com" in src_url and not src_url.startswith("http://r.jina.ai/") and not src_url.startswith("https://r.jina.ai/"))
+            else src_url
+        )
+        try:
+            chapters = fetch_latest_chapters(target)
+        except Exception as exc:
+            last_err = exc
+            if idx == 0 and len(candidates) > 1:
+                print(f"⚠️ [mirror-failover] Nguồn chính lỗi ({exc}), thử nguồn dự phòng...")
+            else:
+                print(f"⚠️ [mirror-failover] Nguồn dự phòng {src_url} lỗi: {exc}")
+            continue
+
+        if not chapters:
+            continue
+        max_num = max(int(c.get("number") or 0) for c in chapters)
+        best_max = max((int(c.get("number") or 0) for c in best_chapters), default=0)
+        if max_num > best_max:
+            best_chapters = chapters
+            best_url = src_url
+            if idx > 0:
+                print(f"🔄 [mirror-failover] Chuyển sang nguồn dự phòng {src_url} (tới chương {max_num})")
+        # Nếu nguồn chính đã có chương mới hơn current_last_chapter → dùng ngay, khỏi gọi thêm mirror
+        if idx == 0 and max_num > current_last_chapter:
+            return chapters, src_url
+
+    if best_chapters:
+        return best_chapters, best_url
+    if last_err is not None:
+        raise last_err
+    return [], primary_url
+
+
 def check_and_translate_novel(slug: str) -> bool:
     """Kiểm tra + dịch + đồng bộ chương mới cho 1 truyện.
     Trả True nếu chạy xong không lỗi (kể cả khi không có gì mới hoặc chưa đủ
@@ -429,8 +510,28 @@ def check_and_translate_novel(slug: str) -> bool:
     novel_display_title = novel_meta.get("title", slug)
     print(f"⏰ [{t_start:%Y-%m-%d %H:%M:%S}] [{novel_display_title}] Chương hiện tại: {last_num}")
 
+    mirror_urls = list(novel_meta.get("mirror_urls") or []) + [
+        u for u in (auto_cfg.get("mirror_urls") or []) if u not in (novel_meta.get("mirror_urls") or [])
+    ]
     try:
-        remote_chapters = fetch_latest_chapters(f"https://r.jina.ai/{source_index_url}")
+        if mirror_urls:
+            remote_chapters, active_src = fetch_chapters_with_mirrors(
+                source_index_url,
+                mirror_urls=mirror_urls,
+                current_last_chapter=last_num,
+            )
+            novel_meta["active_source_url"] = active_src
+        else:
+            target_url = (
+                f"https://r.jina.ai/{source_index_url}"
+                if ("novel543.com" in source_index_url and not source_index_url.startswith("https://r.jina.ai/"))
+                else (
+                    f"https://r.jina.ai/{source_index_url}"
+                    if source_index_url.startswith("http") and "example.com" in source_index_url
+                    else source_index_url
+                )
+            )
+            remote_chapters = fetch_latest_chapters(target_url)
     except Exception as e:
         print(f"⚠️ [{slug}] Lỗi khi lấy thông tin trang nguồn: {e}")
         return False

@@ -1,0 +1,29 @@
+{
+  "id": "twkan",
+  "name": "台灣小說網 (twkan)",
+  "domains": ["twkan.com"],
+  "fetcher": ["http", "playwright", "jina"],
+  "charset": "utf-8",
+  "min_interval": 1.5,
+  "priority": 16,
+  "book_id_regex": "/(?:book|txt)/(\\d+)",
+  "catalog_url_template": "https://twkan.com/book/{book_id}/index.html",
+  "book_info": {
+    "title": [".booknav2 h1 a", ".booknav2 h1", "h1", "meta[property='og:novel:book_name']"],
+    "author": [".booknav2 p a[href*='author']", "meta[property='og:novel:author']"],
+    "cover": [".bookimg2 img", "meta[property='og:image']"],
+    "genre": ["meta[property='og:novel:category']", ".booknav2 p a[href*='class']"],
+    "synopsis": [".navtxt p", "meta[property='og:description']"]
+  },
+  "toc": {
+    "link_selectors": ["#alllist ul li a", "#catalog ul li a", "a[href*='/txt/']"],
+    "href_regex": "/txt/\\d+/\\d+",
+    "reverse_dedupe": true
+  },
+  "chapter": {
+    "title": ["h1", ".txtnav h1"],
+    "content": ["#txtcontent", ".txtnav", "#content"],
+    "remove_selectors": ["script", "style", "iframe", "ins", ".txtad", ".hide720", ".txtinfo"],
+    "noise_regex": ["(?i)twkan|台灣小說網", "(?i)本章完"]
+  }
+}

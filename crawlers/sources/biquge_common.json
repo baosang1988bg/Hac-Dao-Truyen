@@ -1,0 +1,28 @@
+{
+  "id": "biquge_common",
+  "name": "Họ Biquge (笔趣阁 phổ biến)",
+  "domains": ["biquge.co", "biquge.tv", "biquge.info", "xbiquge.la", "xbiquge.so", "bqg70.cc", "beqege.cc", "biqu5200.net"],
+  "fetcher": ["http", "playwright", "jina"],
+  "charset": "auto",
+  "min_interval": 1.5,
+  "priority": 35,
+  "book_id_regex": "/(?:book/)?(\\d+(?:_\\d+)?)",
+  "book_info": {
+    "title": ["#info h1", ".book h1", "h1", "meta[property='og:novel:book_name']"],
+    "author": ["meta[property='og:novel:author']", "#info p a", ".small span"],
+    "cover": ["#fmimg img", ".cover img", "meta[property='og:image']"],
+    "genre": ["meta[property='og:novel:category']"],
+    "synopsis": ["#intro", ".intro", "meta[property='og:description']"]
+  },
+  "toc": {
+    "link_selectors": ["#list dl dd a", ".listmain dl dd a", ".chapterlist dd a"],
+    "href_regex": "/\\d+\\.html$",
+    "reverse_dedupe": true
+  },
+  "chapter": {
+    "title": [".bookname h1", ".content h1", "h1"],
+    "content": ["#content", "#chaptercontent", ".showtxt", ".content"],
+    "remove_selectors": ["script", "style", "iframe", "ins", ".readinline", ".ad"],
+    "noise_regex": ["(?i)笔趣阁|biquge|xbiquge|beqege|bqg", "(?i)请记住本书首发域名.*"]
+  }
+}

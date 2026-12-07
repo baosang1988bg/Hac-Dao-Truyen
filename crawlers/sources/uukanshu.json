@@ -1,0 +1,28 @@
+{
+  "id": "uukanshu",
+  "name": "UU看书 (uukanshu)",
+  "domains": ["uukanshu.cc", "uukanshu.net", "uukanshu.com"],
+  "fetcher": ["http", "playwright", "jina"],
+  "charset": "auto",
+  "min_interval": 1.5,
+  "priority": 22,
+  "book_id_regex": "/(?:book|b)/(\\d+)",
+  "book_info": {
+    "title": [".booktitle", "h1", "meta[property='og:novel:book_name']"],
+    "author": [".booktag a", "meta[property='og:novel:author']"],
+    "cover": [".bookimg img", "meta[property='og:image']"],
+    "genre": ["meta[property='og:novel:category']", ".booktag span"],
+    "synopsis": [".bookintro", "meta[property='og:description']"]
+  },
+  "toc": {
+    "link_selectors": ["#list-chapterAll dd a", "#chapterList li a", ".book-list a"],
+    "href_regex": "/\\d+\\.html$",
+    "reverse_dedupe": true
+  },
+  "chapter": {
+    "title": ["h1", ".readTitle", ".bookname h1"],
+    "content": [".readcotent", "#contentbox", "#content", ".content"],
+    "remove_selectors": ["script", "style", "iframe", "ins", ".ad_content"],
+    "noise_regex": ["(?i)uu看书|uukanshu", "(?i)手机阅读请访问"]
+  }
+}
