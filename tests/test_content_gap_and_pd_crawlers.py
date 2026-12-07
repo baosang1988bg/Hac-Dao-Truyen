@@ -587,3 +587,23 @@ def test_translate_gutenberg_free_only_blocks_deepseek():
     assert len(tg.STARTER_BATCH_SLUGS) == 5
 
 
+def test_pd_workflows_enforce_free_tier_and_legal_audit():
+    wf_dir = ROOT / '.github' / 'workflows'
+    tr_wf = (wf_dir / 'translate_gutenberg_free.yml').read_text(encoding='utf-8')
+    pub_wf = (wf_dir / 'publish_pd_books.yml').read_text(encoding='utf-8')
+
+    # Tuyệt đối không truyền DEEPSEEK_API_KEY vào workflow dịch 0đ (chỉ xét dòng không phải comment)
+    non_comment_tr = '\n'.join(ln for ln in tr_wf.splitlines() if not ln.lstrip().startswith('#'))
+    assert 'DEEPSEEK_API_KEY' not in non_comment_tr
+    assert 'secrets.DEEPSEEK_API_KEY' not in tr_wf
+    assert 'legal_audit_pd.py' in tr_wf
+    assert 'FALLBACK_ORDER: gemini,groq' in tr_wf
+    assert 'cloud-sync-${{ github.ref }}' in tr_wf
+
+    # Workflow công bố sách PD bắt buộc dùng publish_pd_batch.sh (gắn legal_audit_pd.py) + cloud-sync
+    assert 'publish_pd_batch.sh' in pub_wf
+    assert 'vars.ALLOW_CLOUD_WRITES' in pub_wf
+    assert 'cloud-sync-${{ github.ref }}' in pub_wf
+
+
+

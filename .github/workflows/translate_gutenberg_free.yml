@@ -1,0 +1,133 @@
+name: Translate Gutenberg Free (0đ — chạy tay)
+
+# Dịch tác phẩm Phạm vi Công cộng tiếng Anh (novels/<slug>/raw_en/) sang Tiếng Việt
+# hoàn toàn miễn phí trên GitHub Actions Public Repo:
+# - KHÔNG truyền DEEPSEEK_API_KEY (chặn cứng provider trả phí ở cả tầng env lẫn code).
+# - Chạy cổng kiểm toán pháp lý tools/legal_audit_pd.py trước khi dịch & công bố.
+# - Tùy chọn công bố bản Việt + nguyên bản Tiếng Anh (?ban=en) qua Worker API.
+on:
+  workflow_dispatch:
+    inputs:
+      slug:
+        description: 'Slug sách Gutenberg (để trống nếu bật starter_batch)'
+        required: false
+        default: 'the-prince-machiavelli'
+      starter_batch:
+        description: 'Dịch lô mở đầu 5 cuốn kinh điển ngắn'
+        type: boolean
+        required: false
+        default: false
+      limit:
+        description: 'Số chương tối đa dịch mỗi lượt (tránh cạn quota Free/ngày)'
+        required: false
+        default: '5'
+      publish:
+        description: 'Công bố luôn các chương vừa dịch lên web qua Worker API'
+        type: boolean
+        required: false
+        default: false
+      with_en_edition:
+        description: 'Đẩy kèm nguyên bản Tiếng Anh (?ban=en) khi publish=true'
+        type: boolean
+        required: false
+        default: true
+
+concurrency:
+  group: cloud-sync-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  translate_gutenberg_free:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.11'
+
+      - name: Install Python Dependencies
+        run: |
+          pip install -r requirements.lock
+
+      - name: Kiểm toán Pháp lý & Bản quyền (bắt buộc đạt 100%)
+        run: |
+          python tools/legal_audit_pd.py
+
+      - name: Dịch 0đ (chỉ Gemini Free / Groq Free — không truyền DeepSeek)
+        env:
+          TRANSLATION_PROVIDER: auto
+          FALLBACK_ORDER: gemini,groq
+          GOOGLE_API_KEY: ${{ secrets.GOOGLE_API_KEY || secrets.GEMINI_API_KEY }}
+          GOOGLE_API_KEYS: ${{ secrets.GOOGLE_API_KEYS || secrets.GEMINI_API_KEYS }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY || secrets.GOOGLE_API_KEY }}
+          GEMINI_API_KEYS: ${{ secrets.GEMINI_API_KEYS || secrets.GOOGLE_API_KEYS }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          IN_SLUG: ${{ inputs.slug }}
+          IN_STARTER: ${{ inputs.starter_batch }}
+          IN_LIMIT: ${{ inputs.limit }}
+        run: |
+          if [ "$IN_STARTER" = "true" ]; then
+            python -u tools/translate_gutenberg.py --starter-batch --limit "$IN_LIMIT"
+          else
+            case "$IN_SLUG" in *[!a-z0-9-]*|"") echo "slug không hợp lệ"; exit 1;; esac
+            python -u tools/translate_gutenberg.py --slug "$IN_SLUG" --limit "$IN_LIMIT"
+          fi
+
+      - name: Công bố lên web (tùy chọn, tuân thủ cầu chì ngân sách)
+        if: inputs.publish && vars.ALLOW_CLOUD_WRITES == 'true'
+        env:
+          IN_SLUG: ${{ inputs.slug }}
+          IN_STARTER: ${{ inputs.starter_batch }}
+          IN_WITH_EN: ${{ inputs.with_en_edition }}
+          HACDAO_ALLOW_CLOUD_WRITES: 'false'
+          HACDAO_R2_WRITE_BUDGET: ${{ vars.HACDAO_R2_WRITE_BUDGET || '0' }}
+          HACDAO_D1_WRITE_BUDGET: ${{ vars.HACDAO_D1_WRITE_BUDGET || '0' }}
+          HACDAO_MAX_OPS_PER_RUN: ${{ vars.HACDAO_MAX_OPS_PER_RUN || '0' }}
+          HACDAO_BUDGET_FILE: tools/.cloud_sync_budget.json
+          HACDAO_SYNC_KEY: ${{ secrets.HACDAO_SYNC_KEY }}
+          HACDAO_CF_ANALYTICS_TOKEN: ${{ secrets.HACDAO_CF_ANALYTICS_TOKEN }}
+          HACDAO_CF_ACCOUNT_ID: ${{ vars.HACDAO_CF_ACCOUNT_ID }}
+        run: |
+          EN_FLAG=""
+          if [ "$IN_WITH_EN" = "true" ]; then EN_FLAG="--with-en-edition"; fi
+          if [ "$IN_STARTER" = "true" ]; then
+            for s in the-prince-machiavelli art-of-money-getting-barnum sherlock-holmes-study-in-scarlet sherlock-holmes-sign-of-four alice-in-wonderland; do
+              if [ -d "novels/$s/translated" ]; then
+                bash tools/publish_pd_batch.sh --local --slug "$s" $EN_FLAG
+              fi
+            done
+          else
+            bash tools/publish_pd_batch.sh --local --slug "$IN_SLUG" $EN_FLAG
+          fi
+
+      - name: Commit và push bản dịch
+        if: always()
+        env:
+          IN_SLUG: ${{ inputs.slug }}
+          IN_STARTER: ${{ inputs.starter_batch }}
+        run: |
+          if [ "$IN_STARTER" = "true" ]; then
+            for s in the-prince-machiavelli art-of-money-getting-barnum sherlock-holmes-study-in-scarlet sherlock-holmes-sign-of-four alice-in-wonderland; do
+              if [ -d "novels/$s/translated" ]; then
+                git add -f -- "novels/$s/translated"
+                bash tools/commit_sync_state.sh "auto(translate): dịch 0đ sách Gutenberg $s" "novels/$s/"
+              fi
+            done
+          else
+            case "$IN_SLUG" in *[!a-z0-9-]*|"") exit 0;; esac
+            if [ -d "novels/$IN_SLUG/translated" ]; then
+              git add -f -- "novels/$IN_SLUG/translated"
+              bash tools/commit_sync_state.sh "auto(translate): dịch 0đ sách Gutenberg $IN_SLUG" "novels/$IN_SLUG/"
+            fi
+          fi
+
+      - name: Commit ngân sách đã sử dụng
+        if: always()
+        run: |
+          bash tools/commit_sync_state.sh "auto(sync): lưu ngân sách đã sử dụng" tools/.cloud_sync_budget.json

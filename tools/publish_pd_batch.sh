@@ -19,6 +19,7 @@ REF="prod"
 ONLY_SLUG=""
 WITH_EN=0
 BATCH_LIMIT=0
+BATCH_OFFSET=0
 PYTHON_BIN="${PYTHON_BIN:-.venv/bin/python}"
 if [ ! -x "$PYTHON_BIN" ]; then
   PYTHON_BIN="python3"
@@ -32,6 +33,7 @@ while [ $# -gt 0 ]; do
     --ref) REF="${2:?thiếu nhánh sau --ref}"; shift ;;
     --slug) ONLY_SLUG="${2:?thiếu slug sau --slug}"; shift ;;
     --batch-limit) BATCH_LIMIT="${2:?thiếu số lượng sau --batch-limit}"; shift ;;
+    --batch-offset) BATCH_OFFSET="${2:?thiếu vị trí bắt đầu sau --batch-offset}"; shift ;;
     --with-en-edition) WITH_EN=1 ;;
     -h|--help)
       sed -n '2,15p' "$0"
@@ -47,12 +49,13 @@ echo "=== 1. Cổng kiểm toán Pháp lý & Bản quyền (bắt buộc 100% đ
 echo ""
 
 # Đọc danh sách slug + số chương đã có bản dịch tiếng Việt từ novels/<slug>/translated/
-ROWS=$("$PYTHON_BIN" - "$ONLY_SLUG" "$BATCH_LIMIT" <<'PY'
+ROWS=$("$PYTHON_BIN" - "$ONLY_SLUG" "$BATCH_LIMIT" "$BATCH_OFFSET" <<'PY'
 import json, re, sys
 from pathlib import Path
 
 only = sys.argv[1].strip()
 limit = int(sys.argv[2] or 0)
+offset = max(0, int(sys.argv[3] or 0))
 num_re = re.compile(r"^Chương (\d+)\b")
 sources = json.loads(Path("tools/pd_sources.json").read_text(encoding="utf-8"))
 rows = []
@@ -69,6 +72,8 @@ for bucket in ("wikisource", "gutenberg"):
             continue
         has_en = "1" if (Path("novels") / slug / "raw_en").is_dir() else "0"
         rows.append((slug, nums[0], nums[-1], len(nums), has_en, item["title"]))
+if offset > 0:
+    rows = rows[offset:]
 if limit > 0:
     rows = rows[:limit]
 for r in rows:
