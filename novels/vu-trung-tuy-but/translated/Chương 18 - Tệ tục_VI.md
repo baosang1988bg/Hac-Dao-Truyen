@@ -1,0 +1,3 @@
+# Chương 18: Tệ tục
+
+Đời suy thói tệ, không sao kể xiết ! Khi nhỏ ta thường thấy những kẻ vô lại đi lấy người gái góa, trước lấy mẹ rồi sau lấy cả con. Thói ấy từ cuối đời Cảnh Hưng, về sau thế gia cũng có người bắt chước. Ôi ! Con gái của vợ chẳng phải về hàng con gái của chồng ư ? Theo lễ, nếu con gái theo mẹ, cùng ở với kế phụ (dượng) thì khi kế phụ chết, người con gái đó phải để chở một năm. Lễ đặt ra như thế là phòng ngừa cho đời sau, rất là chu đáo. Thế mà các quan đương sự thấy những kẻ lấy nhau càn bậy như vậy, lại điềm nhiên không hỏi đến, thương luân bại hóa như vậy còn gì tệ hơn ! Ta bảo rằng những kẻ kế phụ mà lấy cả con gái riêng của vợ thì nên lấy cái luật loạn luân mà bắt tội thật nặng cũng đáng.
