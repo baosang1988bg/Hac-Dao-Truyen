@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
+import { BOOK_GENRES, genreLabel, isBookGenre, partitionGenres } from '../src/utils/genreLabels.js'
 import { formatReaderCopy } from '../src/utils/copyAttribution.js'
 import { deriveBoardPalette, DEFAULT_BOARD_PALETTE } from '../src/utils/coverPalette.js'
 import {
@@ -333,4 +334,18 @@ test('extractEpubChapterBlocks xử lý <br>, thực thể XML và lọc script/
   )
   assert.equal(heading, 'Tiêu đề & Thử')
   assert.deepEqual(paragraphs, ['Đoạn 1', 'Đoạn 2'])
+})
+
+test('genreLabels: BOOK_GENRES, isBookGenre, partitionGenres và nhãn tiếng Anh mới', () => {
+  assert.ok(BOOK_GENRES.includes('Văn Học') && BOOK_GENRES.includes('Trinh Thám') && BOOK_GENRES.includes('Triết Học'))
+  assert.equal(genreLabel('detective'), 'Trinh Thám')
+  assert.equal(genreLabel('philosophy'), 'Triết Học')
+  assert.equal(genreLabel('self-help'), 'Kỹ Năng')
+  assert.equal(genreLabel('business'), 'Kinh Doanh')
+  assert.equal(isBookGenre('Trinh Thám'), true)
+  assert.equal(isBookGenre('Tiên Hiệp'), false)
+
+  const { webnovel, book } = partitionGenres(['Huyền Huyễn', 'Tiên Hiệp', 'Văn Học', 'Trinh Thám', 'Triết Học', 'Cổ Điển'])
+  assert.deepEqual(webnovel, ['Huyền Huyễn', 'Tiên Hiệp'])
+  assert.deepEqual(book, ['Văn Học', 'Trinh Thám', 'Triết Học', 'Cổ Điển'])
 })

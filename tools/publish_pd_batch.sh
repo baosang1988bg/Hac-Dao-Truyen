@@ -8,15 +8,16 @@
 #   bash tools/publish_pd_batch.sh --gh [--ref prod] [--slug tat-den]
 #
 #   # Hoặc chạy local trực tiếp qua Worker API (cần export HACDAO_SYNC_KEY=...):
-#   bash tools/publish_pd_batch.sh --local [--slug tat-den]
+#   bash tools/publish_pd_batch.sh --local [--slug tat-den] [--with-en-edition]
 #
 #   # Xem trước danh sách lệnh sẽ chạy (không ghi production):
-#   bash tools/publish_pd_batch.sh --dry-run
+#   bash tools/publish_pd_batch.sh --dry-run [--with-en-edition]
 set -euo pipefail
 
 MODE="dry-run"
 REF="prod"
 ONLY_SLUG=""
+WITH_EN=0
 PYTHON_BIN="${PYTHON_BIN:-.venv/bin/python}"
 if [ ! -x "$PYTHON_BIN" ]; then
   PYTHON_BIN="python3"
@@ -29,6 +30,7 @@ while [ $# -gt 0 ]; do
     --dry-run) MODE="dry-run" ;;
     --ref) REF="${2:?thiếu nhánh sau --ref}"; shift ;;
     --slug) ONLY_SLUG="${2:?thiếu slug sau --slug}"; shift ;;
+    --with-en-edition) WITH_EN=1 ;;
     -h|--help)
       sed -n '2,15p' "$0"
       exit 0
@@ -38,27 +40,27 @@ while [ $# -gt 0 ]; do
   shift
 done
 
-# Đọc danh sách slug + số chương thật từ novels/<slug>/catalog.json
+# Đọc danh sách slug + số chương đã có bản dịch tiếng Việt từ novels/<slug>/translated/
 ROWS=$("$PYTHON_BIN" - "$ONLY_SLUG" <<'PY'
-import json, sys
+import json, re, sys
 from pathlib import Path
 
 only = sys.argv[1].strip()
+num_re = re.compile(r"^Chương (\d+)\b")
 sources = json.loads(Path("tools/pd_sources.json").read_text(encoding="utf-8"))
-for item in sources.get("wikisource", []):
-    slug = item["slug"]
-    if only and slug != only:
-        continue
-    cat_path = Path("novels") / slug / "catalog.json"
-    if not cat_path.is_file():
-        print(f"# SKIP {slug} (chưa có {cat_path})", file=sys.stderr)
-        continue
-    cats = json.loads(cat_path.read_text(encoding="utf-8"))
-    if not cats:
-        continue
-    nums = [int(c["number"]) for c in cats if "number" in c]
-    if nums:
-        print(f"{slug}\t{min(nums)}\t{max(nums)}\t{item['title']}")
+for bucket in ("wikisource", "gutenberg"):
+    for item in sources.get(bucket, []):
+        slug = item["slug"]
+        if only and slug != only:
+            continue
+        tdir = Path("novels") / slug / "translated"
+        if not tdir.is_dir():
+            continue
+        nums = sorted({int(m.group(1)) for fp in tdir.glob("*.md") if (m := num_re.match(fp.name))})
+        if not nums:
+            continue
+        has_en = "1" if (Path("novels") / slug / "raw_en").is_dir() else "0"
+        print(f"{slug}\t{nums[0]}\t{nums[-1]}\t{has_en}\t{item['title']}")
 PY
 )
 
@@ -76,13 +78,16 @@ if [ "$MODE" = "local" ] && [ -z "${HACDAO_SYNC_KEY:-}" ]; then
   exit 2
 fi
 
-while IFS=$'\t' read -r SLUG FROM_CH TO_CH TITLE; do
+while IFS=$'\t' read -r SLUG FROM_CH TO_CH HAS_EN TITLE; do
   [ -z "$SLUG" ] && continue
   echo "→ [$SLUG] $TITLE (Chương $FROM_CH → $TO_CH)"
   case "$MODE" in
     dry-run)
       echo "  [gh]    gh workflow run publish_range.yml --ref $REF -f slug=$SLUG -f from=$FROM_CH -f to=$TO_CH"
       echo "  [local] $PYTHON_BIN tools/publish_range.py --slug $SLUG --from $FROM_CH --to $TO_CH"
+      if [ "$WITH_EN" = "1" ] && [ "$HAS_EN" = "1" ]; then
+        echo "  [en]    $PYTHON_BIN tools/publish_en_edition.py --slug $SLUG --from $FROM_CH --to $TO_CH"
+      fi
       ;;
     gh)
       gh workflow run publish_range.yml --ref "$REF" -f "slug=$SLUG" -f "from=$FROM_CH" -f "to=$TO_CH"
@@ -93,6 +98,9 @@ while IFS=$'\t' read -r SLUG FROM_CH TO_CH TITLE; do
       ;;
     local)
       "$PYTHON_BIN" tools/publish_range.py --slug "$SLUG" --from "$FROM_CH" --to "$TO_CH"
+      if [ "$WITH_EN" = "1" ] && [ "$HAS_EN" = "1" ]; then
+        "$PYTHON_BIN" tools/publish_en_edition.py --slug "$SLUG" --from "$FROM_CH" --to "$TO_CH"
+      fi
       ;;
   esac
 done <<< "$ROWS"
