@@ -10,6 +10,7 @@ import { readSearchParam, urlWithSearchParam } from '../utils/engagement'
 import '../styles/home.css'
 
 // ── Truyentrung.com UI Components ──
+import HomeBanner from './homepage/HomeBanner'
 import SearchSection from './homepage/SearchSection'
 import GenreChips from './homepage/GenreChips'
 import RecentlyReadSection from './homepage/RecentlyReadSection'
@@ -219,6 +220,8 @@ export default function HomePage() {
     <div className="container animate-fade-in hp-home" style={{ paddingTop: '1rem' }}>
       {/* Google One Tap — chỉ khi chưa đăng nhập + đã đọc ≥ 2 chương (xem HomeOneTap) */}
       <HomeOneTap />
+      {/* Banner thương hiệu đầu trang — ẩn khi đang tìm kiếm để kết quả lên đầu */}
+      {!isSearching && <HomeBanner />}
       {/* 🔍 Search Bar – luôn hiển thị ở trên cùng */}
       <SearchSection
         searchQuery={searchQuery}

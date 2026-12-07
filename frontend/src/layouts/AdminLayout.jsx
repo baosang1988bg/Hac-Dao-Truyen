@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { NavLink, Link, Outlet, useNavigate, useLocation } from 'react-router-dom'
 import {
-  BookOpen, LayoutDashboard, Library, ScrollText, Inbox,
+  LayoutDashboard, Library, ScrollText, Inbox,
   ExternalLink, Menu, LogOut, Gauge, Languages, BookCopy,
 } from 'lucide-react'
+import BrandLogo from '../components/BrandLogo'
 
 /**
  * Layout khu vực quản trị:
@@ -46,13 +47,7 @@ export default function AdminLayout() {
       {/* Sidebar / drawer */}
       <aside className={`admin-sidebar${drawerOpen ? ' is-open' : ''}`}>
         <Link to="/admin" className="admin-sidebar__brand">
-          <span style={{
-            background: 'var(--accent-gradient)', padding: '7px', borderRadius: '9px',
-            display: 'inline-flex', alignItems: 'center',
-          }}>
-            <BookOpen size={18} color="white" />
-          </span>
-          <span>Hắc Đạo<span style={{ color: 'var(--accent)' }}>Truyện</span></span>
+          <BrandLogo size={36} priority />
         </Link>
 
         <NavLink to="/admin" end className={linkCls}>

@@ -20,7 +20,7 @@
    ═══════════════════════════════════════════════════════════════════════════ */
 
 // Tăng version khi đổi logic SW/app shell → activate xoá cache cũ, client nhận bản mới.
-const STATIC_CACHE = 'hacdao-static-v2'
+const STATIC_CACHE = 'hacdao-static-v5'
 const CHAPTER_CACHE = 'hacdao-chapters-v1'
 // GIỮ tên v1: dữ liệu API (mục lục/chi tiết truyện) là thứ người dùng cần để
 // đọc offline — đổi tên sẽ khiến activate xoá sạch. Đổi logic route API không
@@ -37,6 +37,8 @@ const APP_SHELL = [
   '/',
   '/index.html',
   '/manifest.webmanifest',
+  '/favicon.svg',
+  '/images/logo-mark.webp',
   '/icon-192.svg',
   '/icon-512.svg',
 ]
