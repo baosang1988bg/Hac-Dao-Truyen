@@ -119,6 +119,7 @@ frontend/src/data/*
 !tools/converter/data/
 tools/converter/data/*
 !tools/converter/data/chinese_phienam.txt
+!tools/converter/data/phrases_dict.json
 
 # ─────────────────────────────────────────────
 # OS / EDITOR
