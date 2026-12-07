@@ -1,0 +1,18 @@
+#!/usr/bin/env sh
+# Git pre-push hook — tự kiểm tra đúng phần code đã sửa trước khi push lên GitHub
+# để tránh CI báo đỏ và gửi mail lỗi liên tục.
+# Cài đặt: npm run hooks:install
+# Bỏ qua khẩn cấp (nếu thật sự cần): git push --no-verify
+
+set -e
+
+if [ -x ".venv/bin/python" ]; then
+  PY=".venv/bin/python"
+elif [ -x ".venv/Scripts/python.exe" ]; then
+  PY=".venv/Scripts/python.exe"
+else
+  PY="python3"
+fi
+
+echo "🛡️  Đang chạy preflight check trước khi push..."
+"$PY" tools/preflight_check.py

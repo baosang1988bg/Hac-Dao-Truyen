@@ -37,16 +37,33 @@ jobs:
     if: vars.ALLOW_CLOUD_WRITES == 'true'
     runs-on: ubuntu-latest
     steps:
+      - name: Kiểm tra secret Cloudflare trước khi chạy (tránh fail & spam mail khi chưa cấu hình)
+        id: secrets
+        env:
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_ACC: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -n "$CF_TOKEN" ] && [ -n "$CF_ACC" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "⚠️ Bỏ qua Build Catalog Snapshot: repo chưa đặt secret CLOUDFLARE_API_TOKEN / CLOUDFLARE_ACCOUNT_ID." >> "$GITHUB_STEP_SUMMARY"
+          fi
       - uses: actions/checkout@v7
+        if: steps.secrets.outputs.ready == 'true'
       - uses: actions/setup-python@v7
+        if: steps.secrets.outputs.ready == 'true'
         with:
           python-version: '3.11'
       - uses: actions/setup-node@v7
+        if: steps.secrets.outputs.ready == 'true'
         with:
           node-version: 22
           cache: npm
-      - run: npm ci
+      - if: steps.secrets.outputs.ready == 'true'
+        run: npm ci
       - name: Tạo + đẩy catalog snapshot
+        if: steps.secrets.outputs.ready == 'true'
         env:
           HACDAO_ALLOW_CLOUD_WRITES: 'true'
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

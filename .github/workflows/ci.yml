@@ -3,14 +3,88 @@ name: CI
 on:
   push:
     branches: [prod, dev]
+    paths-ignore:
+      - 'plans/**'
+      - 'docs/**'
+      - '.agents/**'
+      - 'novels/**'
+      - 'README.md'
+      - 'AGENTS.md'
+      - 'CLAUDE.md'
   pull_request:
     branches: [prod, dev]
+    paths-ignore:
+      - 'plans/**'
+      - 'docs/**'
+      - '.agents/**'
+      - 'novels/**'
+      - 'README.md'
+      - 'AGENTS.md'
+      - 'CLAUDE.md'
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
 
 jobs:
+  preflight:
+    name: Preflight (secret check & phát hiện vùng thay đổi)
+    runs-on: ubuntu-latest
+    outputs:
+      run_backend: ${{ steps.detect.outputs.run_backend }}
+      run_worker: ${{ steps.detect.outputs.run_worker }}
+      run_frontend: ${{ steps.detect.outputs.run_frontend }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Kiểm tra không theo dõi secret
+        run: |
+          ! git ls-files | grep -E '^\.env$|^\.dev\.vars$|^key_status\.json$'
+      - name: Xác định job cần chạy (tránh build nặng khi không đổi vùng đó)
+        id: detect
+        shell: bash
+        run: |
+          if [ "${{ github.ref }}" = "refs/heads/prod" ]; then
+            echo "run_backend=true" >> "$GITHUB_OUTPUT"
+            echo "run_worker=true" >> "$GITHUB_OUTPUT"
+            echo "run_frontend=true" >> "$GITHUB_OUTPUT"
+            echo "Nhánh prod: chạy đầy đủ backend + worker + frontend." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          BASE_SHA="${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}"
+          CHANGED=""
+          if [ -n "$BASE_SHA" ] && [ "$BASE_SHA" != "0000000000000000000000000000000000000000" ] && git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null; then
+            CHANGED=$(git diff --name-only "$BASE_SHA" HEAD)
+          fi
+
+          if [ -z "$CHANGED" ] || echo "$CHANGED" | grep -qE '^(\.github/workflows/|package(-lock)?\.json|requirements)'; then
+            echo "run_backend=true" >> "$GITHUB_OUTPUT"
+            echo "run_worker=true" >> "$GITHUB_OUTPUT"
+            echo "run_frontend=true" >> "$GITHUB_OUTPUT"
+            echo "Thay đổi cấu hình chung hoặc push mới: chạy đầy đủ." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          RUN_BACKEND=false
+          RUN_WORKER=false
+          RUN_FRONTEND=false
+          echo "$CHANGED" | grep -qE '(\.py$|^crawlers/|^routers/|^tools/|^pytest\.ini$|^conftest\.py$|^tests/test_)' && RUN_BACKEND=true || true
+          echo "$CHANGED" | grep -qE '(^src/|^migrations/|^schema\.sql$|^wrangler\.jsonc$|^tests/worker/)' && RUN_WORKER=true || true
+          echo "$CHANGED" | grep -qE '(^frontend/|^tests/browser/)' && RUN_FRONTEND=true || true
+
+          echo "run_backend=$RUN_BACKEND" >> "$GITHUB_OUTPUT"
+          echo "run_worker=$RUN_WORKER" >> "$GITHUB_OUTPUT"
+          echo "run_frontend=$RUN_FRONTEND" >> "$GITHUB_OUTPUT"
+          echo "Phát hiện vùng thay đổi → backend=$RUN_BACKEND, worker=$RUN_WORKER, frontend=$RUN_FRONTEND" >> "$GITHUB_STEP_SUMMARY"
+
   backend:
+    needs: preflight
+    if: needs.preflight.outputs.run_backend == 'true'
     runs-on: ubuntu-latest
     env:
       PYTHONUTF8: '1'
@@ -23,11 +97,10 @@ jobs:
         run: pip install -r requirements-dev.lock
       - name: Kiểm tra Python với dữ liệu cô lập
         run: python -m pytest -q
-      - name: Kiểm tra không theo dõi secret
-        run: |
-          ! git ls-files | grep -E '^\.env$|^\.dev\.vars$|^key_status\.json$'
 
   worker:
+    needs: preflight
+    if: needs.preflight.outputs.run_worker == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -41,6 +114,8 @@ jobs:
         run: npm run test:worker
 
   frontend:
+    needs: preflight
+    if: needs.preflight.outputs.run_frontend == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -53,8 +128,9 @@ jobs:
         with:
           python-version: '3.11'
       - run: npm ci --prefix frontend
-      # Script lint ở root: ESLint frontend + node --check src/index.js (cùng lệnh agent dùng làm Definition of Done)
+      # Fail-fast: chạy lint & unit test TRƯỚC khi build & tải Playwright Chromium
       - run: npm run lint
+      - run: npm run test:frontend
       - run: npm run build --prefix frontend
       - name: Chuẩn bị trình duyệt
         run: |

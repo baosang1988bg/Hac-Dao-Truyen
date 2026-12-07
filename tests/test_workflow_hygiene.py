@@ -52,3 +52,38 @@ def test_cloud_sync_allows_confirmed_manual_writes():
     text = (WORKFLOWS_DIR / "cloud_sync.yml").read_text(encoding="utf-8")
     assert "confirm_cloud_writes:" in text
     assert "HACDAO_ALLOW_CLOUD_WRITES: 'false'" not in text
+
+
+def test_ci_has_concurrency_paths_ignore_and_preflight():
+    text = (WORKFLOWS_DIR / "ci.yml").read_text(encoding="utf-8")
+    assert "concurrency:" in text
+    assert "cancel-in-progress: true" in text
+    assert "paths-ignore:" in text
+    assert "preflight:" in text
+    assert "needs: preflight" in text
+
+
+def test_cloudflare_scheduled_workflows_guard_missing_secrets():
+    for name in ("schema_drift_check.yml", "build_catalog.yml", "deploy_prod.yml"):
+        text = (WORKFLOWS_DIR / name).read_text(encoding="utf-8")
+        assert "steps.secrets.outputs.ready == 'true'" in text, f"{name} thiếu pre-check secret Cloudflare"
+
+
+def test_preflight_classify_changed_files():
+    from tools.preflight_check import classify_changed_files
+
+    assert classify_changed_files(["plans/demo.md", "docs/x.md"]) == {
+        "backend": False, "worker": False, "frontend": False
+    }
+    assert classify_changed_files(["frontend/src/pages/HomePage.jsx"]) == {
+        "backend": False, "worker": False, "frontend": True
+    }
+    assert classify_changed_files(["crawlers/fetcher.py"]) == {
+        "backend": True, "worker": False, "frontend": False
+    }
+    assert classify_changed_files(["src/index.js"]) == {
+        "backend": False, "worker": True, "frontend": False
+    }
+    assert classify_changed_files([".github/workflows/ci.yml"]) == {
+        "backend": True, "worker": True, "frontend": True
+    }
