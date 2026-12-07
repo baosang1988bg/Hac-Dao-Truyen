@@ -902,6 +902,43 @@
 .library-history-link { margin-top: var(--space-3, 12px); min-height: 44px; }
 
 /* ── Lọc thu hẹp thông minh (Faceted Drilldown) ──────────────────────────── */
+.epub-catalog__genre-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.epub-catalog__genre-head .epub-catalog__filter-label {
+  margin-bottom: 0;
+}
+.epub-catalog__genre-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px;
+  border-radius: 999px;
+  background: var(--surface-2, rgba(255, 255, 255, 0.05));
+  border: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.08));
+}
+.epub-catalog__genre-tab {
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary, #a1a1aa);
+  font-size: 0.76rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 150ms ease, color 150ms ease;
+}
+.epub-catalog__genre-tab.active {
+  background: var(--accent-soft, rgba(245, 158, 11, 0.16));
+  color: var(--accent, #f59e0b);
+  font-weight: 600;
+}
+
 .epub-catalog__refine {
   display: flex;
   flex-wrap: wrap;

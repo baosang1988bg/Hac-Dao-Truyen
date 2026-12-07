@@ -1,0 +1,42 @@
+[
+  {
+    "number": 1,
+    "title": "Chương 1: THE BROADWAY, LUDGATE",
+    "original_title": "THE BROADWAY, LUDGATE",
+    "filename": "0001_EN.md",
+    "url": "https://www.gutenberg.org/cache/epub/21/pg21.txt",
+    "original_chapter_number": 1
+  },
+  {
+    "number": 2,
+    "title": "Chương 2: LIFE OF AESOP",
+    "original_title": "LIFE OF AESOP",
+    "filename": "0002_EN.md",
+    "url": "https://www.gutenberg.org/cache/epub/21/pg21.txt",
+    "original_chapter_number": 2
+  },
+  {
+    "number": 3,
+    "title": "Chương 3: AESOP’S FABLES",
+    "original_title": "AESOP’S FABLES",
+    "filename": "0003_EN.md",
+    "url": "https://www.gutenberg.org/cache/epub/21/pg21.txt",
+    "original_chapter_number": 3
+  },
+  {
+    "number": 4,
+    "title": "Chương 4: FOOTNOTES",
+    "original_title": "FOOTNOTES",
+    "filename": "0004_EN.md",
+    "url": "https://www.gutenberg.org/cache/epub/21/pg21.txt",
+    "original_chapter_number": 4
+  },
+  {
+    "number": 5,
+    "title": "Chương 5: INDEX",
+    "original_title": "INDEX",
+    "filename": "0005_EN.md",
+    "url": "https://www.gutenberg.org/cache/epub/21/pg21.txt",
+    "original_chapter_number": 5
+  }
+]

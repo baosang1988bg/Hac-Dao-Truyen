@@ -1,0 +1,88 @@
+name: Publish Public Domain Books (0đ — chạy tay)
+
+# Công bố tuần tự kho sách Phạm vi Công cộng (48 bộ Wikisource + các bộ Gutenberg đã dịch)
+# lên HacDaoTruyen qua Worker API (secrets.HACDAO_SYNC_KEY).
+# - Chạy bắt buộc cổng kiểm toán pháp lý tools/legal_audit_pd.py (mốc năm mất <= 1975).
+# - Chỉ đẩy file .md nhẹ (không đẩy .epub lên R2), tôn trọng cầu chì ngân sách Free Tier 80%.
+on:
+  workflow_dispatch:
+    inputs:
+      slug:
+        description: 'Chỉ công bố 1 slug cụ thể (để trống = chạy theo lô)'
+        required: false
+        default: ''
+      batch_limit:
+        description: 'Số lượng sách tối đa mỗi lượt chạy (0 = toàn bộ, khuyến nghị 25)'
+        required: false
+        default: '25'
+      batch_offset:
+        description: 'Bỏ qua N sách đầu (0 cho lượt 1, 25 cho lượt 2)'
+        required: false
+        default: '0'
+      with_en_edition:
+        description: 'Đẩy kèm nguyên bản Tiếng Anh (?ban=en) cho sách Gutenberg đã dịch'
+        type: boolean
+        required: false
+        default: true
+
+concurrency:
+  group: cloud-sync-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  publish_pd_books:
+    if: vars.ALLOW_CLOUD_WRITES == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.11'
+
+      - name: Install Python Dependencies
+        run: |
+          pip install -r requirements.lock
+
+      - name: Công bố lô sách Phạm vi Công cộng (kèm kiểm toán pháp lý)
+        env:
+          IN_SLUG: ${{ inputs.slug }}
+          IN_LIMIT: ${{ inputs.batch_limit }}
+          IN_OFFSET: ${{ inputs.batch_offset }}
+          IN_WITH_EN: ${{ inputs.with_en_edition }}
+          HACDAO_ALLOW_CLOUD_WRITES: 'false'
+          HACDAO_R2_WRITE_BUDGET: ${{ vars.HACDAO_R2_WRITE_BUDGET || '0' }}
+          HACDAO_D1_WRITE_BUDGET: ${{ vars.HACDAO_D1_WRITE_BUDGET || '0' }}
+          HACDAO_MAX_OPS_PER_RUN: ${{ vars.HACDAO_MAX_OPS_PER_RUN || '0' }}
+          HACDAO_BUDGET_FILE: tools/.cloud_sync_budget.json
+          HACDAO_SYNC_KEY: ${{ secrets.HACDAO_SYNC_KEY }}
+          HACDAO_CF_ANALYTICS_TOKEN: ${{ secrets.HACDAO_CF_ANALYTICS_TOKEN }}
+          HACDAO_CF_ACCOUNT_ID: ${{ vars.HACDAO_CF_ACCOUNT_ID }}
+        run: |
+          ARGS=(--local)
+          if [ -n "$IN_SLUG" ]; then
+            case "$IN_SLUG" in *[!a-z0-9-]*) echo "slug không hợp lệ"; exit 1;; esac
+            ARGS+=(--slug "$IN_SLUG")
+          fi
+          if [ -n "$IN_LIMIT" ] && [ "$IN_LIMIT" != "0" ]; then
+            case "$IN_LIMIT" in *[!0-9]*) echo "batch_limit không hợp lệ"; exit 1;; esac
+            ARGS+=(--batch-limit "$IN_LIMIT")
+          fi
+          if [ -n "$IN_OFFSET" ] && [ "$IN_OFFSET" != "0" ]; then
+            case "$IN_OFFSET" in *[!0-9]*) echo "batch_offset không hợp lệ"; exit 1;; esac
+            ARGS+=(--batch-offset "$IN_OFFSET")
+          fi
+          if [ "$IN_WITH_EN" = "true" ]; then
+            ARGS+=(--with-en-edition)
+          fi
+          bash tools/publish_pd_batch.sh "${ARGS[@]}"
+
+      - name: Commit ngân sách đã sử dụng
+        if: always()
+        run: |
+          bash tools/commit_sync_state.sh "auto(sync): lưu ngân sách đã sử dụng" tools/.cloud_sync_budget.json

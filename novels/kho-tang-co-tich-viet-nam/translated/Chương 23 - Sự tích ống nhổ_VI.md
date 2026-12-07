@@ -1,0 +1,23 @@
+# Chương 23: Sự tích ống nhổ
+
+Ngày xưa có một nhà sư già nổi danh là một vị đại đạo đức chơn tu. Vì danh tiếng Ngài được trội đi khắp nơi, bá tánh tứ phương ào ạt tới chùa thọ giáo càng ngày càng đông. Một ngày kia, Ngài quyết định đi vào rừng thẳm ẩn dật tu khổ hạnh để tránh phiền phức việc nhận hương đảng trà quả mà phạm pháp. Ngài cho các đệ tử quyền tự do theo thầy hay hồi tục.
+
+Trong số đệ tử, chỉ có một chú tiểu tình nguyện đi theo Thầy vì chú ta biết Thầy có rất nhiều người sùng bái và chắc chắn sẽ có nhiều bá tánh theo cúng dường hoa quả. Tội nghiệp thay cho chú, băng qua bao rừng núi thăm thẳm, Thầy mới chọn một hang động nơi thâm sơn cùng cốc không một ai qua lại. Hai Thầy trò phải làm rất vất vả mới có bữa ăn.
+
+Chú tiểu chịu không được tính bỏ thầy nhưng lại sợ băng qua rừng đầy beo cọp thú dữ. Chú chỉ biết chờ cơ.
+
+Một hôm kia có một cậu bé đến xin làm đệ tử. Chú tiểu từ xưa vốn lười biếng, thấy có "ma mới" tới liền giao hết công việc cho cậu bé. Thấy cậu bé siêng năng, hiền từ, ông thầy già yêu mến và truyền cho nhiều bí quyết. Chú tiểu lại đâm lòng ghen.
+
+Một đêm kia, cậu bé ngủ quên, chú tiểu lấy nước tắt tắt hết mồi lửa để nấu nước cúng Phật. Khi cậu bé tỉnh dậy đi nấu nước thì không có lửa. Liều mình, cậu bé cắm đầu chạy vượt ngang rừng thẳm. Cậu lao mình vào một cụ già râu tóc bạc phơ. Cụ già cất tiếng hỏi:
+
+"Đêm khuya con đi đâu mà vội vã thế?"
+
+Cậu bé kể chuyện ngủ quên để lửa tắt bây giờ không có lửa nấu nước cúng Phật nên phải băng rừng tìm lửa. Cụ già nghe kể mới dạy rằng: "Làng gần nhất cũng phải tốn ít nhất một ngày. Ta có cách nhưng con phải làm y như lơi ta dạy." Cậu bé đồng ý. Sau đó cụ già sai cậu bé trèo lên cây nhắm mắt lại, khi tiếng ông kêu thì buông tay ra và tới khi im gió mới được mở mắt ra. Cậu bé làm y trang như lời ông dậy. Khi cậu buông tay thì tự nhiên cảm thấy mình ngồi trên bộ lông đang bắt đầu di chuyển. Khi gió im, cậu thấy mình đang ở gần một làng và vội vàng lấy lửa rồi lại leo lên cây y như chuyến đi.
+
+Về đến chùa, cậu bé chạy vội xuống bếp nấu nước cúng Phật. Chú tiểu thấy có lửa mới ngạc nhiên hỏi cậu bé. Cậu bé thật thà thuật lại chuyện gặp ông già đêm qua. Bấy giờ chú tiểu mới hiểu rõ là cậu bé đã gặp được một tiên ông.
+
+Đêm đó, chú tiểu xin Thầy để việc nấu nước cúng Phật cho mình và các việc khác cho cậu bé. Cũng như đêm trước, chú làm tắt mồi lửa rồi chạy qua rừng. Đến giữa rừng chú tiểu gặp một ông già râu tóc bạc. Ông cũng dạy Chú Tiểu leo lên cây. Cả mừng vì sắp được thoát rừng, Chú Tiểu vâng lời leo lên cây và buông tay ra.
+
+Ai dè khi buông tay, rớt xuống đầu đập vào đá bể bụng hóa thành Ống Nhổ. Hai tay ôm vòng thành bình. Miệng há hốc kêu khi rớt xuống thành miệng ống nhổ.
+
+Bá tánh nghe có chuyện không may sảy ra tại động của Thầy kéo đến vấn an. Khi đi ngang ống nhổ, bà con thấy ghét liền nhổ nước miếng vào cho bõ ghét. Từ đó có tích "cái ống nhổ".

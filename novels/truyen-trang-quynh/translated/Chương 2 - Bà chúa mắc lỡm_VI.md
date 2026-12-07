@@ -1,0 +1,13 @@
+# Chương 2: Bà chúa mắc lỡm
+
+Một bà Chúa nhan sắc mặn mà nhưng tính kiêu ngạo, hễ đi ra chơi phố phường thấy ai trái ý là sai lính bắt liền. Một lần, Quỳnh lững thững đi chơi, gặp kiệu Chúa. Gần đấy có cái ao bèo, Quỳnh vội vàng chạy xuống cầu ao đá nước chơi.
+
+Chúa biết Quỳnh, thấy chơi lẩn thẩn như thế mới hỏi:
+
+- Ông làm gì đó?
+
+Quỳnh ngẩn lên thưa:
+
+- Tôi ở nhà "nắng cực" quá, ra đây "đá bèo" chơi!
+
+Bà Chúa đỏ mặt tía tai, tức lắm nhưng chẳng dám nói gì.

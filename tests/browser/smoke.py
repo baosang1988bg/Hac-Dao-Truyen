@@ -33,9 +33,10 @@ def main():
             '--host','127.0.0.1','--port',str(port),'--strictPort'],cwd=ROOT/'frontend',stdout=log,stderr=log)
         try:
             origin=f'http://127.0.0.1:{port}'
+            opener=urllib.request.build_opener(urllib.request.ProxyHandler({}))
             for _ in range(120):
                 try:
-                    urllib.request.urlopen(origin,timeout=1).close();break
+                    opener.open(origin,timeout=1).close();break
                 except OSError:
                     if server.poll() is not None: raise RuntimeError('Vite không khởi động được')
                     time.sleep(.25)
@@ -93,7 +94,10 @@ def main():
                             expect(page.locator('a[href="/admin/novels/demo2"]')).to_be_visible()
                         page.goto(origin+'/admin/novels/demo');expect(page.get_by_text('Truyện kiểm thử',exact=True).first).to_be_visible()
                         page.goto(origin+'/novel/demo/epub-reader')
-                        expect(page.locator('iframe').first).to_be_visible(timeout=15000)
+                        expect(page.locator('article, iframe').first).to_be_visible(timeout=15000)
+                        if page.locator('article').count():
+                            page.get_by_role('button',name='Trang sau').click()
+                            expect(page.get_by_text('Nội dung kiểm thử EPUB.',exact=True)).to_be_visible(timeout=10000)
                         page.goto(origin+'/library')
                         assert not errors,errors
                         assert not console_errors,console_errors

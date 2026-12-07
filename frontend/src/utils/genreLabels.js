@@ -34,6 +34,18 @@ const RAW_TO_VI = {
   mystery: 'Huyền Nghi',
   horror: 'Linh Dị',
   sports: 'Thể Thao',
+  literature: 'Văn Học',
+  classic: 'Văn Học',
+  detective: 'Trinh Thám',
+  crime: 'Trinh Thám',
+  philosophy: 'Triết Học',
+  psychology: 'Tâm Lý',
+  'self-help': 'Kỹ Năng',
+  business: 'Kinh Doanh',
+  economics: 'Kinh Doanh',
+  science: 'Khoa Học',
+  culture: 'Văn Hóa',
+  'fairy-tale': 'Cổ Tích',
   other: 'Khác',
   others: 'Khác',
   // Tiếng Trung (giản thể + phồn thể phổ biến)
@@ -156,6 +168,38 @@ export function normalizeGenreList(data) {
     return item
   })
   return splitGenres(raw)
+}
+
+/** Nhóm 9 thể loại Sách & Văn học (đồng bộ với tools/genre_taxonomy.py BOOK_GENRES). */
+export const BOOK_GENRES = [
+  'Văn Học', 'Trinh Thám', 'Triết Học', 'Tâm Lý',
+  'Kỹ Năng', 'Kinh Doanh', 'Khoa Học', 'Văn Hóa', 'Cổ Tích',
+]
+const BOOK_GENRE_SET = new Set(BOOK_GENRES.map(g => g.toLocaleLowerCase('vi')))
+
+export function isBookGenre(label) {
+  return BOOK_GENRE_SET.has(String(label || '').trim().toLocaleLowerCase('vi'))
+}
+
+/**
+ * Tách danh sách thể loại từ /api/novels/genres thành 2 nhóm gọn:
+ *   - webnovel: 15 thể loại truyện mạng truyền thống
+ *   - book:     9 thể loại Sách & Văn học (và Cổ Điển / Mưu Lược nếu có)
+ */
+export function partitionGenres(genres) {
+  const webnovel = []
+  const book = []
+  for (const g of Array.isArray(genres) ? genres : []) {
+    const clean = String(g || '').trim()
+    if (!clean) continue
+    const lower = clean.toLocaleLowerCase('vi')
+    if (BOOK_GENRE_SET.has(lower) || lower === 'cổ điển' || lower === 'mưu lược') {
+      book.push(clean)
+    } else {
+      webnovel.push(clean)
+    }
+  }
+  return { webnovel, book }
 }
 
 export default genreLabel

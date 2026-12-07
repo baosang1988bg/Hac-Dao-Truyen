@@ -314,6 +314,32 @@ class WikisourceClient:
             raise RuntimeError(f"Wikisource parse lỗi ({page_title}): {data['error'].get('info')}")
         return data.get('parse', {}).get('text', {}).get('*', '')
 
+    def list_category_pages(self, category_title: str, limit: int = 200) -> list[str]:
+        """Lấy danh sách trang gốc (namespace 0, bỏ trang con có '/') trong một Thể loại."""
+        cat = category_title if category_title.startswith('Thể loại:') else f'Thể loại:{category_title}'
+        pages: list[str] = []
+        cmcontinue = None
+        while len(pages) < limit:
+            params = {
+                'action': 'query',
+                'list': 'categorymembers',
+                'cmtitle': cat,
+                'cmnamespace': 0,
+                'cmtype': 'page',
+                'cmlimit': min(500, limit - len(pages)),
+            }
+            if cmcontinue:
+                params['cmcontinue'] = cmcontinue
+            data = self._get(params)
+            for item in data.get('query', {}).get('categorymembers', []):
+                t = item.get('title', '').strip()
+                if t and '/' not in t and ':' not in t:
+                    pages.append(t)
+            cmcontinue = data.get('continue', {}).get('cmcontinue')
+            if not cmcontinue:
+                break
+        return sorted(set(pages), key=natural_chapter_sort_key)
+
     def list_subpages(self, root_page: str, limit: int = 500) -> list[str]:
         pages = []
         apcontinue = None
@@ -364,6 +390,15 @@ def make_chapter_filename(chapter_num: int, chap_title: str) -> str:
     return f'Chương {chapter_num} - {sub}_VI.md'
 
 
+def cjk_char_ratio(text: str) -> float:
+    """Tính tỷ lệ ký tự chữ Hán/Nôm (CJK Unified Ideographs) trên tổng số chữ cái."""
+    letters = [ch for ch in (text or '') if ch.isalpha()]
+    if not letters:
+        return 0.0
+    cjk = sum(1 for ch in letters if '\u4e00' <= ch <= '\u9fff' or '\u3400' <= ch <= '\u4dbf' or '\U00020000' <= ch <= '\U0002ffff')
+    return cjk / len(letters)
+
+
 def discover_chapters(
     client: WikisourceClient,
     root_page: str,
@@ -372,11 +407,23 @@ def discover_chapters(
     toc_roots: list[str] | None = None,
     html_cache: dict[str, str] | None = None,
     max_depth: int = 3,
+    category_limit: int = 200,
+    exclude_pages: list[str] | None = None,
 ) -> list[dict[str, str]]:
     """Trả danh sách [{'page': ..., 'label': ...}] theo đúng thứ tự đọc.
-    Hỗ trợ mode='toc_recursive' cho các tác phẩm mục lục nhiều tầng (Quyển/Tập → Chương)."""
+    Hỗ trợ:
+      - 'single'            : 1 trang duy nhất
+      - 'toc' / 'auto'      : đọc mục lục 1 tầng
+      - 'toc_recursive'     : duyệt mục lục nhiều tầng (Quyển/Tập → Chương)
+      - 'category_anthology': gom toàn bộ trang trong Thể loại: thành 1 tuyển tập nhiều chương
+    """
     if mode == 'single':
         return [{'page': root_page, 'label': root_page}]
+
+    if mode == 'category_anthology':
+        excluded = set(exclude_pages or [])
+        pages = client.list_category_pages(root_page, limit=category_limit)
+        return [{'page': p, 'label': p} for p in pages if p not in excluded]
 
     cache = html_cache if html_cache is not None else {}
 
@@ -475,6 +522,8 @@ def crawl_one_work(
         mode=mode,
         toc_roots=toc_roots,
         html_cache=html_cache,
+        category_limit=int(spec.get('category_limit', 200)),
+        exclude_pages=spec.get('exclude_pages'),
     )
     if limit is not None and limit > 0:
         discovered = discovered[:limit]
@@ -523,6 +572,10 @@ def crawl_one_work(
         body_md = wikisource_html_to_markdown(html)
         if not body_md or len(body_md.strip()) < 60:
             print(f"  [SKIP] Trang phân mục/rỗng ({len(body_md.strip())} chars): {item['page']}")
+            continue
+        max_cjk = float(spec.get('max_cjk_ratio', 0.25))
+        if cjk_char_ratio(body_md) > max_cjk:
+            print(f"  [SKIP] Trang nhiều chữ Hán/Nôm ({cjk_char_ratio(body_md):.0%}): {item['page']}")
             continue
 
         catalog_entries.append({

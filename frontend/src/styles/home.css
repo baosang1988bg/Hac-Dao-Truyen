@@ -223,6 +223,40 @@
 }
 
 /* ── GenreChips: cuộn ngang mượt, mờ 2 mép gợi ý còn chip ────────────── */
+.hp-genre-group-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 10px;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--surface-2, rgba(255, 255, 255, 0.05));
+  border: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.08));
+}
+.hp-genre-group-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary, #a1a1aa);
+  font-size: 0.8rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 160ms ease, color 160ms ease;
+}
+.hp-genre-group-tab:hover { color: var(--text-primary, #f4f4f5); }
+.hp-genre-group-tab.active {
+  background: var(--accent-soft, rgba(245, 158, 11, 0.16));
+  color: var(--accent, #f59e0b);
+  font-weight: 600;
+}
+.hp-genre-group-cnt {
+  font-size: 0.72rem;
+  opacity: 0.85;
+}
 .hp-genre-chips {
   overscroll-behavior-x: contain;
   -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 12px, #000 calc(100% - 28px), transparent 100%);
