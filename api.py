@@ -18,7 +18,17 @@ from state import TASKS_LOCK, translation_tasks, cancel_flags, SERVER_START_TIME
 # ── Helpers (re-export tương thích ngược: from api import extract_chapter_number_from_text) ──
 from chapter_utils import chinese_to_arabic, extract_chapter_number_from_text
 
-from routers import auth_routes, novels, chapters, translate, tools, logs, users, admin_usage
+from routers import (
+    auth_routes,
+    novels,
+    chapters,
+    translate,
+    tools,
+    logs,
+    users,
+    admin_usage,
+    extension_import,
+)
 
 app = FastAPI(title="Novel Translation System")
 
@@ -31,6 +41,7 @@ _extra_origins = [o.strip() for o in os.getenv("ALLOWED_ORIGINS", "").split(",")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=_default_origins + _extra_origins,
+    allow_origin_regex=r"^chrome-extension://[a-z]{32}$",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -49,6 +60,7 @@ app.include_router(tools.router)
 app.include_router(logs.router)
 app.include_router(users.router)
 app.include_router(admin_usage.router)
+app.include_router(extension_import.router)
 
 
 if __name__ == "__main__":

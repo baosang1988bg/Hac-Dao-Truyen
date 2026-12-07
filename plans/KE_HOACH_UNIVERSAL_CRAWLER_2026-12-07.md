@@ -8,9 +8,9 @@
 
 | Giai đoạn | Hạng mục chính | Trạng thái | Commit | Ghi chú / Kết quả kiểm thử |
 |---|---|---|---|---|
-| **GĐ 1** | Universal Fetcher (`httpx` + auto-charset + SSRF + RateLimit) + Rule JSON Engine + Legado converter + Auto-Extractor + 14 site rules + CLI `probe`/`import-url` + nâng cấp `scraper.py` & `auto_check_novel.py` | ✅ Xong | *(commit GĐ 1)* | Pytest 609/609, Lint 0 cảnh báo, Worker & Frontend 235/235 xanh |
-| **GĐ 2** | Chrome Extension "1-Click Import" (`extension/extractor.js`, popup tab mới, context menu) + FastAPI `routers/extension_import.py` (Bearer Auth, CORS regex) | 🔄 Đang triển khai | — | — |
-| **GĐ 3** | Nâng cấp VietPhrase (`phrases_dict.json` + local importer), `tools/instant_convert.py` (`?ban=convert`), đồng bộ local `/editions` API, `tools/rolling_translator.py` + `POST /api/novels/{slug}/prefetch-ai` + nút Reader | ⏳ Chờ | — | — |
+| **GĐ 1** | Universal Fetcher (`httpx` + auto-charset + SSRF + RateLimit) + Rule JSON Engine + Legado converter + Auto-Extractor + 14 site rules + CLI `probe`/`import-url` + nâng cấp `scraper.py` & `auto_check_novel.py` | ✅ Xong | `0216070` | Pytest 609/609, Lint 0 cảnh báo, Worker & Frontend 235/235 xanh |
+| **GĐ 2** | Chrome Extension "1-Click Import" (`extension/extractor.js`, popup tab mới, context menu) + FastAPI `routers/extension_import.py` (Bearer Auth, CORS regex) | ✅ Xong | *(commit GĐ 2)* | Pytest 612/612, `node --check` 3 file JS + manifest OK, Lint sạch |
+| **GĐ 3** | Nâng cấp VietPhrase (`phrases_dict.json` + local importer), `tools/instant_convert.py` (`?ban=convert`), đồng bộ local `/editions` API, `tools/rolling_translator.py` + `POST /api/novels/{slug}/prefetch-ai` + nút Reader | 🔄 Đang triển khai | — | — |
 | **GĐ 4** | AI Auto-Rule Generator (`crawlers/rule_generator.py`, CLI `learn-site`) + `NovelProfile.mirror_urls` + mở rộng `source_finder.py` + Multi-Mirror Failover trong `auto_check_novel.py` | ⏳ Chờ | — | — |
 
 ## Các Quyết Định Mặc Định Đã Áp Dụng (Để Người Dùng Xem Lại Sau Khi Hoàn Tất)
@@ -31,3 +31,12 @@
   - `tools/auto_check_novel.py`: mở rộng `fetch_latest_chapters()` chạy đa trang trực tiếp với URL không qua Jina.
   - `main.py`: thêm CLI `python main.py probe --url <URL>` và nâng cấp `import` / `import-url` (tạo đúng `text_raw/`, gợi ý tên Việt Hán-Việt, bảo toàn `title` tiếng Việt & `glossary` đã có).
 - **Xác minh**: `pytest` 609/609, `npm run lint` sạch, `test:worker` xanh, `test:frontend` 235/235.
+
+### GĐ 2 — Chrome Extension "1-Click Import" (✅ Xong)
+- **Tạo mới**:
+  - `routers/extension_import.py`: 3 endpoint local bảo vệ bởi `Depends(require_admin)` (`GET /api/import/extension/status`, `POST /api/import/extension/catalog`, `POST /api/import/extension/chapter` hỗ trợ `auto_convert` tức thì sang `editions/convert/`).
+  - `extension/extractor.js`: tự động nhận diện trang Mục lục / trang Chương từ DOM tab đang mở (CJK density + URL-cluster TOC + lọc khối chương mới nhất trùng).
+  - `tests/test_extension_import.py`: kiểm thử auth 401, bảo toàn tên Việt, gộp chương, auto-convert, chống SSRF & path traversal.
+- **Nâng cấp**:
+  - `api.py` (include router + CORS regex `^chrome-extension://[a-z]{32}$`), `conftest.py` (cô lập `extension_import.NOVELS_DIR`), `extension/manifest.json` (v1.1.0), `extension/background.js` (context menu + API proxy), `extension/popup.html` & `extension/popup.js` (popup 2 tab: 📥 Nhập Hắc Đạo + ⚡ Dịch nhanh).
+- **Xác minh**: `node --check` sạch cho toàn bộ Extension JS, `pytest` 612/612, `npm run lint` sạch.

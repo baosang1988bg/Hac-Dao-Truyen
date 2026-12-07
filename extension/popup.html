@@ -3,222 +3,257 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Truyện Dịch</title>
+  <title>Hắc Đạo Truyện — 1-Click Import</title>
   <style>
     @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
 
     body {
-      width: 360px;
-      min-height: 200px;
+      width: 380px;
+      min-height: 240px;
       background: #0f0f13;
       color: #e8e8f0;
       font-family: 'Inter', sans-serif;
-      font-size: 14px;
+      font-size: 13px;
     }
 
-    /* ── Header ── */
     .header {
       background: linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%);
-      padding: 16px 20px;
+      padding: 14px 18px;
       display: flex;
       align-items: center;
-      gap: 12px;
+      gap: 10px;
       border-bottom: 1px solid rgba(255,255,255,0.08);
     }
     .logo {
-      width: 36px; height: 36px;
+      width: 34px; height: 34px;
       background: linear-gradient(135deg, #e94560, #f5a623);
-      border-radius: 10px;
+      border-radius: 9px;
       display: flex; align-items: center; justify-content: center;
-      font-size: 18px;
-      flex-shrink: 0;
+      font-size: 17px; flex-shrink: 0;
     }
     .header-text h1 {
-      font-size: 15px; font-weight: 700;
+      font-size: 14px; font-weight: 700;
       background: linear-gradient(90deg, #e94560, #f5a623);
       -webkit-background-clip: text; -webkit-text-fill-color: transparent;
     }
-    .header-text p { font-size: 11px; color: #888; margin-top: 1px; }
+    .header-text p { font-size: 11px; color: #99a; margin-top: 1px; }
 
-    /* ── Status ── */
+    /* Tabs */
+    .tabs {
+      display: flex;
+      background: rgba(255,255,255,0.03);
+      border-bottom: 1px solid rgba(255,255,255,0.08);
+    }
+    .tab-btn {
+      flex: 1; padding: 9px 10px;
+      background: transparent; border: none;
+      color: #889; font-size: 12px; font-weight: 600;
+      cursor: pointer; border-bottom: 2px solid transparent;
+      font-family: inherit; transition: all 0.2s;
+    }
+    .tab-btn.active {
+      color: #f5a623;
+      border-bottom-color: #f5a623;
+      background: rgba(245,166,35,0.06);
+    }
+    .tab-panel { display: none; padding: 14px 18px; }
+    .tab-panel.active { display: block; }
+
     .status-bar {
       display: flex; align-items: center; gap: 8px;
-      padding: 10px 20px;
+      padding: 8px 18px;
       background: rgba(255,255,255,0.03);
       border-bottom: 1px solid rgba(255,255,255,0.06);
     }
-    .status-dot {
-      width: 8px; height: 8px; border-radius: 50%;
-      background: #888; flex-shrink: 0;
-    }
+    .status-dot { width: 8px; height: 8px; border-radius: 50%; background: #888; flex-shrink: 0; }
     .status-dot.ok { background: #4ade80; box-shadow: 0 0 6px #4ade8066; }
     .status-dot.err { background: #f87171; box-shadow: 0 0 6px #f8717166; }
     .status-text { font-size: 12px; color: #aaa; }
 
-    /* ── Body ── */
-    .body { padding: 16px 20px; }
-
-    .section-title {
-      font-size: 11px; font-weight: 600; color: #666;
-      text-transform: uppercase; letter-spacing: 0.8px;
-      margin-bottom: 8px;
-    }
-
-    /* ── Input ── */
-    .input-group { margin-bottom: 14px; }
-    .input-group label { display: block; font-size: 12px; color: #999; margin-bottom: 6px; }
-    .input-row { display: flex; gap: 8px; }
-
-    input[type="text"], input[type="password"], select {
-      width: 100%; padding: 9px 12px;
-      background: rgba(255,255,255,0.06);
-      border: 1px solid rgba(255,255,255,0.1);
-      border-radius: 8px; color: #e8e8f0;
-      font-size: 13px; font-family: inherit;
-      transition: border-color 0.2s, background 0.2s;
-      outline: none;
-    }
-    input:focus, select:focus {
-      border-color: #e94560;
-      background: rgba(233,69,96,0.06);
-    }
-    input::placeholder { color: #555; }
-
-    .btn-icon {
-      padding: 9px 12px; border-radius: 8px;
-      background: rgba(255,255,255,0.06);
-      border: 1px solid rgba(255,255,255,0.1);
-      color: #aaa; cursor: pointer; font-size: 14px;
-      transition: all 0.2s; white-space: nowrap; flex-shrink: 0;
-    }
-    .btn-icon:hover { background: rgba(255,255,255,0.12); color: #e8e8f0; }
-
-    /* ── Buttons ── */
-    .btn {
-      width: 100%; padding: 10px;
-      border-radius: 8px; border: none;
-      font-size: 13px; font-weight: 600; font-family: inherit;
-      cursor: pointer; transition: all 0.2s;
-    }
-    .btn-primary {
-      background: linear-gradient(135deg, #e94560, #c0392b);
-      color: white;
-    }
-    .btn-primary:hover { opacity: 0.9; transform: translateY(-1px); }
-    .btn-primary:active { transform: translateY(0); }
-    .btn-secondary {
-      background: rgba(255,255,255,0.06);
-      color: #aaa; border: 1px solid rgba(255,255,255,0.1);
-    }
-    .btn-secondary:hover { background: rgba(255,255,255,0.1); color: #e8e8f0; }
-
-    .btn-group { display: flex; gap: 8px; margin-top: 14px; }
-    .btn-group .btn { flex: 1; }
-
-    /* ── Model select ── */
-    select option { background: #1a1a2e; }
-
-    /* ── Divider ── */
-    .divider {
-      border: none; border-top: 1px solid rgba(255,255,255,0.06);
-      margin: 14px 0;
-    }
-
-    /* ── Quick translate ── */
-    .quick-box {
+    .card {
       background: rgba(255,255,255,0.03);
       border: 1px solid rgba(255,255,255,0.08);
-      border-radius: 10px; padding: 12px;
-      margin-bottom: 14px;
+      border-radius: 9px;
+      padding: 11px 12px;
+      margin-bottom: 12px;
+    }
+    .card-title { font-size: 11px; font-weight: 700; color: #9ca3af; text-transform: uppercase; letter-spacing: 0.6px; margin-bottom: 6px; }
+    .badge {
+      display: inline-block; padding: 2px 8px; border-radius: 10px;
+      font-size: 11px; font-weight: 600; background: rgba(74,222,128,0.14); color: #4ade80;
+    }
+    .badge.warn { background: rgba(245,166,35,0.15); color: #f5a623; }
+    .meta-line { font-size: 12px; color: #cbd5e1; margin-top: 4px; word-break: break-word; }
+
+    .input-group { margin-bottom: 10px; }
+    .input-group label { display: block; font-size: 11px; color: #9ca3af; margin-bottom: 4px; }
+    .input-row { display: flex; gap: 6px; }
+
+    input[type="text"], input[type="password"], input[type="number"], select {
+      width: 100%; padding: 8px 10px;
+      background: rgba(255,255,255,0.06);
+      border: 1px solid rgba(255,255,255,0.1);
+      border-radius: 7px; color: #e8e8f0;
+      font-size: 12.5px; font-family: inherit; outline: none;
+    }
+    input:focus, select:focus { border-color: #e94560; background: rgba(233,69,96,0.06); }
+    select option { background: #1a1a2e; }
+
+    .btn {
+      width: 100%; padding: 9px 10px; border-radius: 7px; border: none;
+      font-size: 12.5px; font-weight: 600; font-family: inherit;
+      cursor: pointer; transition: all 0.2s;
+    }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn-primary { background: linear-gradient(135deg, #e94560, #c0392b); color: #fff; }
+    .btn-gold { background: linear-gradient(135deg, #f59e0b, #d97706); color: #111; }
+    .btn-secondary { background: rgba(255,255,255,0.07); color: #cbd5e1; border: 1px solid rgba(255,255,255,0.12); }
+    .btn-icon {
+      padding: 8px 10px; border-radius: 7px;
+      background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.1);
+      color: #aaa; cursor: pointer; flex-shrink: 0;
+    }
+    .btn-group { display: flex; gap: 8px; margin-top: 8px; }
+    .btn-group .btn { flex: 1; }
+
+    .divider { border: none; border-top: 1px solid rgba(255,255,255,0.07); margin: 12px 0; }
+    .section-title { font-size: 11px; font-weight: 600; color: #666; text-transform: uppercase; letter-spacing: 0.8px; margin-bottom: 8px; }
+
+    .quick-box {
+      background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 9px; padding: 10px; margin-bottom: 10px;
     }
     .quick-box textarea {
-      width: 100%; min-height: 70px;
-      background: transparent; border: none;
-      color: #e8e8f0; font-size: 13px; font-family: inherit;
-      resize: vertical; outline: none; line-height: 1.5;
+      width: 100%; min-height: 65px; background: transparent; border: none;
+      color: #e8e8f0; font-size: 12.5px; font-family: inherit; resize: vertical; outline: none;
     }
-    .quick-box textarea::placeholder { color: #555; }
-    .quick-result {
-      margin-top: 10px; padding-top: 10px;
-      border-top: 1px solid rgba(255,255,255,0.06);
-      font-size: 13px; color: #c8c8d8; line-height: 1.6;
-      display: none;
-    }
+    .quick-result { margin-top: 8px; padding-top: 8px; border-top: 1px solid rgba(255,255,255,0.06); font-size: 12.5px; color: #c8c8d8; display: none; }
     .quick-result.show { display: block; }
 
-    /* ── Toast ── */
+    .import-result {
+      margin-top: 10px; padding: 9px 10px; border-radius: 7px;
+      background: rgba(74,222,128,0.1); border: 1px solid rgba(74,222,128,0.28);
+      font-size: 12px; color: #bbf7d0; display: none;
+    }
+    .import-result.show { display: block; }
+    .import-result a { color: #fde047; font-weight: 600; }
+
     .toast {
-      position: fixed; bottom: 16px; left: 50%;
+      position: fixed; bottom: 14px; left: 50%;
       transform: translateX(-50%) translateY(20px);
-      background: #4ade80; color: #000;
-      padding: 8px 16px; border-radius: 20px;
-      font-size: 12px; font-weight: 600;
-      opacity: 0; transition: all 0.3s; pointer-events: none;
-      white-space: nowrap;
+      background: #4ade80; color: #000; padding: 7px 14px; border-radius: 18px;
+      font-size: 12px; font-weight: 600; opacity: 0; transition: all 0.25s; pointer-events: none;
+      white-space: nowrap; z-index: 99;
     }
-    .toast.show {
-      opacity: 1; transform: translateX(-50%) translateY(0);
-    }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
     .toast.err { background: #f87171; color: #fff; }
 
-    /* ── Spinner ── */
     .spinner {
-      display: inline-block;
-      width: 14px; height: 14px;
-      border: 2px solid rgba(255,255,255,0.3);
-      border-top-color: white;
-      border-radius: 50%;
-      animation: spin 0.7s linear infinite;
-      vertical-align: middle; margin-right: 6px;
+      display: inline-block; width: 12px; height: 12px;
+      border: 2px solid rgba(255,255,255,0.3); border-top-color: #fff;
+      border-radius: 50%; animation: spin 0.7s linear infinite; vertical-align: middle; margin-right: 5px;
     }
     @keyframes spin { to { transform: rotate(360deg); } }
 
-    /* ── Footer ── */
     .footer {
-      padding: 10px 20px;
-      border-top: 1px solid rgba(255,255,255,0.06);
+      padding: 8px 18px; border-top: 1px solid rgba(255,255,255,0.06);
       display: flex; align-items: center; justify-content: space-between;
     }
-    .footer-hint { font-size: 11px; color: #555; }
-    .shortcut {
-      font-size: 11px; color: #666;
-      background: rgba(255,255,255,0.06);
-      padding: 2px 8px; border-radius: 4px;
-    }
+    .footer-hint { font-size: 11px; color: #666; }
+    .shortcut { font-size: 11px; color: #777; background: rgba(255,255,255,0.06); padding: 2px 7px; border-radius: 4px; }
   </style>
 </head>
 <body>
-
-  <!-- Header -->
   <div class="header">
     <div class="logo">📖</div>
     <div class="header-text">
-      <h1>Truyện Dịch</h1>
-      <p>Chinese → Vietnamese · Powered by Gemini</p>
+      <h1>Hắc Đạo Truyện</h1>
+      <p>1-Click Import mọi trang Trung · Dịch nhanh AI</p>
     </div>
   </div>
 
-  <!-- Status -->
-  <div class="status-bar">
-    <div class="status-dot" id="statusDot"></div>
-    <span class="status-text" id="statusText">Đang kiểm tra...</span>
+  <div class="tabs">
+    <button class="tab-btn active" data-tab="import">📥 Nhập Hắc Đạo</button>
+    <button class="tab-btn" data-tab="translate">⚡ Dịch nhanh</button>
   </div>
 
-  <!-- Body -->
-  <div class="body">
+  <!-- TAB 1: 1-Click Import -->
+  <div class="tab-panel active" id="panel-import">
+    <div class="card">
+      <div class="card-title">🔌 Kết nối Local Backend</div>
+      <div class="input-row" style="margin-bottom:6px">
+        <input type="text" id="backendUrl" value="http://127.0.0.1:4444" placeholder="http://127.0.0.1:4444" />
+        <button class="btn-icon" id="refreshBackendBtn" title="Kiểm tra kết nối">🔄</button>
+      </div>
+      <div id="authSection">
+        <div class="input-row">
+          <input type="password" id="adminPassword" placeholder="Mật khẩu ADMIN_PASSWORD..." />
+          <button class="btn-icon" id="loginBtn">Đăng nhập</button>
+        </div>
+      </div>
+      <div class="meta-line" id="backendStatus">Chưa kiểm tra kết nối backend...</div>
+    </div>
 
-    <!-- API Key -->
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+        <span class="card-title" style="margin:0">🔍 Quét tab đang mở</span>
+        <button class="btn-icon" id="rescanBtn" style="padding:3px 8px;font-size:11px">Quét lại</button>
+      </div>
+      <div id="scanSummary"><span class="badge warn">Đang quét DOM trang hiện tại...</span></div>
+      <div class="meta-line" id="scanDetails"></div>
+    </div>
+
     <div class="input-group">
-      <label>🔑 Gemini API Key</label>
+      <label>📚 Chọn truyện đích (hoặc tạo mới)</label>
+      <select id="targetNovel">
+        <option value="__new__">+ Tạo truyện mới từ trang này</option>
+      </select>
+    </div>
+
+    <div id="newNovelFields">
+      <div class="input-group">
+        <label>Tên truyện tiếng Việt (để trống = tự chuyển Hán-Việt)</label>
+        <input type="text" id="newNovelTitleVi" placeholder="VD: Vạn Giới Kiếm Tôn" />
+      </div>
+    </div>
+
+    <div class="input-row" style="margin-bottom:10px">
+      <div style="flex:1">
+        <label style="font-size:11px;color:#9ca3af;display:block;margin-bottom:3px">Số chương (khi nhập 1 chương)</label>
+        <input type="number" id="chapterNumberInput" min="0" value="1" />
+      </div>
+      <div style="display:flex;align-items:flex-end;padding-bottom:6px">
+        <label style="font-size:11.5px;color:#cbd5e1;display:flex;align-items:center;gap:5px;cursor:pointer">
+          <input type="checkbox" id="autoConvertCheck" checked /> Convert đọc ngay
+        </label>
+      </div>
+    </div>
+
+    <div class="btn-group">
+      <button class="btn btn-primary" id="importCatalogBtn">📥 Nhập mục lục</button>
+      <button class="btn btn-gold" id="importChapterBtn">⚡ Nhập chương này</button>
+    </div>
+
+    <div class="import-result" id="importResult"></div>
+  </div>
+
+  <!-- TAB 2: Quick Translate (giữ nguyên đầy đủ tính năng cũ) -->
+  <div class="tab-panel" id="panel-translate">
+    <div class="status-bar" style="margin:-14px -18px 12px -18px">
+      <div class="status-dot" id="statusDot"></div>
+      <span class="status-text" id="statusText">Đang kiểm tra...</span>
+    </div>
+
+    <div class="input-group">
+      <label>🔑 Gemini API Key (fallback khi tắt local backend)</label>
       <div class="input-row">
         <input type="password" id="apiKey" placeholder="AIzaSy..." />
         <button class="btn-icon" id="toggleKey" title="Hiện/Ẩn key">👁</button>
       </div>
     </div>
 
-    <!-- Model -->
     <div class="input-group">
       <label>🤖 Model AI</label>
       <select id="modelSelect">
@@ -233,7 +268,6 @@
 
     <hr class="divider">
 
-    <!-- Quick Translate -->
     <div class="section-title">⚡ Dịch nhanh</div>
     <div class="quick-box">
       <textarea id="quickInput" placeholder="Dán text tiếng Trung vào đây..."></textarea>
@@ -243,13 +277,11 @@
       <button class="btn btn-primary" id="translateBtn">🔥 Dịch ngay</button>
       <button class="btn btn-secondary" id="copyBtn" style="display:none">📋 Copy</button>
     </div>
-
   </div>
 
-  <!-- Footer -->
   <div class="footer">
-    <span class="footer-hint">Bôi đen text → nút Dịch hiện ra</span>
-    <span class="shortcut">Alt+T</span>
+    <span class="footer-hint">Bôi đen text → Dịch · Hoặc bấm 📥 Nhập</span>
+    <span class="shortcut">v1.1</span>
   </div>
 
   <div class="toast" id="toast"></div>
