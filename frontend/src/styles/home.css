@@ -43,6 +43,189 @@
 .hp-all-panel { transition: opacity var(--dur-2) var(--ease-out); }
 .hp-all-panel.is-loading { opacity: 0.55; }
 
+/* ── Banner thương hiệu đầu trang (HomeBanner) ────────────────────────── */
+.hp-brand-banner {
+  position: relative;
+  overflow: hidden;
+  border-radius: 18px;
+  margin-bottom: var(--space-4, 16px);
+  border: 1px solid rgba(220, 38, 38, 0.3);
+  background: #06080d;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5);
+}
+.hp-brand-banner::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  z-index: 3;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(127, 29, 29, 0.9) 20%,
+    rgba(220, 38, 38, 0.95) 54%,
+    rgba(148, 163, 184, 0.45) 82%,
+    transparent 100%
+  );
+  pointer-events: none;
+}
+.hp-brand-banner__art {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: right 32%;
+  pointer-events: none;
+  user-select: none;
+}
+.hp-brand-banner__scrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    rgba(5, 7, 11, 0.94) 0%,
+    rgba(7, 9, 15, 0.82) 48%,
+    rgba(7, 9, 15, 0.22) 82%,
+    rgba(7, 9, 15, 0.08) 100%
+  );
+  pointer-events: none;
+}
+.hp-brand-banner__inner {
+  position: relative;
+  z-index: 2;
+  padding: 20px 24px 22px;
+  max-width: 680px;
+}
+.hp-brand-banner__badge-row {
+  margin-bottom: 10px;
+}
+.hp-brand-banner__kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 11px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #fecaca;
+  background: rgba(185, 28, 28, 0.2);
+  border: 1px solid rgba(220, 38, 38, 0.38);
+}
+.hp-brand-banner__head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 14px;
+}
+.hp-brand-banner__seal {
+  flex-shrink: 0;
+  filter: drop-shadow(0 8px 18px rgba(0, 0, 0, 0.65));
+}
+.hp-brand-banner__titles {
+  min-width: 0;
+}
+.hp-brand-banner__title {
+  font-family: 'Outfit', sans-serif;
+  font-size: 1.65rem;
+  font-weight: 800;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  color: var(--text-main);
+  margin: 0 0 4px;
+}
+.hp-brand-banner__title span {
+  background: linear-gradient(135deg, #fecaca 0%, #ef4444 48%, #b91c1c 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.hp-brand-banner__sub {
+  margin: 0;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  color: #cbd5e1;
+  max-width: 56ch;
+}
+.hp-brand-banner__actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.hp-brand-banner__pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 13px;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: #e2e8f0;
+  background: rgba(12, 15, 24, 0.78);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  text-decoration: none;
+  transition:
+    color var(--dur-2) var(--ease-out),
+    border-color var(--dur-2) var(--ease-out),
+    background-color var(--dur-2) var(--ease-out),
+    transform var(--dur-1) var(--ease-out);
+}
+.hp-brand-banner__pill--primary {
+  color: #ffffff;
+  background: linear-gradient(135deg, #7f1d1d 0%, #c82822 60%, #991b1b 100%);
+  border-color: rgba(248, 113, 113, 0.45);
+  box-shadow: 0 4px 16px rgba(185, 28, 28, 0.4);
+}
+.hp-brand-banner__pill:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .hp-brand-banner__pill:hover {
+    color: #fecaca;
+    border-color: rgba(220, 38, 38, 0.55);
+    background: rgba(24, 28, 42, 0.86);
+  }
+  .hp-brand-banner__pill--primary:hover {
+    color: #ffffff;
+    border-color: rgba(254, 202, 202, 0.65);
+    transform: translateY(-1px);
+  }
+}
+@media (max-width: 768px) {
+  .hp-brand-banner__scrim {
+    background: linear-gradient(
+      180deg,
+      rgba(5, 7, 11, 0.64) 0%,
+      rgba(5, 7, 11, 0.9) 58%,
+      rgba(5, 7, 11, 0.97) 100%
+    );
+  }
+  .hp-brand-banner__inner {
+    padding: 16px;
+  }
+  .hp-brand-banner__title {
+    font-size: 1.35rem;
+  }
+  .hp-brand-banner__sub {
+    font-size: 0.82rem;
+  }
+  .hp-brand-banner__pill {
+    min-height: 40px;
+  }
+}
+@media (max-width: 600px) {
+  .hp-brand-banner__seal {
+    display: none;
+  }
+}
+
 /* ── Thanh tìm kiếm ──────────────────────────────────────────────────── */
 .hp-search-wrap {
   /* Cuộn tới (focusSearch) không bị header sticky che. */
@@ -57,8 +240,8 @@
     box-shadow var(--dur-2) var(--ease-out);
 }
 .hp-search-bar:focus-within {
-  border-color: rgba(201, 147, 46, 0.55);
-  box-shadow: 0 0 0 3px rgba(201, 147, 46, 0.18), 0 4px 20px rgba(0, 0, 0, 0.2);
+  border-color: rgba(220, 38, 38, 0.55);
+  box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.18), 0 4px 20px rgba(0, 0, 0, 0.35);
 }
 .hp-search-clear { transition: background var(--dur-1) var(--ease-out), transform var(--dur-1) var(--ease-out); }
 .hp-search-clear:active { transform: scale(0.92); }
@@ -80,19 +263,35 @@
 /* ── Hero "Xem Nhiều Nhất" (MonthlyPopularSection) ───────────────────── */
 .hp-hero-skel { height: 212px; border-radius: 16px; }
 .hp-hero {
+  position: relative;
+  overflow: hidden;
   display: grid;
-  grid-template-columns: 120px minmax(0, 1fr);
+  grid-template-columns: 126px minmax(0, 1fr);
   grid-template-rows: auto auto 1fr;
   grid-template-areas:
     "cover body"
     "cover syn"
     "cover act";
-  column-gap: var(--space-4, 16px);
+  column-gap: var(--space-5, 24px);
   align-content: center;
-  padding: var(--space-4, 16px);
+  padding: 18px 20px;
   border-radius: 16px;
-  border: 1px solid rgba(245, 158, 11, 0.25);
-  background: linear-gradient(135deg, rgba(30, 41, 59, 0.7) 0%, rgba(15, 23, 42, 0.85) 100%);
+  border: 1px solid rgba(220, 38, 38, 0.28);
+  background:
+    radial-gradient(ellipse 45% 80% at 8% 50%, rgba(185, 28, 28, 0.16) 0%, transparent 72%),
+    radial-gradient(ellipse 40% 70% at 96% 12%, rgba(148, 163, 184, 0.08) 0%, transparent 72%),
+    linear-gradient(135deg, rgba(19, 22, 33, 0.92) 0%, rgba(8, 10, 16, 0.96) 100%);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.45);
+}
+.hp-hero::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 20px;
+  right: 20px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(220, 38, 38, 0.65), rgba(148, 163, 184, 0.35), transparent);
+  pointer-events: none;
 }
 .hp-hero__cover {
   grid-area: cover;
@@ -102,7 +301,8 @@
   aspect-ratio: 2 / 3;
   border-radius: 10px;
   overflow: hidden;
-  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.4);
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.6);
 }
 .hp-hero__cover .novel-cover {
   transition: transform var(--dur-4) var(--ease-out);
@@ -111,12 +311,17 @@
 .hp-hero__kicker {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-1, 4px);
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: 999px;
   font-size: var(--font-xs, 0.75rem);
-  color: #f59e0b;
+  color: #fecaca;
+  background: rgba(185, 28, 28, 0.28);
+  border: 1px solid rgba(220, 38, 38, 0.42);
   font-weight: 700;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
-  margin-bottom: var(--space-1, 4px);
+  margin-bottom: var(--space-2, 8px);
 }
 .hp-hero__title {
   font-size: 1.25rem;
@@ -148,8 +353,8 @@
 .hp-hero__genre {
   padding: 2px 8px;
   border-radius: 6px;
-  background: rgba(201, 147, 46, 0.15);
-  color: var(--accent);
+  background: rgba(220, 38, 38, 0.16);
+  color: #fca5a5;
 }
 .hp-hero__synopsis {
   grid-area: syn;
@@ -508,10 +713,90 @@
   font-weight: 700;
 }
 
+/* ── Banner Truy Thư Lệnh (TruyThuNoticeSection) ────────────────────── */
+.truy-thu-banner {
+  position: relative;
+  overflow: hidden;
+  padding: 14px 18px;
+  border-radius: 15px;
+  margin-bottom: var(--space-5, 24px);
+  border: 1px solid rgba(220, 38, 38, 0.28);
+  background:
+    radial-gradient(ellipse 35% 120% at 0% 50%, rgba(185, 28, 28, 0.22) 0%, transparent 70%),
+    linear-gradient(135deg, rgba(18, 21, 31, 0.92) 0%, rgba(8, 10, 16, 0.96) 100%);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3, 12px);
+  flex-wrap: wrap;
+}
+.truy-thu-banner::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 10px;
+  bottom: 10px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: linear-gradient(180deg, #ef4444, #7f1d1d);
+}
+.truy-thu-banner__main {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  flex: 1 1 320px;
+}
+.truy-thu-banner__seal {
+  width: 40px;
+  height: 40px;
+  border-radius: 11px;
+  background: linear-gradient(135deg, rgba(185, 28, 28, 0.3) 0%, rgba(30, 41, 59, 0.45) 100%);
+  border: 1px solid rgba(220, 38, 38, 0.38);
+  color: #fecaca;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.truy-thu-banner__copy {
+  min-width: 0;
+}
+.truy-thu-banner__eyebrow {
+  font-family: 'Outfit', sans-serif;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #f87171;
+  margin-bottom: 2px;
+}
+.truy-thu-banner__text {
+  font-size: 0.86rem;
+  color: var(--text-main);
+  line-height: 1.45;
+}
+.truy-thu-banner__hint {
+  color: var(--text-muted);
+  margin-left: 6px;
+}
+.truy-thu-banner__actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.truy-thu-banner__btn {
+  font-size: 0.8rem;
+  padding: 8px 14px;
+  min-height: var(--tap-target-min, 44px);
+  text-decoration: none;
+}
+
 /* ── Mobile: khoảng cách gọn hơn giữa các khối ───────────────────────── */
 @media (max-width: 1023.98px) {
   .hp-mobile-stack .hp-latest,
   .hp-mobile-stack .hp-board { margin-bottom: var(--section-gap, 2.25rem); }
-  .hp-mobile-stack .truy-thu-banner > div:last-child { flex: 1 1 100%; }
+  .hp-mobile-stack .truy-thu-banner__actions { flex: 1 1 100%; }
   .hp-mobile-stack .truy-thu-banner .btn { width: 100%; justify-content: center; }
 }

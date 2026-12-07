@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useNavigate, useLocation, Link } from 'react-router-dom'
-import { Key, BookOpen, AlertCircle, ArrowLeft } from 'lucide-react'
+import { Key, AlertCircle, ArrowLeft } from 'lucide-react'
+import { BrandMark } from '../components/BrandLogo'
 import api from '../api'
 import '../styles/library-epub.css'
 
@@ -39,12 +40,12 @@ export default function LoginPage() {
   return (
     <div className="login-container admin-login">
       <div className="glass-panel admin-login__panel">
-        <div className="admin-login__logo">
-          <BookOpen size={30} color="white" />
+        <div className="admin-login__logo admin-login__logo--seal">
+          <BrandMark size={80} priority />
         </div>
 
         <h1 className="admin-login__title">
-          Hắc Đạo<span>Truyện</span>
+          Hắc Đạo{' '}<span>Truyện</span>
         </h1>
         <p className="admin-login__sub">
           Khu vực dành cho quản trị viên

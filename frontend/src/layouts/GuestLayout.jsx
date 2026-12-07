@@ -1,5 +1,6 @@
-import { Link, Outlet, useLocation } from 'react-router-dom'
+import { Outlet, useLocation } from 'react-router-dom'
 import SiteHeader from '../components/SiteHeader'
+import SiteFooter from '../components/SiteFooter'
 import BottomTabBar from '../components/BottomTabBar'
 
 /**
@@ -41,15 +42,7 @@ export default function GuestLayout() {
           <Outlet />
         </div>
       </main>
-      <footer className="app-footer">
-        <div className="app-footer__text">
-          Hắc Đạo Truyện &copy; 2026 • Dịch truyện bằng AI
-          {/* File tĩnh (frontend/public) — thẻ <a> thường, không qua router SPA.
-              Bắt buộc theo Unicode License v3 vì site nhúng dữ liệu Unihan. */}
-          {' • '}<a href="/THIRD_PARTY_LICENSES.txt" className="app-footer__link">Giấy phép bên thứ ba</a>
-          {' • '}<Link to="/chinh-sach-bao-mat" className="app-footer__link">Chính sách bảo mật</Link>
-        </div>
-      </footer>
+      <SiteFooter />
       <BottomTabBar />
     </>
   )

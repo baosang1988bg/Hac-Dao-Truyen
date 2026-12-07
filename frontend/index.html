@@ -9,15 +9,23 @@
          KHÔNG đặt canonical cố định ở đây (mọi trang sẽ bị coi là bản sao trang chủ). -->
     <title>Hắc Đạo Truyện</title>
     <meta name="description" content="Hắc Đạo Truyện – đọc truyện dịch tiếng Việt miễn phí: tiểu thuyết Trung Quốc cập nhật liên tục, đọc online hoặc tải EPUB đọc offline." />
-    <meta name="theme-color" content="#0f172a" />
+    <meta name="theme-color" content="#090b11" />
     <meta property="og:site_name" content="Hắc Đạo Truyện" />
     <meta property="og:type" content="website" />
     <meta property="og:title" content="Hắc Đạo Truyện" />
     <meta property="og:description" content="Đọc truyện dịch tiếng Việt miễn phí, cập nhật liên tục, hỗ trợ đọc offline." />
     <meta property="og:locale" content="vi_VN" />
-    <link rel="icon" type="image/svg+xml" href="/vite.svg" />
+    <meta property="og:image" content="https://hacdaotruyen.com/og-banner.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Hắc Đạo Truyện – Thư viện truyện dịch Tiên Hiệp, Kiếm Hiệp, Huyền Huyễn" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:image" content="https://hacdaotruyen.com/og-banner.jpg" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="icon" type="image/x-icon" href="/favicon.ico" sizes="32x32" />
+    <link rel="icon" type="image/png" href="/icon-192.png" sizes="192x192" />
     <link rel="manifest" href="/manifest.webmanifest" />
-    <link rel="apple-touch-icon" href="/icon-192.svg" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <!-- Inter/Outfit cho giao diện (tải không chặn render); font đọc Literata/Noto Serif
@@ -28,14 +36,14 @@
       /* Khối HTML SEO ngữ nghĩa do Worker bơm cho crawler/trình duyệt tắt JS — ẩn ngay khi có JS. */
       .js #root > .hd-ssr { display: none; }
       .hd-ssr { max-width: 760px; margin: 0 auto; padding: 24px 16px 64px; color: #e2e8f0; font: 16px/1.65 system-ui, -apple-system, sans-serif; }
-      .hd-ssr a { color: #f5c35e; }
+      .hd-ssr a { color: #f87171; }
       .hd-ssr img { max-width: 160px; height: auto; border-radius: 8px; float: right; margin: 0 0 16px 16px; }
       .hd-ssr h1 { font-size: 28px; line-height: 1.25; margin: 8px 0; }
       /* Skeleton tĩnh hiển thị trước khi JS chạy — React sẽ thay toàn bộ #root. */
       /* --boot-bg: script dưới đặt theo theme đọc khi mở trang /read/ (tránh nháy nền tối). */
-      html, body { margin: 0; background: var(--boot-bg, #0f172a); }
-      .boot-skel { min-height: 100vh; background: var(--boot-bg, #0f172a); }
-      .boot-skel__bar { height: 56px; background: rgba(15, 23, 42, 0.9); border-bottom: 1px solid rgba(148, 163, 184, 0.12); display: flex; align-items: center; padding: 0 16px; gap: 12px; }
+      html, body { margin: 0; background: var(--boot-bg, #090b11); }
+      .boot-skel { min-height: 100vh; background: var(--boot-bg, #090b11); }
+      .boot-skel__bar { height: 56px; background: rgba(9, 11, 17, 0.92); border-bottom: 1px solid rgba(148, 163, 184, 0.12); display: flex; align-items: center; padding: 0 16px; gap: 12px; }
       .boot-skel__wrap { max-width: 1100px; margin: 0 auto; padding: 24px 16px; }
       .boot-skel__b { display: block; border-radius: 10px; margin-bottom: 14px; background: linear-gradient(90deg, rgba(148,163,184,.08) 25%, rgba(148,163,184,.18) 37%, rgba(148,163,184,.08) 63%); background-size: 400% 100%; animation: boot-shimmer 1.4s ease infinite; }
       .boot-skel__row { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 14px; }

@@ -6,17 +6,17 @@
   --bp-md: 768px;
   --bp-lg: 1024px;
 
-  /* Dark mode glassmorphism by default */
-  --bg-dark: #0f172a;
-  --bg-panel: rgba(30, 41, 59, 0.6);
+  /* Dark obsidian villain theme (Hắc Mặc – Hắc Thiết – Huyết Nguyệt) */
+  --bg-dark: #090b11;
+  --bg-panel: rgba(17, 20, 30, 0.72);
   --border-panel: rgba(255, 255, 255, 0.08);
-  --text-main: #f8fafc;
+  --text-main: #f1f5f9;
   --text-muted: #94a3b8;
-  /* Tông đỏ trầm/vàng đồng — thay cho xanh-tím SaaS mặc định, hợp chủ đề
-     tiên hiệp/kiếm hiệp của "Hắc Đạo Truyện" hơn. */
-  --accent: #c9932e;
-  --accent-hover: #b8791f;
-  --accent-gradient: linear-gradient(135deg, #a8291f 0%, #c9932e 100%);
+  /* Tông huyết hồng trên nền huyền mặc — hợp khí chất phản diện/ma đạo của
+     "Hắc Đạo Truyện" và đảm bảo tương phản WCAG AA (>= 5:1) trên nền tối. */
+  --accent: #e03e36;
+  --accent-hover: #c82a23;
+  --accent-gradient: linear-gradient(135deg, #7f1d1d 0%, #c82822 58%, #991b1b 100%);
   --success: #10b981;
   --danger: #ef4444;
   /* Nền trang chính — vài khối sticky (vd .epub-catalog__toolbar) dùng biến này. */
@@ -69,7 +69,7 @@ body {
   color: var(--text-main);
   min-height: 100vh;
   min-height: 100dvh;
-  background: radial-gradient(circle at top right, #1e293b 0%, #0f172a 100%);
+  background: radial-gradient(circle at top right, #18111a 0%, #090b11 58%, #05060a 100%);
   background-attachment: fixed;
   -webkit-font-smoothing: antialiased;
   height: auto;
@@ -119,13 +119,13 @@ a:hover {
 .btn-primary {
   background: var(--accent-gradient);
   color: white;
-  box-shadow: 0 4px 15px rgba(201, 147, 46, 0.3);
+  box-shadow: 0 4px 16px rgba(200, 40, 34, 0.34);
 }
 
 @media (hover: hover) {
   .btn-primary:hover:not(:disabled) {
     transform: translateY(-2px);
-    box-shadow: 0 6px 20px rgba(201, 147, 46, 0.4);
+    box-shadow: 0 6px 22px rgba(220, 38, 38, 0.44);
   }
 }
 
@@ -162,7 +162,7 @@ a:hover {
 
 .input-field:focus {
   border-color: var(--accent);
-  box-shadow: 0 0 0 2px rgba(201, 147, 46, 0.2);
+  box-shadow: 0 0 0 2px rgba(220, 38, 38, 0.24);
 }
 
 /* Animations */

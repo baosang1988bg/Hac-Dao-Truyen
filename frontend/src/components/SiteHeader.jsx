@@ -1,14 +1,15 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
-import { BookOpen, Home, Library, Shield, LogIn, BookMarked, Search, Sparkles } from 'lucide-react'
+import { Home, Library, Shield, LogIn, BookMarked, Search, Sparkles } from 'lucide-react'
 import useHideOnScroll from '../hooks/useHideOnScroll'
+import { useUnseenUpdates } from '../hooks/useUpdatesFeed'
+import BrandLogo from './BrandLogo'
 import UserMenu from './UserMenu'
 
 /**
  * Header trang guest.
- * - Desktop: logo + nav (Trang chủ / Mới cập nhật / Tủ truyện / Kho EPUB) + góc phải
- *   UserMenu (avatar + menu Tài khoản/Đăng xuất, hoặc nút "Đăng nhập" mở hộp
- *   đăng nhập dùng chung) + Quản trị (admin) hoặc icon đăng nhập quản trị.
+ * - Desktop: BrandLogo + nav (Trang chủ / Mới cập nhật + badge / Tủ truyện / Kho EPUB)
+ *   + nút Tìm kiếm nhanh (`/`) + UserMenu + Quản trị (admin) hoặc icon đăng nhập quản trị.
  * - Mobile (<769px): thanh mỏng dính đỉnh (sticky), tự ẩn khi cuộn xuống và
  *   hiện lại khi cuộn lên; có nút Tìm kiếm (+ Quản trị nếu là admin). Điều hướng
  *   chính nằm ở BottomTabBar.
@@ -16,6 +17,8 @@ import UserMenu from './UserMenu'
 export default function SiteHeader() {
   const isAdmin = localStorage.getItem('userRole') === 'admin'
   const hidden = useHideOnScroll()
+  const { hasUnseen } = useUnseenUpdates()
+  const [scrolled, setScrolled] = useState(false)
   const navigate = useNavigate()
   const { pathname } = useLocation()
 
@@ -25,6 +28,14 @@ export default function SiteHeader() {
     root.classList.toggle('hd-header-hidden', hidden)
     return () => root.classList.remove('hd-header-hidden')
   }, [hidden])
+
+  // Tạo độ sâu (elevation + viền vàng mảnh) khi trang đã cuộn qua đỉnh.
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 8)
+    onScroll()
+    window.addEventListener('scroll', onScroll, { passive: true })
+    return () => window.removeEventListener('scroll', onScroll)
+  }, [])
 
   const navCls = ({ isActive }) => `site-header__navlink${isActive ? ' active' : ''}`
 
@@ -43,48 +54,69 @@ export default function SiteHeader() {
   }
 
   return (
-    <header className={`site-header${hidden ? ' is-hidden' : ''}`}>
+    <header className={`site-header${hidden ? ' is-hidden' : ''}${scrolled ? ' is-scrolled' : ''}`}>
       <div className="site-header__inner">
-        <Link to="/" className="site-header__logo">
-          <span className="site-header__logo-mark">
-            <BookOpen size={17} color="white" />
-          </span>
-          {/* Khoảng trắng tách "Hắc Đạo" và "Truyện" (trước đây dính thành "Hắc ĐạoTruyện"). */}
-          <span>Hắc Đạo{' '}<span style={{ color: 'var(--accent)' }}>Truyện</span></span>
+        <Link to="/" className="site-header__logo" aria-label="Hắc Đạo Truyện — Trang chủ">
+          <BrandLogo size={38} priority />
         </Link>
 
         <nav className="site-header__nav" aria-label="Điều hướng trang">
           <NavLink to="/" end className={navCls}>
-            <Home size={16} /> Trang chủ
+            <Home size={16} aria-hidden="true" /> Trang chủ
           </NavLink>
           <NavLink to="/cap-nhat" className={navCls}>
-            <Sparkles size={16} /> Mới cập nhật
+            <Sparkles size={16} aria-hidden="true" />
+            <span>Mới cập nhật</span>
+            {hasUnseen && <span className="site-header__live-dot" aria-label="Có chương mới" />}
           </NavLink>
           <NavLink to="/library" className={navCls}>
-            <Library size={16} /> Tủ truyện
+            <Library size={16} aria-hidden="true" /> Tủ truyện
           </NavLink>
           <NavLink to="/epub" className={navCls}>
-            <BookMarked size={16} /> Kho EPUB
+            <BookMarked size={16} aria-hidden="true" /> Kho EPUB
           </NavLink>
         </nav>
 
         {/* Mobile: nút hành động gọn bên phải */}
         <div className="site-header__mobile-actions">
-          <button type="button" className="site-header__icon-btn hd-press" onClick={openSearch} aria-label="Tìm kiếm truyện">
+          <button
+            type="button"
+            className="site-header__icon-btn hd-press"
+            onClick={openSearch}
+            aria-label="Tìm kiếm truyện"
+          >
             <Search size={20} aria-hidden="true" />
           </button>
           {isAdmin && (
-            <Link to="/admin" className="site-header__icon-btn hd-press" aria-label="Quản trị" style={{ color: 'var(--accent)' }}>
+            <Link
+              to="/admin"
+              className="site-header__icon-btn hd-press"
+              aria-label="Quản trị"
+              style={{ color: 'var(--accent)' }}
+            >
               <Shield size={19} aria-hidden="true" />
             </Link>
           )}
         </div>
 
         <div className="site-header__right">
+          <button
+            type="button"
+            className="site-header__search-trigger hd-press"
+            onClick={openSearch}
+            aria-label="Tìm kiếm truyện hoặc EPUB"
+            title="Tìm kiếm nhanh (phím /)"
+          >
+            <Search size={15} aria-hidden="true" />
+            <span>Tìm kiếm</span>
+            <kbd aria-hidden="true">/</kbd>
+          </button>
+
           <UserMenu />
+
           {isAdmin ? (
-            <Link to="/admin" className="site-header__navlink" style={{ color: 'var(--accent)' }}>
-              <Shield size={15} /> Quản trị
+            <Link to="/admin" className="site-header__navlink site-header__admin-pill">
+              <Shield size={15} aria-hidden="true" /> Quản trị
             </Link>
           ) : (
             // Khách không cần lối vào quản trị nổi bật: chỉ còn icon nhỏ, mờ —
