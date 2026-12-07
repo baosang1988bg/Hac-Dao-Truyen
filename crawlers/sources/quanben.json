@@ -1,0 +1,29 @@
+{
+  "id": "quanben",
+  "name": "全本小说 (quanben)",
+  "domains": ["quanben.io", "quanben5.com", "quanben-xiaoshuo.com"],
+  "fetcher": ["http", "playwright", "jina"],
+  "charset": "utf-8",
+  "min_interval": 1.5,
+  "priority": 24,
+  "book_id_regex": "/n/([^/]+)",
+  "catalog_url_template": "https://www.quanben.io/n/{book_id}/list.html",
+  "book_info": {
+    "title": ["h1", ".list2 h3", "meta[property='og:title']"],
+    "author": [".list2 p span", "meta[property='og:novel:author']"],
+    "cover": [".list2 img", "meta[property='og:image']"],
+    "genre": ["meta[property='og:novel:category']"],
+    "synopsis": [".description p", "meta[property='og:description']"]
+  },
+  "toc": {
+    "link_selectors": [".list3 li a", ".list a"],
+    "href_regex": "/\\d+\\.html$",
+    "reverse_dedupe": false
+  },
+  "chapter": {
+    "title": ["h1.headline", "h1"],
+    "content": ["#content", ".articlebody", ".content"],
+    "remove_selectors": ["script", "style", "iframe", "ins", ".ads"],
+    "noise_regex": ["(?i)全本小说|quanben"]
+  }
+}

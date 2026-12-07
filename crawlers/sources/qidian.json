@@ -1,0 +1,31 @@
+{
+  "id": "qidian",
+  "name": "起点中文网 (Qidian — chỉ chương miễn phí)",
+  "domains": ["qidian.com"],
+  "fetcher": ["jina", "playwright"],
+  "charset": "utf-8",
+  "min_interval": 2.5,
+  "priority": 40,
+  "book_id_regex": "/book/(\\d+)",
+  "catalog_url_template": "https://www.qidian.com/book/{book_id}/",
+  "book_info": {
+    "title": ["h1", ".book-info h1", "meta[property='og:title']"],
+    "author": [".writer", "a.writer", "meta[property='og:novel:author']"],
+    "cover": ["img[src*='qdbimg']", "meta[property='og:image']"],
+    "genre": [".tag", "meta[property='og:novel:category']"],
+    "synopsis": [".book-intro", ".intro", "meta[property='og:description']"]
+  },
+  "toc": {
+    "api_type": "qidian",
+    "link_selectors": [".volume a", ".catalog a", "a[href*='/chapter/']"],
+    "href_regex": "/chapter/\\d+/\\d+",
+    "reverse_dedupe": false
+  },
+  "chapter": {
+    "title": ["h1", ".j_chapterName", ".title"],
+    "content": [".read-content", ".content", "#content"],
+    "remove_selectors": ["script", "style", "iframe", "ins", ".review-count"],
+    "noise_regex": ["(?i)起点中文网.*"]
+  },
+  "notes": "Chỉ lấy metadata và chương miễn phí công khai qua majax/book/category; không vượt VIP."
+}

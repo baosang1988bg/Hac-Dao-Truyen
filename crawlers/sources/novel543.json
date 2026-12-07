@@ -1,0 +1,31 @@
+{
+  "id": "novel543",
+  "name": "Novel543",
+  "domains": ["novel543.com"],
+  "fetcher": ["http", "playwright", "jina"],
+  "charset": "utf-8",
+  "min_interval": 2.0,
+  "priority": 12,
+  "book_id_regex": "^/(\\d+)/",
+  "catalog_url_template": "https://www.novel543.com/{book_id}/dir",
+  "book_info": {
+    "title": ["h1", ".book-name", "meta[property='og:title']"],
+    "author": [".writer", ".author", "meta[property='og:novel:author']"],
+    "cover": ["meta[property='og:image']", "img[src*='cover']"],
+    "genre": [".tag", "meta[property='og:novel:category']"],
+    "synopsis": [".intro", "meta[property='og:description']"]
+  },
+  "toc": {
+    "link_selectors": [".catalog a", ".all a", "a[href*='.html']"],
+    "href_regex": "^/\\d+/[^/]+_\\d+\\.html$",
+    "reverse_dedupe": true
+  },
+  "chapter": {
+    "title": ["h1", ".title"],
+    "content": ["#content", ".content"],
+    "remove_selectors": ["script", "style", "iframe", "ins", ".ads", ".gadBlock"],
+    "paginated_url_mode": "suffix_underscore",
+    "noise_regex": ["(?i)novel543", "(?i)溫馨提示.*"]
+  },
+  "notes": "Chương trên novel543 thường phân trang dạng _2.html, _3.html."
+}

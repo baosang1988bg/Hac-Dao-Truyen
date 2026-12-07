@@ -1,0 +1,31 @@
+{
+  "id": "ixdzs8",
+  "name": "爱下电子书 (ixdzs8)",
+  "domains": ["ixdzs8.com", "ixdzs.com", "ixdzs.tw"],
+  "fetcher": ["http", "playwright", "jina"],
+  "charset": "utf-8",
+  "min_interval": 1.5,
+  "priority": 14,
+  "book_id_regex": "/(?:read|book)/(\\d+)",
+  "catalog_url_template": "https://ixdzs8.com/read/{book_id}/",
+  "book_info": {
+    "title": ["h1", ".n-text h1", "meta[property='og:novel:book_name']", "meta[property='og:title']"],
+    "author": [".n-text a[href*='author']", "meta[property='og:novel:author']", ".author"],
+    "cover": [".n-img img", "meta[property='og:image']"],
+    "genre": ["meta[property='og:novel:category']", ".sort"],
+    "synopsis": [".p-intro", "#intro", "meta[property='og:description']"]
+  },
+  "toc": {
+    "api_type": "ixdzs8",
+    "link_selectors": [".u-chapter li a", "a[href*='/read/']"],
+    "href_regex": "/read/\\d+/p\\d+\\.html",
+    "reverse_dedupe": false
+  },
+  "chapter": {
+    "title": ["h1", ".read-title", ".title"],
+    "content": ["article", ".content", "#content", ".read-content", ".text-content"],
+    "remove_selectors": ["script", "style", "iframe", "ins", ".abg", ".ad"],
+    "noise_regex": ["(?i)爱下电子书|ixdzs"]
+  },
+  "notes": "Hỗ trợ API POST /novel/clist/ lấy toàn bộ mục lục tức thì."
+}

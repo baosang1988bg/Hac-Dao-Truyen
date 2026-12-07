@@ -1,0 +1,29 @@
+{
+  "id": "xbanxia",
+  "name": "半夏小说 (xbanxia/banxia)",
+  "domains": ["xbanxia.com", "banxia.co", "banxia.cc"],
+  "fetcher": ["http", "playwright", "jina"],
+  "charset": "utf-8",
+  "min_interval": 1.5,
+  "priority": 20,
+  "book_id_regex": "/books/(\\d+)",
+  "catalog_url_template": "https://www.xbanxia.com/books/{book_id}.html",
+  "book_info": {
+    "title": [".book-describe h1", "h1", "meta[property='og:novel:book_name']"],
+    "author": [".book-describe p a", "meta[property='og:novel:author']"],
+    "cover": [".book-img img", "meta[property='og:image']"],
+    "genre": ["meta[property='og:novel:category']"],
+    "synopsis": [".describe-html", "meta[property='og:description']"]
+  },
+  "toc": {
+    "link_selectors": [".book-list ul li a", ".book-list a"],
+    "href_regex": "/books/\\d+/\\d+\\.html",
+    "reverse_dedupe": false
+  },
+  "chapter": {
+    "title": ["#nr_title", "h1"],
+    "content": ["#nr1", "#nr", ".content"],
+    "remove_selectors": ["script", "style", "iframe", "ins", ".ad"],
+    "noise_regex": ["(?i)半夏小说|xbanxia|banxia"]
+  }
+}

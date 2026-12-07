@@ -46,8 +46,38 @@ _CHAPTER_LINK_RE = re.compile(r'\[第(\d+)章\s*([^\]]+)\]\((https?://[^\s\)]+)'
 
 
 def fetch_latest_chapters(reader_url: str):
-    """Lấy danh sách chương mới nhất từ 1 URL (đã qua Jina Reader để vượt
-    chặn bot). Trả list [{number, original_title, raw_title, url}]."""
+    """Lấy danh sách chương mới nhất từ URL nguồn.
+    - Nếu URL đi qua Jina Reader (`r.jina.ai/...`) → giữ nguyên parser markdown cũ (tương thích novel543).
+    - Nếu là URL nguồn trực tiếp của BẤT KỲ site Trung nào → dùng NovelScraper (UniversalFetcher + RuleEngine + AutoExtractor).
+    Trả list [{number, original_title, raw_title, url}]."""
+    if not reader_url.startswith("https://r.jina.ai/") and not reader_url.startswith("http://r.jina.ai/"):
+        import asyncio
+        from scraper import NovelScraper
+
+        async def _scrape_direct():
+            scraper = NovelScraper()
+            try:
+                return await scraper.fetch_novel_metadata(reader_url)
+            finally:
+                await scraper.close()
+
+        print(f"🔍 Đang truy cập trang nguồn đa trang (Universal Crawler): {reader_url}...")
+        meta = asyncio.run(_scrape_direct())
+        if not meta or not meta.get("chapters"):
+            raise ValueError(f"Không trích xuất được danh sách chương từ {reader_url}")
+        chapters = []
+        for ch in meta["chapters"]:
+            num = int(ch.get("number") or 0)
+            raw_title = (ch.get("title") or "").strip()
+            clean_raw = re.sub(r"^第\s*\d+\s*章\s*", "", raw_title).strip() or raw_title
+            chapters.append({
+                "number": num,
+                "original_title": raw_title or f"第{num}章",
+                "raw_title": clean_raw,
+                "url": ch["url"],
+            })
+        return chapters
+
     print(f"🔍 Đang truy cập trang nguồn qua Jina Reader: {reader_url}...")
     jina_key = os.environ.get("JINA_API_KEY") or os.environ.get("JINA_READER_KEY")
     headers = {

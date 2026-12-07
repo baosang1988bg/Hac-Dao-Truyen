@@ -1,0 +1,29 @@
+{
+  "id": "shuhaige",
+  "name": "书海阁 (shuhaige)",
+  "domains": ["shuhaige.net", "shuhaige.com"],
+  "fetcher": ["http", "playwright", "jina"],
+  "charset": "utf-8",
+  "min_interval": 1.5,
+  "priority": 26,
+  "book_id_regex": "/(?:shu_)?(\\d+)",
+  "book_info": {
+    "title": ["#info h1", "h1", "meta[property='og:novel:book_name']"],
+    "author": ["meta[property='og:novel:author']", "#info p"],
+    "cover": ["#fmimg img", "meta[property='og:image']"],
+    "genre": ["meta[property='og:novel:category']"],
+    "synopsis": ["#intro", "meta[property='og:description']"]
+  },
+  "toc": {
+    "link_selectors": ["#list dl dd a", ".listmain dd a"],
+    "href_regex": "/\\d+\\.html$",
+    "reverse_dedupe": true
+  },
+  "chapter": {
+    "title": [".bookname h1", "h1"],
+    "content": ["#content", ".showtxt"],
+    "remove_selectors": ["script", "style", "iframe", "ins", ".ad"],
+    "paginated_url_mode": "suffix_underscore",
+    "noise_regex": ["(?i)书海阁|shuhaige", "(?i)本章未完.*点击下一页"]
+  }
+}

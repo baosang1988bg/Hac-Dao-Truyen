@@ -19,6 +19,7 @@ from bs4 import BeautifulSoup
 from fastapi import HTTPException
 from chapter_utils import extract_chapter_number_from_text
 from config import USER_AGENT, HEADLESS, SITE_SELECTORS
+from crawlers import RuleEngine, UniversalFetcher, extract_chapter_auto, extract_toc_auto
 from security_utils import validate_source_url
 
 # Các site dùng encoding GBK/GB2312 thay vì UTF-8
@@ -168,7 +169,7 @@ def _clean_jina_title(raw_title: str) -> str:
 
 
 class NovelScraper:
-    def __init__(self, rate_limiter: "HostRateLimiter | None" = None):
+    def __init__(self, rate_limiter: "HostRateLimiter | None" = None, rule_engine: "RuleEngine | None" = None):
         self.user_agent = USER_AGENT
         self.headless = HEADLESS
         self._playwright = None
@@ -179,6 +180,13 @@ class NovelScraper:
         # từ ngoài (vd. chia sẻ 1 limiter giữa nhiều NovelScraper trong cùng
         # 1 phiên pipeline) — mặc định tạo mới riêng cho mỗi instance.
         self._rate_limiter = rate_limiter or HostRateLimiter()
+        self._rule_engine = rule_engine or RuleEngine()
+        self._fetcher = UniversalFetcher(
+            rate_limiter=self._rate_limiter,
+            user_agent=self.user_agent,
+            url_validator=lambda u: validate_source_url(u),
+        )
+        self.last_fetch_meta: dict = {}
 
     # ── Helpers ──────────────────────────────────────────────────────────────
 
@@ -438,7 +446,8 @@ class NovelScraper:
             )
 
     async def close(self):
-        """Đóng Playwright khi hoàn thành."""
+        """Đóng HTTP client và Playwright khi hoàn thành."""
+        await self._fetcher.close()
         if self._context:
             await self._context.close()
             self._context = None
@@ -509,34 +518,65 @@ class NovelScraper:
 
     async def fetch_html(self, url: str) -> str | None:
         """
-        Fetch HTML dùng Playwright (tái sử dụng browser context).
-        - Dùng Windows Chrome UA (Mac UA bị một số site filter là bot)
-        - Luôn include Referer và Accept-Language để trông giống user thật
-        - Fallback: nếu content không tìm được, chờ thêm 3s và thử lại
+        Tải HTML đa tầng qua UniversalFetcher:
+        1. HTTP async (`httpx`) + tự nhận diện bảng mã (UTF-8 / GB18030 / Big5) — ~0.3-0.8s/trang
+        2. Escalate sang Playwright nếu trang cần JS hoặc HTTP bị chặn
+        3. Fallback Jina Reader nếu host từ chối truy cập trực tiếp
         """
-        is_gbk = self._is_gbk_site(url)
+        if not await self._is_url_safe(url):
+            return None
+
+        rule = self._rule_engine.get_rule(url)
+        charset_hint = rule.charset if rule else ("gb18030" if self._is_gbk_site(url) else "auto")
+        fetcher_chain = list(rule.fetcher) if rule else ["http", "playwright", "jina"]
+        is_chapter_page = any(k in url for k in ["/txt/", "read", "chapter"])
+
+        def _has_usable_content(html: str) -> bool:
+            if not html or self._detect_block(html, 200, url):
+                return False
+            if not is_chapter_page:
+                return True
+            parsed = self._rule_engine.parse_chapter(html, url, rule=rule)
+            return len((parsed.get("content") or "").strip()) >= 40
+
+        result = await self._fetcher.fetch(
+            url,
+            fetcher_chain=fetcher_chain,
+            charset_hint=charset_hint,
+            playwright_fn=self._fetch_via_playwright,
+            jina_fn=self._fetch_via_jina,
+            content_validator=_has_usable_content,
+        )
+        self.last_fetch_meta = {
+            "url": result.final_url or url,
+            "fetcher_used": result.fetcher_used,
+            "charset": result.charset,
+            "status_code": result.status_code,
+            "elapsed_ms": result.elapsed_ms,
+            "rule_id": rule.id if rule else "auto",
+            "blocked": result.blocked,
+            "error": result.error,
+        }
+        return result.html if result.ok else None
+
+    async def _fetch_via_playwright(self, url: str) -> str | None:
+        """
+        Fetch HTML dùng Playwright (tái sử dụng browser context).
+        - Dùng cho site render JS hoặc khi HTTP tĩnh chưa đủ nội dung.
+        """
         parsed = urlparse(url)
         if not self._context:
             await self.start()
 
-        # Chặn SSRF trước khi mở page: scheme lạ / credentials trong URL /
-        # IP literal nội bộ / domain resolve về IP nội bộ (DNS rebinding).
         if not await self._is_url_safe(url):
             return None
 
-        # Rate limit theo host (không phải theo domain đích 1 truyện — 2
-        # truyện cùng lấy từ 1 host vẫn dùng chung ngân sách request của host
-        # đó) + circuit breaker: nếu host đã lỗi liên tiếp quá ngưỡng, dừng
-        # hẳn (không gọi mạng) thay vì tiếp tục thử lại vô hạn.
         try:
             await self._rate_limiter.wait(url)
         except ScraperBlockedError as exc:
-            # Host đã chặn truy cập trực tiếp → KHÔNG gọi thẳng nữa, nhưng vẫn
-            # lấy được nội dung qua Jina Reader (host khác). Trước đây trả None
-            # khiến novel543 (luôn 403 trực tiếp) hỏng sau 5 trang liên tiếp
-            # dù Jina vẫn đọc được bình thường.
+            # Trả None để UniversalFetcher leo thang sạch đúng 1 lần sang bước Jina
             print(f"[!] {exc} — chuyển sang Jina Reader")
-            return await self._fetch_via_jina(url)
+            return None
 
         origin = f"{parsed.scheme}://{parsed.netloc}"
         page = await self._context.new_page()
@@ -627,11 +667,19 @@ class NovelScraper:
     def parse_content(self, html: str, url: str = "") -> tuple[str, str, str | None, str | None]:
         """
         Parse nội dung chương và link điều hướng từ HTML.
+        Ưu tiên RuleEngine (JSON rules) → SITE_SELECTORS cũ → AutoExtractor (CJK density).
 
         Trả về: (title, content, prev_url, next_url)
         """
         if not html:
             return None, None, None, None
+
+        rule = self._rule_engine.get_rule(url)
+        if rule is not None:
+            parsed = self._rule_engine.parse_chapter(html, url, rule=rule)
+            if parsed.get("content"):
+                next_target = parsed.get("next_url") or parsed.get("next_page_url")
+                return parsed["title"], parsed["content"], parsed.get("prev_url"), next_target
 
         soup = BeautifulSoup(html, "html.parser")
         selectors = self._get_selectors(url)
@@ -655,7 +703,7 @@ class NovelScraper:
             # Lọc các dòng quảng cáo / watermark phổ biến
             content = self._clean_content(content)
         else:
-            content = "Could not find chapter content."
+            content = ""
 
         # ── Navigation ──
         prev_link = selectors["prev"](soup)
@@ -663,6 +711,18 @@ class NovelScraper:
 
         prev_url = self._resolve_url(prev_link.get("href") if prev_link else None, url)
         next_url = self._resolve_url(next_link.get("href") if next_link else None, url)
+
+        # Fallback thông minh sang AutoExtractor cho mọi site lạ không khớp selector cứng
+        if len(content.strip()) < 40:
+            auto = extract_chapter_auto(html, url)
+            if auto.get("content"):
+                return (
+                    title if title != "Untitled Chapter" else auto["title"],
+                    auto["content"],
+                    prev_url or auto.get("prev_url"),
+                    next_url or auto.get("next_url") or auto.get("next_page_url"),
+                )
+            content = "Could not find chapter content."
 
         return title, content, prev_url, next_url
 
@@ -837,6 +897,43 @@ class NovelScraper:
         # URL để catalog luôn bắt đầu từ mục 1 và resume đúng vị trí.
         if novel543_book_id:
             chapters.sort(key=lambda chapter: (chapter["number"], chapter["url"]))
+        else:
+            # Với các site khác (có Rule JSON hoặc trang lạ), dùng RuleEngine + AutoExtractor
+            # để lọc nhiễu, bỏ khối "Chương mới nhất" bị lặp và gom cụm link chương chính xác hơn.
+            rule = self._rule_engine.get_rule(url)
+            parsed_toc = self._rule_engine.parse_book_and_toc(html, url, rule=rule)
+            for field_name in ("title", "original_title", "author", "cover_url", "synopsis"):
+                if not meta.get(field_name) and parsed_toc.get(field_name):
+                    meta[field_name] = parsed_toc[field_name]
+            if parsed_toc.get("genre") and meta["genre"] == "Tiên Hiệp, Hệ Thống":
+                meta["genre"] = parsed_toc["genre"]
+            if parsed_toc.get("chapters"):
+                chapters = list(parsed_toc["chapters"])
+                # Hỗ trợ mục lục phân trang nhiều trang (nếu rule hoặc AutoExtractor phát hiện next_toc_url)
+                max_toc_pages = rule.toc.max_toc_pages if rule else 10
+                next_toc = parsed_toc.get("next_toc_url")
+                visited_toc = {url}
+                seen_ch_urls = {c["url"] for c in chapters}
+                page_count = 1
+                while next_toc and next_toc not in visited_toc and page_count < max_toc_pages:
+                    visited_toc.add(next_toc)
+                    next_html = await self.fetch_html(next_toc)
+                    if not next_html:
+                        break
+                    next_parsed = self._rule_engine.parse_book_and_toc(next_html, next_toc, rule=rule)
+                    added = 0
+                    for ch in next_parsed.get("chapters") or []:
+                        if ch["url"] not in seen_ch_urls:
+                            seen_ch_urls.add(ch["url"])
+                            chapters.append(ch)
+                            added += 1
+                    if added == 0:
+                        break
+                    next_toc = next_parsed.get("next_toc_url")
+                    page_count += 1
+            elif not chapters:
+                auto_toc = extract_toc_auto(html, url)
+                chapters = auto_toc.get("chapters") or []
 
         meta["chapters"] = chapters
         meta["scraped_chapter_count"] = len(chapters)
@@ -844,6 +941,7 @@ class NovelScraper:
             reported_counts + [len(chapters)],
             default=len(chapters),
         )
+        meta["rule_id"] = (self._rule_engine.get_rule(url).id if self._rule_engine.get_rule(url) else "auto")
 
         specialized = await self.fetch_novel_catalog(url)
         if specialized:
