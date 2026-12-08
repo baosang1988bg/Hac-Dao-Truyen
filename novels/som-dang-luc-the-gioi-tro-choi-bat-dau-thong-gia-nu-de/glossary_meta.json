@@ -1,5 +1,5 @@
 {
-  "revision": 611,
+  "revision": 617,
   "conflicts": [
     {
       "term": "坤鼎",
@@ -77,6 +77,20 @@
       "suggested_value": "Đại quân hài cốt",
       "revision_seen": 590,
       "ts": "2026-12-05T23:11:18"
+    },
+    {
+      "term": "聂宁",
+      "current_value": "Nhiếp Ninh",
+      "suggested_value": "Ninh Ninh",
+      "revision_seen": 613,
+      "ts": "2026-12-08T05:40:49"
+    },
+    {
+      "term": "楚幽桓",
+      "current_value": "Sở U Hàn",
+      "suggested_value": "Sở U Hân",
+      "revision_seen": 613,
+      "ts": "2026-12-08T05:43:02"
     }
   ]
 }
