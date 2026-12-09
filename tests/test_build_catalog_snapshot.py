@@ -140,3 +140,19 @@ def test_snapshot_has_tags_field():
     index, _ = cat.build_snapshot(novels, {}, NOW)
     row = dict(zip(index["fields"], index["rows"][0]))
     assert row["tags"] == "Hệ Thống, Vô Sỉ"
+
+
+def test_manifest_counts_clean_sitemap_authors():
+    novels = [
+        {"slug": "a1", "title": "A1", "author": "Thần Đông"},
+        {"slug": "a2", "title": "A2", "author": "thần đông"},
+        {"slug": "a3", "title": "A3", "author": "Nhĩ Căn"},
+        {"slug": "a4", "title": "A4", "author": "Nhĩ Căn"},
+        {"slug": "a5", "title": "A5", "author": "Chỉ Một Truyện"},
+        {"slug": "a6", "title": "A6", "author": "Không rõ"},
+        {"slug": "a7", "title": "A7", "author": "Không rõ"},
+        {"slug": "a8", "title": "A8", "author": "Unknown"},
+        {"slug": "a9", "title": "A9", "author": "Unknown"},
+    ]
+    _, manifest = cat.build_snapshot(novels, {}, NOW)
+    assert manifest["total_authors"] == 2

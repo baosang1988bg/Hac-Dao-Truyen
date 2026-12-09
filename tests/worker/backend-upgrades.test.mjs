@@ -355,8 +355,10 @@ test('robots.txt + sitemap.xml', async t => {
   const xml = await sm.text();
   assert.match(xml, /<loc>https:\/\/hacdaotruyen\.com\/<\/loc>/);
   assert.match(xml, /<loc>https:\/\/hacdaotruyen\.com\/epub<\/loc>/);
-  assert.match(xml, /<loc>https:\/\/hacdaotruyen\.com\/library<\/loc>/);
   assert.match(xml, /<loc>https:\/\/hacdaotruyen\.com\/cap-nhat<\/loc>/);
+  assert.match(xml, /<loc>https:\/\/hacdaotruyen\.com\/cho-dich<\/loc>/);
+  assert.match(xml, /<loc>https:\/\/hacdaotruyen\.com\/chinh-sach-bao-mat<\/loc>/);
+  assert.doesNotMatch(xml, /<loc>https:\/\/hacdaotruyen\.com\/library<\/loc>/, '/library đã bị Disallow trong robots.txt nên không vào sitemap');
   assert.match(xml, /<loc>https:\/\/hacdaotruyen\.com\/novel\/tu-c<\/loc><lastmod>2026-10-03<\/lastmod>/);
   assert.doesNotMatch(xml, /an-f/, 'truyện bị gỡ không vào sitemap');
   // updated_at DESC: tu-c (10-03) trước tien-b (10-02) trước tu-a (10-01)

@@ -1,6 +1,6 @@
 import PropTypes from 'prop-types'
 import { useEffect, useState, useCallback, useRef } from 'react'
-import { useLocation, Link } from 'react-router-dom'
+import { useLocation, useNavigate, Link } from 'react-router-dom'
 import {
   Search, SearchX, BookMarked, Star, Eye, BookOpen, SlidersHorizontal,
   X, Clock, AlignLeft, LayoutGrid, List, Hash,
@@ -11,9 +11,10 @@ import { fmtNumber } from '../utils/format'
 import { extractNovels } from '../utils/novelsApi'
 import { cachedGet, peekCache, getPublicCatalog } from '../utils/apiCache'
 import { getPopularTags, getRefiningFacets } from '../utils/catalog'
-import { normalizeGenreList, partitionGenres, GENRES_URL, GENRES_TTL } from '../utils/genreLabels'
+import { normalizeGenreList, partitionGenres, genreSlugFromLabel, GENRES_URL, GENRES_TTL } from '../utils/genreLabels'
 import { withViewTransition } from '../utils/motion'
 import { trackEvent, trackEventDebounced, trackSearch } from '../utils/analytics'
+import useDocumentTitle from '../hooks/useDocumentTitle'
 import '../styles/library-epub.css'
 
 // 12 truyện mỗi lần tải: mỗi thẻ kéo thêm 1 ảnh bìa (đa số đi qua Worker
@@ -90,8 +91,9 @@ function buildFilterSearch({ q, sort, genre, tag, status, minChapters, contentMo
  * chế độ Lưới/Danh sách và đồng bộ toàn bộ bộ lọc lên URL query.
  * URL: /epub
  */
-export default function EpubCatalogPage() {
+export default function EpubCatalogPage({ lockedGenre = '' }) {
   const location = useLocation()
+  const navigate = useNavigate()
   const init = parseFiltersFromSearch(location.search)
 
   const [novels, setNovels]       = useState([])
@@ -106,7 +108,7 @@ export default function EpubCatalogPage() {
   // Filter state
   const [q, setQ]                   = useState(init.q)
   const [sort, setSort]             = useState(init.sort)
-  const [genre, setGenre]           = useState(init.genre)
+  const [genre, setGenre]           = useState(() => lockedGenre || init.genre)
   const [tag, setTag]               = useState(init.tag)
   const [status, setStatus]         = useState(init.status)
   const [minChapters, setMinChapters] = useState(init.minChapters)
@@ -116,8 +118,24 @@ export default function EpubCatalogPage() {
   const [showFilter, setShowFilter] = useState(false)
   const [genreGroup, setGenreGroup] = useState('all')
 
+  useDocumentTitle(
+    lockedGenre && genre === lockedGenre
+      ? `Truyện ${lockedGenre} Hay Nhất`
+      : (genre
+        ? `Truyện ${genre} – Kho truyện`
+        : (tag ? `#${tag} – Kho truyện` : 'Kho truyện & Lọc truyện EPUB'))
+  )
+
   const debounceRef = useRef(null)
   const lastWrittenSearchRef = useRef(location.search)
+  const prevLockedGenreRef = useRef(lockedGenre)
+
+  // Khi chuyển giữa các route /the-loai/:slug hoặc về /epub → đồng bộ thể loại theo route mới.
+  useEffect(() => {
+    if (prevLockedGenreRef.current === lockedGenre) return
+    prevLockedGenreRef.current = lockedGenre
+    setGenre(lockedGenre || parseFiltersFromSearch(location.search).genre)
+  }, [lockedGenre, location.search])
 
   // Khi điều hướng từ trang khác (vd bấm #tag hoặc badge thể loại ở NovelPage) → cập nhật state theo URL mới.
   useEffect(() => {
@@ -126,27 +144,41 @@ export default function EpubCatalogPage() {
     const next = parseFiltersFromSearch(location.search)
     setQ(next.q)
     setSort(next.sort)
-    setGenre(next.genre)
+    setGenre(lockedGenre || next.genre)
     setTag(next.tag)
     setStatus(next.status)
     setMinChapters(next.minChapters)
     setContentMode(next.contentMode)
     setHasEpub(next.hasEpub)
     setViewMode(next.view)
-  }, [location.search])
+  }, [location.search, lockedGenre])
 
   // Đồng bộ bộ lọc lên URL query (replaceState: không tạo trang lịch sử mới & không bắn lại page_view).
+  // Khi đang ở /the-loai/:slug: giữ URL sạch nếu đúng thể loại đó; nếu người dùng đổi sang
+  // thể loại khác hoặc xóa lọc thì điều hướng sang /the-loai/<slug mới> hoặc /epub tương ứng.
   useEffect(() => {
     if (typeof window === 'undefined') return undefined
-    const nextSearch = buildFilterSearch({ q, sort, genre, tag, status, minChapters, contentMode, hasEpub, view: viewMode })
     const apply = () => {
+      if (lockedGenre && genre !== lockedGenre) {
+        const nextSlug = genre ? genreSlugFromLabel(genre) : ''
+        const nextPath = nextSlug ? `/the-loai/${nextSlug}` : '/epub'
+        const nextSearch = buildFilterSearch({
+          q, sort, genre: nextSlug ? '' : genre, tag, status, minChapters, contentMode, hasEpub, view: viewMode,
+        })
+        lastWrittenSearchRef.current = nextSearch
+        navigate(`${nextPath}${nextSearch}`, { replace: true })
+        return
+      }
+      const nextSearch = buildFilterSearch({
+        q, sort, genre: lockedGenre ? '' : genre, tag, status, minChapters, contentMode, hasEpub, view: viewMode,
+      })
       if (window.location.search === nextSearch) return
       lastWrittenSearchRef.current = nextSearch
       window.history.replaceState(window.history.state, '', `${window.location.pathname}${nextSearch}${window.location.hash}`)
     }
     const handle = setTimeout(apply, q.trim() ? SEARCH_DEBOUNCE_MS : 0)
     return () => clearTimeout(handle)
-  }, [q, sort, genre, tag, status, minChapters, contentMode, hasEpub, viewMode])
+  }, [q, sort, genre, tag, status, minChapters, contentMode, hasEpub, viewMode, lockedGenre, navigate])
 
   // Load genres — dùng chung cache với GenreChips trang chủ; đã lọc sạch nhãn nhiễu.
   useEffect(() => {
@@ -649,6 +681,9 @@ export default function EpubCatalogPage() {
       )}
     </div>
   )
+}
+EpubCatalogPage.propTypes = {
+  lockedGenre: PropTypes.string,
 }
 
 // ── Helpers ───────────────────────────────────────────────────────────────────

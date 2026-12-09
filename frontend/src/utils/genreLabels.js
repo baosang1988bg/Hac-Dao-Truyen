@@ -202,4 +202,43 @@ export function partitionGenres(genres) {
   return { webnovel, book }
 }
 
+/**
+ * 16 thể loại cốt lõi có trang đích SEO riêng (/the-loai/:slug).
+ * Đồng bộ 1-1 với SEO_GENRES trong src/index.js.
+ */
+export const SEO_GENRE_SLUGS = {
+  'tien-hiep': 'Tiên Hiệp',
+  'huyen-huyen': 'Huyền Huyễn',
+  'do-thi': 'Đô Thị',
+  'kiem-hiep': 'Kiếm Hiệp',
+  'vo-hiep': 'Võ Hiệp',
+  'ngon-tinh': 'Ngôn Tình',
+  'khoa-huyen': 'Khoa Huyễn',
+  'vong-du': 'Võng Du',
+  'lich-su': 'Lịch Sử',
+  'quan-su': 'Quân Sự',
+  'huyen-nghi': 'Huyền Nghi',
+  'linh-di': 'Linh Dị',
+  'ky-huyen': 'Kỳ Huyễn',
+  'tu-tien': 'Tu Tiên',
+  'trinh-tham': 'Trinh Thám',
+  'van-hoc': 'Văn Học',
+}
+
+const LABEL_TO_SEO_SLUG = new Map(
+  Object.entries(SEO_GENRE_SLUGS).map(([slug, label]) => [label.toLocaleLowerCase('vi'), slug])
+)
+
+/** /the-loai/:slug → nhãn thể loại tiếng Việt ('' nếu slug không hợp lệ). */
+export function genreLabelFromSlug(slug) {
+  const key = String(slug || '').trim().toLowerCase()
+  return Object.prototype.hasOwnProperty.call(SEO_GENRE_SLUGS, key) ? SEO_GENRE_SLUGS[key] : ''
+}
+
+/** Nhãn thể loại tiếng Việt → slug SEO ('' nếu không thuộc danh sách trang đích). */
+export function genreSlugFromLabel(label) {
+  const key = String(label || '').trim().toLocaleLowerCase('vi')
+  return LABEL_TO_SEO_SLUG.get(key) || ''
+}
+
 export default genreLabel

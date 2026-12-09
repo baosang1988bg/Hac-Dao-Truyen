@@ -8,6 +8,9 @@ import { BrandMark } from '../../components/BrandLogo'
  * đồng thời cung cấp thẻ <h1> ngữ nghĩa cho trang chủ và lối vào nhanh các kho truyện.
  */
 export default function HomeBanner() {
+  // fetchpriority viết thường: React 18 báo console.error với prop camelCase `fetchPriority`
+  // (tương tự NovelCover.jsx), khiến tests/browser/smoke.py đánh rớt CI.
+  const priorityAttrs = { fetchpriority: 'high' }
   return (
     <section className="hp-brand-banner hp-enter" aria-label="Giới thiệu Hắc Đạo Truyện">
       <img
@@ -18,7 +21,7 @@ export default function HomeBanner() {
         width="1600"
         height="520"
         decoding="async"
-        fetchPriority="high"
+        {...priorityAttrs}
       />
       <div className="hp-brand-banner__scrim" aria-hidden="true" />
       <div className="hp-brand-banner__inner">

@@ -13,6 +13,9 @@
     "test:worker": "node --test tests/worker/*.test.mjs",
     "test:frontend": "node --test frontend/tests/*.test.mjs",
     "test:e2e:web-research": "python tests/browser/e2e_web_research.py",
+    "preflight": "python3 tools/preflight_check.py",
+    "preflight:all": "python3 tools/preflight_check.py --all",
+    "hooks:install": "git config core.hooksPath .githooks",
     "check:version": "node tools/check_live_version.mjs"
   },
   "repository": {

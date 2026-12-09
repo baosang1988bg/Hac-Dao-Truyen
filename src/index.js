@@ -39,7 +39,7 @@ export default {
     if (url.pathname === '/sitemap.xml' && (request.method === 'GET' || request.method === 'HEAD')) {
       return sitemapResponse(request, url, env, ctx);
     }
-    const sitemapShardMatch = url.pathname.match(/^\/sitemaps\/(static|novels-(\d+))\.xml$/);
+    const sitemapShardMatch = url.pathname.match(/^\/sitemaps\/(static|(?:novels|authors)-(\d+))\.xml$/);
     if (sitemapShardMatch && (request.method === 'GET' || request.method === 'HEAD')) {
       return sitemapShardResponse(request, url, env, ctx, sitemapShardMatch[1], sitemapShardMatch[2]);
     }
@@ -66,7 +66,7 @@ export default {
       }
       // Chỉ rewrite SEO khi chắc chắn đang cầm trang HTML 200.
       const isHtml200 = indexRes.status === 200 && (indexRes.headers.get('Content-Type') || '').includes('text/html');
-      const seoRes = isHtml200 ? await injectNovelSeo(indexRes, url, env) : indexRes;
+      const seoRes = isHtml200 ? await injectPageSeo(indexRes, url, env) : indexRes;
       return withStaticCacheHeaders(seoRes, url.pathname, true);
     }
     return withStaticCacheHeaders(assetRes, url.pathname, false);
@@ -146,6 +146,65 @@ function toLastmod(value) {
 
 const SITEMAP_MAX_NOVELS = 5000;
 const SITEMAP_TTL = 86400;
+const SITEMAP_MIN_AUTHOR_NOVELS = 2;
+
+// Danh sách tên tác giả nhiễu cần bỏ khỏi sitemap tác giả (đồng bộ với
+// tools/build_catalog_snapshot.py JUNK_AUTHORS).
+const SITEMAP_JUNK_AUTHORS = new Set([
+  '', 'không rõ', 'khong ro', 'đang cập nhật', 'dang cap nhat', 'unknown',
+  'n/a', 'na', '-', '—', 'none', 'null', 'sưu tầm', 'suu tam',
+  'nhiều tác giả', 'nhieu tac gia', 'khuyết danh', 'khuyet danh',
+  'vô danh', 'vo danh', 'chưa rõ', 'chua ro', 'admin',
+  'truyện dịch', 'truyen dich', 'truyện convert', 'truyen convert',
+]);
+
+// 16 thể loại cốt lõi có trang đích SEO riêng (/the-loai/:slug, 0 lượt đọc D1).
+// Đồng bộ nhãn tiếng Việt với frontend/src/utils/genreLabels.js (SEO_GENRE_SLUGS).
+const SEO_GENRES = {
+  'tien-hiep': 'Tiên Hiệp',
+  'huyen-huyen': 'Huyền Huyễn',
+  'do-thi': 'Đô Thị',
+  'kiem-hiep': 'Kiếm Hiệp',
+  'vo-hiep': 'Võ Hiệp',
+  'ngon-tinh': 'Ngôn Tình',
+  'khoa-huyen': 'Khoa Huyễn',
+  'vong-du': 'Võng Du',
+  'lich-su': 'Lịch Sử',
+  'quan-su': 'Quân Sự',
+  'huyen-nghi': 'Huyền Nghi',
+  'linh-di': 'Linh Dị',
+  'ky-huyen': 'Kỳ Huyễn',
+  'tu-tien': 'Tu Tiên',
+  'trinh-tham': 'Trinh Thám',
+  'van-hoc': 'Văn Học',
+};
+
+function extractSitemapAuthors(data, minNovels = SITEMAP_MIN_AUTHOR_NOVELS) {
+  const fields = Array.isArray(data?.fields) ? data.fields : [];
+  const rows = Array.isArray(data?.rows) ? data.rows : [];
+  const authorCol = fields.indexOf('author');
+  const updatedCol = fields.indexOf('updated_at');
+  if (authorCol < 0) return [];
+  const map = new Map();
+  for (const row of rows) {
+    const raw = String(row?.[authorCol] || '').replace(/\s+/g, ' ').trim();
+    if (raw.length < 2 || raw.length > 120) continue;
+    const key = raw.toLocaleLowerCase('vi');
+    if (SITEMAP_JUNK_AUTHORS.has(key)) continue;
+    const epoch = updatedCol >= 0 ? Number(row?.[updatedCol]) : 0;
+    const cleanEpoch = Number.isFinite(epoch) && epoch > 0 ? epoch : 0;
+    const prev = map.get(key);
+    if (prev) {
+      prev.count += 1;
+      if (cleanEpoch > prev.maxEpoch) prev.maxEpoch = cleanEpoch;
+    } else {
+      map.set(key, { name: raw, count: 1, maxEpoch: cleanEpoch });
+    }
+  }
+  return [...map.values()]
+    .filter(a => a.count >= minNovels)
+    .sort((a, b) => (b.count - a.count) || (b.maxEpoch - a.maxEpoch) || a.name.localeCompare(b.name, 'vi'));
+}
 
 // Rate limit lớp 'public' giống hệt handleApi (PUBLIC_RATE_LIMITER, fallback
 // Map in-memory 120/phút/IP; binding lỗi → vẫn dùng Map, không chặn cứng).
@@ -225,10 +284,13 @@ async function sitemapXml(url, env, ctx = null) {
   const totalNovels = Number(manifest?.stats?.total_novels) || Number(manifest?.total_novels) || 0;
   if (manifest && manifest.version && totalNovels > 0) {
     const shards = Math.max(1, Math.ceil(totalNovels / SITEMAP_MAX_NOVELS));
+    const totalAuthors = Number(manifest?.total_authors) || 0;
+    const authorShards = totalAuthors > 0 ? Math.max(1, Math.ceil(totalAuthors / SITEMAP_MAX_NOVELS)) : 0;
     const lastmod = toLastmod(manifest.generated_at || '');
     const locs = [
       `${origin}/sitemaps/static.xml`,
       ...Array.from({ length: shards }, (_, i) => `${origin}/sitemaps/novels-${i}.xml`),
+      ...Array.from({ length: authorShards }, (_, i) => `${origin}/sitemaps/authors-${i}.xml`),
     ];
     const body = '<?xml version="1.0" encoding="UTF-8"?>\n'
       + '<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
@@ -251,8 +313,8 @@ async function sitemapXml(url, env, ctx = null) {
     { loc: `${origin}/cap-nhat`, changefreq: 'daily' },
     { loc: `${origin}/epub`, changefreq: 'weekly' },
     { loc: `${origin}/cho-dich`, changefreq: 'daily' },
-    { loc: `${origin}/library`, changefreq: 'weekly' },
     { loc: `${origin}/chinh-sach-bao-mat`, changefreq: 'yearly' },
+    ...Object.keys(SEO_GENRES).map(slug => ({ loc: `${origin}/the-loai/${slug}`, changefreq: 'weekly' })),
   ];
   for (const row of results || []) {
     if (!row.slug || !SLUG_RE.test(row.slug)) continue;
@@ -313,6 +375,7 @@ async function sitemapShardResponse(request, url, env, ctx, shardName, pageStr) 
       { loc: `${origin}/epub`, changefreq: 'weekly' },
       { loc: `${origin}/cho-dich`, changefreq: 'daily' },
       { loc: `${origin}/chinh-sach-bao-mat`, changefreq: 'yearly' },
+      ...Object.keys(SEO_GENRES).map(slug => ({ loc: `${origin}/the-loai/${slug}`, changefreq: 'weekly' })),
     ]);
   } else {
     const pageIdx = parseInt(pageStr, 10);
@@ -324,24 +387,37 @@ async function sitemapShardResponse(request, url, env, ctx, shardName, pageStr) 
     if (!obj) return new Response('Not found', { status: 404, headers: { 'Cache-Control': 'no-store' } });
     let data;
     try { data = await obj.json(); } catch { return new Response('Not found', { status: 404 }); }
-    const fields = Array.isArray(data?.fields) ? data.fields : [];
-    const rows = Array.isArray(data?.rows) ? data.rows : [];
-    const slugCol = fields.indexOf('slug');
-    const updatedCol = fields.indexOf('updated_at');
     const start = pageIdx * SITEMAP_MAX_NOVELS;
-    if (slugCol < 0 || start >= rows.length) {
-      return new Response('Not found', { status: 404, headers: { 'Cache-Control': 'no-store' } });
+    if (shardName.startsWith('authors-')) {
+      const authors = extractSitemapAuthors(data);
+      if (start >= authors.length) {
+        return new Response('Not found', { status: 404, headers: { 'Cache-Control': 'no-store' } });
+      }
+      const slice = authors.slice(start, start + SITEMAP_MAX_NOVELS);
+      const entries = slice.map(a => ({
+        loc: `${origin}/tac-gia/${encodeURIComponent(a.name)}`,
+        lastmod: a.maxEpoch > 0 ? new Date(a.maxEpoch * 1000).toISOString().slice(0, 10) : '',
+      }));
+      fresh = buildUrlsetXml(entries);
+    } else {
+      const fields = Array.isArray(data?.fields) ? data.fields : [];
+      const rows = Array.isArray(data?.rows) ? data.rows : [];
+      const slugCol = fields.indexOf('slug');
+      const updatedCol = fields.indexOf('updated_at');
+      if (slugCol < 0 || start >= rows.length) {
+        return new Response('Not found', { status: 404, headers: { 'Cache-Control': 'no-store' } });
+      }
+      const slice = rows.slice(start, start + SITEMAP_MAX_NOVELS);
+      const entries = [];
+      for (const row of slice) {
+        const slug = String(row?.[slugCol] || '');
+        if (!slug || !SLUG_RE.test(slug)) continue;
+        const epoch = updatedCol >= 0 ? Number(row?.[updatedCol]) : 0;
+        const lastmod = Number.isFinite(epoch) && epoch > 0 ? new Date(epoch * 1000).toISOString().slice(0, 10) : '';
+        entries.push({ loc: `${origin}/novel/${slug}`, lastmod });
+      }
+      fresh = buildUrlsetXml(entries);
     }
-    const slice = rows.slice(start, start + SITEMAP_MAX_NOVELS);
-    const entries = [];
-    for (const row of slice) {
-      const slug = String(row?.[slugCol] || '');
-      if (!slug || !SLUG_RE.test(slug)) continue;
-      const epoch = updatedCol >= 0 ? Number(row?.[updatedCol]) : 0;
-      const lastmod = Number.isFinite(epoch) && epoch > 0 ? new Date(epoch * 1000).toISOString().slice(0, 10) : '';
-      entries.push({ loc: `${origin}/novel/${slug}`, lastmod });
-    }
-    fresh = buildUrlsetXml(entries);
   }
   if (cache && fresh.ok) {
     const put = cache.put(cacheKey, fresh.clone()).catch(() => {});
@@ -397,32 +473,334 @@ function chapterLabelFromParam(raw) {
 
 function buildNovelSsrHtml({ novel, slug, name, description, canonical, novelUrl, chapterParam, chapterLabel, image }) {
   const genres = novel.genre ? splitGenres(novel.genre).slice(0, 6) : [];
-  const author = novel.author ? String(novel.author).slice(0, 120) : '';
+  const author = novel.author ? String(novel.author).replace(/\s+/g, ' ').trim().slice(0, 120) : '';
   const orig = novel.original_title ? String(novel.original_title).slice(0, 200) : '';
+  const totalChapters = Number(novel.total_chapters) || 0;
+  const chapterNum = chapterParam ? Number(chapterParam) : 0;
   const ratingText = novel.rating_count > 0
     ? `${Math.round((novel.rating_sum / novel.rating_count) * 10) / 10}/5 (${novel.rating_count} đánh giá)`
     : '';
+  const authorHtml = author
+    ? (SITEMAP_JUNK_AUTHORS.has(author.toLocaleLowerCase('vi'))
+      ? `Tác giả: ${escapeHtmlAttr(author)}`
+      : `<a href="/tac-gia/${escapeHtmlAttr(encodeURIComponent(author))}">Tác giả: ${escapeHtmlAttr(author)}</a>`)
+    : '';
+  const metaLine = [
+    authorHtml,
+    genres.length ? `Thể loại: ${genres.map(escapeHtmlAttr).join(', ')}` : '',
+    totalChapters > 0 ? `Số chương: ${totalChapters}` : '',
+    ratingText ? `Đánh giá: ${escapeHtmlAttr(ratingText)}` : '',
+  ].filter(Boolean).join(' · ');
+  let navHtml;
+  if (chapterParam) {
+    const chLinks = [];
+    if (chapterNum > 1) {
+      chLinks.push(`<a href="${escapeHtmlAttr(`${novelUrl}/read/${chapterNum - 1}`)}">Chương trước (Chương ${chapterNum - 1})</a>`);
+    }
+    chLinks.push(`<a href="${escapeHtmlAttr(novelUrl)}">Về mục lục ${escapeHtmlAttr(name)}</a>`);
+    if (!totalChapters || chapterNum < totalChapters) {
+      chLinks.push(`<a href="${escapeHtmlAttr(`${novelUrl}/read/${chapterNum + 1}`)}">Chương sau (Chương ${chapterNum + 1})</a>`);
+    }
+    navHtml = `<nav aria-label="Điều hướng chương"><p>${chLinks.join(' · ')}</p></nav>`;
+  } else {
+    navHtml = `<p><a href="${escapeHtmlAttr(`${novelUrl}/read/1`)}">Đọc từ chương 1</a></p>`;
+  }
   const parts = [
     '<article class="hd-ssr">',
     `<nav aria-label="Breadcrumb"><a href="/">Trang chủ</a> › <a href="${escapeHtmlAttr(novelUrl)}">${escapeHtmlAttr(name)}</a>${chapterParam ? ` › <span>${escapeHtmlAttr(chapterLabel)}</span>` : ''}</nav>`,
     image ? `<img src="${escapeHtmlAttr(image)}" alt="${escapeHtmlAttr(name)}" />` : '',
     `<h1>${escapeHtmlAttr(chapterParam ? `${chapterLabel} — ${name}` : name)}</h1>`,
     orig ? `<p>${escapeHtmlAttr(orig)}</p>` : '',
-    author || genres.length || ratingText
-      ? `<p>${[author ? `Tác giả: ${escapeHtmlAttr(author)}` : '', genres.length ? `Thể loại: ${genres.map(escapeHtmlAttr).join(', ')}` : '', ratingText ? `Đánh giá: ${escapeHtmlAttr(ratingText)}` : ''].filter(Boolean).join(' · ')}</p>`
-      : '',
+    metaLine ? `<p>${metaLine}</p>` : '',
     `<p>${escapeHtmlAttr(description)}</p>`,
-    chapterParam
-      ? `<p><a href="${escapeHtmlAttr(novelUrl)}">Về mục lục ${escapeHtmlAttr(name)}</a> · <a href="${escapeHtmlAttr(canonical)}">Đọc ${escapeHtmlAttr(chapterLabel)}</a></p>`
-      : `<p><a href="${escapeHtmlAttr(`${novelUrl}/read/1`)}">Đọc từ chương 1</a></p>`,
+    navHtml,
     '</article>',
   ];
   return parts.filter(Boolean).join('');
 }
 
-async function injectNovelSeo(indexRes, url, env) {
+function rewriteSeoHtml(indexRes, {
+  origin, pageTitle, description, canonical, ogType = 'website', image = '', robots = '', ldBlocks = [], ssrHtml = '',
+}) {
+  const ogImage = image || `${origin}/og-banner.jpg`;
+  const metas = [
+    robots ? `<meta name="robots" content="${escapeHtmlAttr(robots)}" />` : '',
+    `<meta name="description" content="${escapeHtmlAttr(description)}" />`,
+    canonical ? `<link rel="canonical" href="${escapeHtmlAttr(canonical)}" />` : '',
+    `<meta property="og:type" content="${escapeHtmlAttr(ogType)}" />`,
+    '<meta property="og:site_name" content="Hắc Đạo Truyện" />',
+    '<meta property="og:locale" content="vi_VN" />',
+    `<meta property="og:title" content="${escapeHtmlAttr(pageTitle)}" />`,
+    `<meta property="og:description" content="${escapeHtmlAttr(description)}" />`,
+    canonical ? `<meta property="og:url" content="${escapeHtmlAttr(canonical)}" />` : '',
+    `<meta property="og:image" content="${escapeHtmlAttr(ogImage)}" />`,
+    '<meta name="twitter:card" content="summary_large_image" />',
+    `<meta name="twitter:title" content="${escapeHtmlAttr(pageTitle)}" />`,
+    `<meta name="twitter:description" content="${escapeHtmlAttr(description)}" />`,
+    `<meta name="twitter:image" content="${escapeHtmlAttr(ogImage)}" />`,
+    ...ldBlocks,
+  ].filter(Boolean).join('\n    ');
+  const drop = { element(el) { el.remove(); } };
+  let rw = new HTMLRewriter()
+    // setInnerContent mặc định escape text (html: false) — an toàn với tên truyện/tác giả bất kỳ.
+    .on('title', { element(el) { el.setInnerContent(pageTitle); } })
+    // index.html có sẵn thẻ SEO mặc định cấp site → gỡ rồi chèn bản theo
+    // trang, tránh trùng 2 description/og:title/twitter/canonical/robots.
+    .on('meta[name="description"]', drop)
+    .on('meta[name="robots"]', drop)
+    .on('meta[property^="og:"]', drop)
+    .on('meta[name^="twitter:"]', drop)
+    .on('link[rel="canonical"]', drop)
+    .on('head', { element(el) { el.append(metas, { html: true }); } });
+  if (ssrHtml) {
+    rw = rw.on('#root', { element(el) { el.prepend(ssrHtml, { html: true }); } });
+  }
+  return rw.transform(indexRes);
+}
+
+// Trang tĩnh/danh mục công khai được chèn SEO (0 lượt đọc D1) để crawler
+// thấy đúng title/description/canonical/JSON-LD thay vì bản sao trang chủ.
+const STATIC_SEO_PAGES = {
+  '/cap-nhat': {
+    heading: 'Mới cập nhật',
+    breadcrumb: 'Mới cập nhật',
+    pageTitle: 'Mới cập nhật – Hắc Đạo Truyện',
+    description: 'Danh sách truyện dịch tiếng Việt mới cập nhật chương mới nhất trên Hắc Đạo Truyện.',
+    schemaType: 'CollectionPage',
+    links: [{ href: '/epub', label: 'Khám phá kho truyện EPUB' }, { href: '/cho-dich', label: 'Truyện chờ dịch' }],
+  },
+  '/epub': {
+    heading: 'Kho truyện & Lọc truyện EPUB',
+    breadcrumb: 'Kho truyện EPUB',
+    pageTitle: 'Kho truyện & Lọc truyện EPUB – Hắc Đạo Truyện',
+    description: 'Khám phá, lọc kho truyện chữ Trung Quốc dịch tiếng Việt theo thể loại, số chương, trạng thái và tải EPUB đọc offline miễn phí.',
+    schemaType: 'CollectionPage',
+    links: [{ href: '/cap-nhat', label: 'Truyện mới cập nhật' }, { href: '/cho-dich', label: 'Truyện chờ dịch' }],
+  },
+  '/cho-dich': {
+    heading: 'Truyện chờ dịch',
+    breadcrumb: 'Truyện chờ dịch',
+    pageTitle: 'Truyện chờ dịch – Hắc Đạo Truyện',
+    description: 'Bình chọn và đề cử các bộ tiểu thuyết Trung Quốc hay chờ dịch tiếng Việt trên Hắc Đạo Truyện.',
+    schemaType: 'CollectionPage',
+    links: [{ href: '/cap-nhat', label: 'Truyện mới cập nhật' }, { href: '/epub', label: 'Kho truyện EPUB' }],
+  },
+  '/chinh-sach-bao-mat': {
+    heading: 'Chính sách bảo mật',
+    breadcrumb: 'Chính sách bảo mật',
+    pageTitle: 'Chính sách bảo mật – Hắc Đạo Truyện',
+    description: 'Chính sách bảo mật, quyền riêng tư và cách xử lý dữ liệu người dùng tại Hắc Đạo Truyện.',
+    schemaType: 'WebPage',
+    links: [{ href: '/', label: 'Về trang chủ Hắc Đạo Truyện' }],
+  },
+};
+
+// Route cá nhân/quản trị/công cụ nội bộ: chèn noindex, nofollow (0 D1 reads)
+// để tránh tình trạng Google báo "Indexed, though blocked by robots.txt".
+const NOINDEX_ROUTE_RE = /^\/(?:admin(?:\/|$)|login(?:\/|$)|account(?:\/|$)|library(?:\/|$)|lich-su(?:\/|$)|logs(?:\/|$)|novel\/[^/]+\/epub-reader(?:\/|$))/;
+
+function buildStaticPageSsrHtml({ heading, breadcrumb, description, canonical, links = [] }) {
+  const linkHtml = links.length
+    ? `<p>${links.map(l => `<a href="${escapeHtmlAttr(l.href)}">${escapeHtmlAttr(l.label)}</a>`).join(' · ')}</p>`
+    : '';
+  return [
+    '<article class="hd-ssr">',
+    `<nav aria-label="Breadcrumb"><a href="/">Trang chủ</a> › <a href="${escapeHtmlAttr(canonical)}">${escapeHtmlAttr(breadcrumb)}</a></nav>`,
+    `<h1>${escapeHtmlAttr(heading)}</h1>`,
+    `<p>${escapeHtmlAttr(description)}</p>`,
+    linkHtml,
+    '</article>',
+  ].filter(Boolean).join('');
+}
+
+function injectNoindexSeo(indexRes) {
+  const drop = { element(el) { el.remove(); } };
+  return new HTMLRewriter()
+    .on('meta[name="robots"]', drop)
+    .on('head', { element(el) { el.append('<meta name="robots" content="noindex, nofollow" />', { html: true }); } })
+    .transform(indexRes);
+}
+
+// Chống Soft-404: đường dẫn không khớp route nào của SPA vẫn trả HTML để
+// NotFoundPage render cho người dùng, nhưng kèm HTTP 404 + noindex, nofollow
+// + title 404 và gỡ canonical để Google không index nhầm thành trang chủ.
+function injectNotFoundSeo(indexRes) {
+  const drop = { element(el) { el.remove(); } };
+  const pageTitle = 'Không tìm thấy trang (404) – Hắc Đạo Truyện';
+  const description = 'Trang bạn tìm không tồn tại hoặc đã bị di chuyển trên Hắc Đạo Truyện.';
+  const metas = [
+    '<meta name="robots" content="noindex, nofollow" />',
+    `<meta name="description" content="${escapeHtmlAttr(description)}" />`,
+  ].join('\n    ');
+  const rewritten = new HTMLRewriter()
+    .on('title', { element(el) { el.setInnerContent(pageTitle); } })
+    .on('meta[name="description"]', drop)
+    .on('meta[name="robots"]', drop)
+    .on('link[rel="canonical"]', drop)
+    .on('head', { element(el) { el.append(metas, { html: true }); } })
+    .transform(indexRes);
+  return new Response(rewritten.body, { status: 404, headers: rewritten.headers });
+}
+
+function injectGenreSeo(indexRes, rawSlug, origin) {
+  const slug = String(rawSlug || '').trim().toLowerCase();
+  const label = Object.prototype.hasOwnProperty.call(SEO_GENRES, slug) ? SEO_GENRES[slug] : '';
+  if (!label) return injectNotFoundSeo(indexRes);
+  const canonical = `${origin}/the-loai/${slug}`;
+  const heading = `Truyện ${label}`;
+  const pageTitle = `Truyện ${label} Hay Nhất – Hắc Đạo Truyện`;
+  const description = `Tuyển tập truyện ${label} Trung Quốc dịch tiếng Việt hay nhất, cập nhật liên tục và hỗ trợ tải EPUB đọc offline miễn phí trên Hắc Đạo Truyện.`;
+  const pageSchema = {
+    '@context': 'https://schema.org',
+    '@type': 'CollectionPage',
+    name: heading,
+    url: canonical,
+    inLanguage: 'vi',
+    description,
+    isPartOf: { '@type': 'WebSite', name: 'Hắc Đạo Truyện', url: `${origin}/` },
+  };
+  const breadcrumb = {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: 'Trang chủ', item: `${origin}/` },
+      { '@type': 'ListItem', position: 2, name: 'Kho truyện EPUB', item: `${origin}/epub` },
+      { '@type': 'ListItem', position: 3, name: heading, item: canonical },
+    ],
+  };
+  const otherGenres = Object.entries(SEO_GENRES)
+    .filter(([k]) => k !== slug)
+    .slice(0, 4)
+    .map(([k, v]) => ({ href: `/the-loai/${k}`, label: `Truyện ${v}` }));
+  const ssrHtml = buildStaticPageSsrHtml({
+    heading,
+    breadcrumb: heading,
+    description,
+    canonical,
+    links: [{ href: '/epub', label: 'Tất cả kho truyện' }, ...otherGenres],
+  });
+  return rewriteSeoHtml(indexRes, {
+    origin,
+    pageTitle,
+    description,
+    canonical,
+    ogType: 'website',
+    ldBlocks: [jsonLdScript(pageSchema), jsonLdScript(breadcrumb)],
+    ssrHtml,
+  });
+}
+
+function injectStaticPageSeo(indexRes, pathname, origin) {
+  const cleanPath = pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname;
+  const cfg = STATIC_SEO_PAGES[cleanPath];
+  if (!cfg) return null;
+  const canonical = `${origin}${cleanPath}`;
+  const pageSchema = {
+    '@context': 'https://schema.org',
+    '@type': cfg.schemaType,
+    name: cfg.heading,
+    url: canonical,
+    inLanguage: 'vi',
+    description: cfg.description,
+    isPartOf: { '@type': 'WebSite', name: 'Hắc Đạo Truyện', url: `${origin}/` },
+  };
+  const breadcrumb = {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: 'Trang chủ', item: `${origin}/` },
+      { '@type': 'ListItem', position: 2, name: cfg.breadcrumb, item: canonical },
+    ],
+  };
+  const ssrHtml = buildStaticPageSsrHtml({
+    heading: cfg.heading,
+    breadcrumb: cfg.breadcrumb,
+    description: cfg.description,
+    canonical,
+    links: cfg.links,
+  });
+  return rewriteSeoHtml(indexRes, {
+    origin,
+    pageTitle: cfg.pageTitle,
+    description: cfg.description,
+    canonical,
+    ogType: 'website',
+    ldBlocks: [jsonLdScript(pageSchema), jsonLdScript(breadcrumb)],
+    ssrHtml,
+  });
+}
+
+function injectAuthorSeo(indexRes, rawAuthor, origin) {
+  let authorName = rawAuthor;
+  try { authorName = decodeURIComponent(rawAuthor); } catch { /* giữ nguyên */ }
+  authorName = String(authorName || '').replace(/\s+/g, ' ').trim().slice(0, 120);
+  if (!authorName) return indexRes;
+  const canonical = `${origin}/tac-gia/${encodeURIComponent(authorName)}`;
+  const heading = `Tác giả ${authorName}`;
+  const pageTitle = `${heading} – Hắc Đạo Truyện`;
+  const description = `Tuyển tập truyện dịch tiếng Việt và tải EPUB của tác giả ${authorName} trên Hắc Đạo Truyện.`;
+  const profileSchema = {
+    '@context': 'https://schema.org',
+    '@type': 'ProfilePage',
+    name: heading,
+    url: canonical,
+    inLanguage: 'vi',
+    description,
+    mainEntity: { '@type': 'Person', name: authorName },
+  };
+  const breadcrumb = {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: 'Trang chủ', item: `${origin}/` },
+      { '@type': 'ListItem', position: 2, name: heading, item: canonical },
+    ],
+  };
+  const ssrHtml = buildStaticPageSsrHtml({
+    heading,
+    breadcrumb: heading,
+    description,
+    canonical,
+    links: [{ href: '/epub', label: 'Khám phá kho truyện EPUB' }, { href: '/', label: 'Trang chủ' }],
+  });
+  return rewriteSeoHtml(indexRes, {
+    origin,
+    pageTitle,
+    description,
+    canonical,
+    ogType: 'profile',
+    ldBlocks: [jsonLdScript(profileSchema), jsonLdScript(breadcrumb)],
+    ssrHtml,
+  });
+}
+
+async function injectPageSeo(indexRes, url, env) {
   // Trang "/" do Static Assets phục vụ thẳng (không qua Worker) → JSON-LD
   // WebSite + SearchAction nằm tĩnh trong frontend/index.html.
+  if (!indexRes.ok || typeof HTMLRewriter === 'undefined') return indexRes;
+  if (url.pathname === '/' || url.pathname === '/index.html') return indexRes;
+  if (NOINDEX_ROUTE_RE.test(url.pathname)) {
+    return injectNoindexSeo(indexRes);
+  }
+  const origin = siteOrigin(url, env);
+  const staticRes = injectStaticPageSeo(indexRes, url.pathname, origin);
+  if (staticRes) return staticRes;
+  const genreMatch = url.pathname.match(/^\/the-loai\/([^/]+)\/?$/);
+  if (genreMatch) {
+    return injectGenreSeo(indexRes, genreMatch[1], origin);
+  }
+  const authorMatch = url.pathname.match(/^\/tac-gia\/([^/]+)\/?$/);
+  if (authorMatch) {
+    return injectAuthorSeo(indexRes, authorMatch[1], origin);
+  }
+  if (/^\/novel\/[^/]+(?:\/read\/[^/]+)?\/?$/.test(url.pathname)) {
+    return injectNovelSeo(indexRes, url, env);
+  }
+  // Route không khớp bất kỳ trang hợp lệ nào của SPA → chống Soft-404.
+  return injectNotFoundSeo(indexRes);
+}
+
+async function injectNovelSeo(indexRes, url, env) {
   if (!indexRes.ok || typeof HTMLRewriter === 'undefined') return indexRes;
   const m = url.pathname.match(/^\/novel\/([^/]+)(?:\/read\/([^/]+))?\/?$/);
   if (!m || !env.DB) return indexRes;
@@ -435,7 +813,7 @@ async function injectNovelSeo(indexRes, url, env) {
   try {
     const novel = await env.DB.prepare(
       `SELECT slug, title, original_title, author, genre, status, synopsis, cover_url, published,
-              rating_sum, rating_count, updated_at
+              rating_sum, rating_count, has_epub, total_chapters, updated_at
        FROM novels WHERE slug = ?`
     ).bind(slug).first();
     if (!novel || !novel.published) return indexRes;
@@ -470,6 +848,7 @@ async function injectNovelSeo(indexRes, url, env) {
         ...(novel.original_title ? { alternateName: String(novel.original_title).slice(0, 200) } : {}),
         ...(novel.author ? { author: { '@type': 'Person', name: String(novel.author).slice(0, 120) } } : {}),
         ...(novel.genre ? { genre: splitGenres(novel.genre).slice(0, 6) } : {}),
+        ...(novel.has_epub ? { bookFormat: 'https://schema.org/EBook' } : {}),
         ...(image ? { image } : {}),
         ...(toLastmod(novel.updated_at) ? { dateModified: toLastmod(novel.updated_at) } : {}),
         ...(novel.rating_count > 0 ? {
@@ -483,41 +862,38 @@ async function injectNovelSeo(indexRes, url, env) {
         } : {}),
       };
       ldBlocks.unshift(jsonLdScript(book));
+    } else {
+      const article = {
+        '@context': 'https://schema.org',
+        '@type': 'Article',
+        headline: `${chapterLabel} – ${name}`,
+        url: canonical,
+        inLanguage: 'vi',
+        description,
+        isPartOf: { '@type': 'Book', name, url: novelUrl },
+        ...(novel.author ? { author: { '@type': 'Person', name: String(novel.author).slice(0, 120) } } : {}),
+        image: image || `${origin}/og-banner.jpg`,
+      };
+      ldBlocks.unshift(jsonLdScript(article));
     }
     // ?ban=<code> khác bản mặc định → trang bản dịch phụ: noindex (tránh trùng
     // nội dung), canonical vẫn trỏ về URL bản mặc định ở trên (không kèm ?ban).
     const ban = url.searchParams.get('ban');
     const isAltEdition = ban !== null && ban !== '' && ban !== DEFAULT_EDITION_CODE;
-    const metas = [
-      isAltEdition ? '<meta name="robots" content="noindex, follow" />' : '',
-      `<meta name="description" content="${escapeHtmlAttr(description)}" />`,
-      `<link rel="canonical" href="${escapeHtmlAttr(canonical)}" />`,
-      `<meta property="og:type" content="${chapterParam ? 'article' : 'book'}" />`,
-      '<meta property="og:site_name" content="Hắc Đạo Truyện" />',
-      '<meta property="og:locale" content="vi_VN" />',
-      `<meta property="og:title" content="${escapeHtmlAttr(pageTitle)}" />`,
-      `<meta property="og:description" content="${escapeHtmlAttr(description)}" />`,
-      `<meta property="og:url" content="${escapeHtmlAttr(canonical)}" />`,
-      image ? `<meta property="og:image" content="${escapeHtmlAttr(image)}" />` : '',
-      `<meta name="twitter:card" content="${image ? 'summary_large_image' : 'summary'}" />`,
-      ...ldBlocks,
-    ].filter(Boolean).join('\n    ');
     const ssrHtml = buildNovelSsrHtml({
       novel, slug, name, description, canonical, novelUrl, chapterParam, chapterLabel, image,
     });
-    const drop = { element(el) { el.remove(); } };
-    return new HTMLRewriter()
-      // setInnerContent mặc định escape text (html: false) — an toàn với tên truyện bất kỳ.
-      .on('title', { element(el) { el.setInnerContent(pageTitle); } })
-      // index.html có sẵn thẻ SEO mặc định cấp site → gỡ rồi chèn bản theo
-      // truyện, tránh trùng 2 description/og:title/canonical.
-      .on('meta[name="description"]', drop)
-      .on('meta[property^="og:"]', drop)
-      .on('meta[name^="twitter:"]', drop)
-      .on('link[rel="canonical"]', drop)
-      .on('head', { element(el) { el.append(metas, { html: true }); } })
-      .on('#root', { element(el) { el.prepend(ssrHtml, { html: true }); } })
-      .transform(indexRes);
+    return rewriteSeoHtml(indexRes, {
+      origin,
+      pageTitle,
+      description,
+      canonical,
+      ogType: chapterParam ? 'article' : 'book',
+      image,
+      robots: isAltEdition ? 'noindex, follow' : '',
+      ldBlocks,
+      ssrHtml,
+    });
   } catch (err) {
     console.warn('SEO inject failed:', err && err.message ? err.message : err);
     return indexRes;

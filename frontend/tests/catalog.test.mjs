@@ -4,7 +4,7 @@ import {
   buildCatalog, queryCatalog, foldText, needsCatalog, catalogNovels, _resetCatalogForTests,
   findNovelsByAuthor, findSimilarNovels, recommendFromHistory, getPopularTags, isMeaningfulAuthor,
 } from '../src/utils/catalog.js'
-import { normalizeGenreList } from '../src/utils/genreLabels.js'
+import { normalizeGenreList, SEO_GENRE_SLUGS, genreLabelFromSlug, genreSlugFromLabel } from '../src/utils/genreLabels.js'
 
 const FIELDS = ['slug', 'title', 'original_title', 'author', 'genre', 'status', 'total_chapters',
   'chapter_count', 'views', 'updated_at', 'has_epub', 'rating', 'rating_count', 'cover_url']
@@ -167,4 +167,14 @@ test('lọc nâng cao Phase 1: tag, author, min_chapters, content_mode', () => {
 test('normalizeGenreList loại bỏ nhãn trạng thái và nhãn nhiễu OPF', () => {
   const clean = normalizeGenreList(['Tiên Hiệp', 'Hoàn thành', 'Full', 'Không rõ', 'Truyện convert', 'Đang ra', 'Đô Thị'])
   assert.deepEqual(clean, ['Tiên Hiệp', 'Đô Thị'])
+})
+
+test('SEO_GENRE_SLUGS: chuyển đổi 2 chiều slug ↔ nhãn thể loại', () => {
+  assert.equal(Object.keys(SEO_GENRE_SLUGS).length, 16)
+  assert.equal(genreLabelFromSlug('tien-hiep'), 'Tiên Hiệp')
+  assert.equal(genreLabelFromSlug('DO-THI'), 'Đô Thị')
+  assert.equal(genreLabelFromSlug('khong-ton-tai'), '')
+  assert.equal(genreSlugFromLabel('Tiên Hiệp'), 'tien-hiep')
+  assert.equal(genreSlugFromLabel('huyền huyễn'), 'huyen-huyen')
+  assert.equal(genreSlugFromLabel('Thể loại lạ'), '')
 })
