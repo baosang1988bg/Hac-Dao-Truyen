@@ -1,4 +1,12 @@
 {
-  "revision": 167,
-  "conflicts": []
+  "revision": 169,
+  "conflicts": [
+    {
+      "term": "卢颖城",
+      "current_value": "Lư Vĩnh Thành",
+      "suggested_value": "thành Lư颖",
+      "revision_seen": 168,
+      "ts": "2026-12-09T02:31:51"
+    }
+  ]
 }
