@@ -5,6 +5,7 @@ import {
   ExternalLink, Menu, LogOut, Gauge, Languages, BookCopy,
 } from 'lucide-react'
 import BrandLogo from '../components/BrandLogo'
+import { QUICK_TIMEOUT_MS, fetchWithTimeout } from '../utils/requestTimeout'
 
 /**
  * Layout khu vực quản trị:
@@ -27,10 +28,10 @@ export default function AdminLayout() {
     localStorage.removeItem('userRole')
     // Best-effort: báo backend hủy token, không chờ kết quả
     if (token) {
-      fetch('/api/auth/logout', {
+      fetchWithTimeout('/api/auth/logout', {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}` },
-      }).catch(() => {})
+      }, { timeoutMs: QUICK_TIMEOUT_MS }).catch(() => {})
     }
     navigate('/login')
   }

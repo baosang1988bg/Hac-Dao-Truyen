@@ -14,6 +14,7 @@ import {
 import { parseRanges } from './chapterRanges.js'
 import { normalizeEditionCode } from './chapters.js'
 import { expireCookie, listHistoryCookieNames } from './readingHistory.js'
+import { QUICK_TIMEOUT_MS, fetchWithTimeout } from './requestTimeout.js'
 
 /** Sự kiện cửa sổ bắn khi lịch sử/chương đã đọc ở máy vừa được cập nhật từ server. */
 export const HISTORY_SYNC_EVENT = 'hd:history-sync'
@@ -36,12 +37,16 @@ const cookies = {
 async function putReadChapters(slug, add) {
   const token = localStorage.getItem('userToken')
   if (!token) throw Object.assign(new Error('guest'), { status: 401 })
-  const res = await fetch(`/api/user/read-chapters/${encodeURIComponent(slug)}`, {
-    method: 'PUT',
-    keepalive: true,
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-    body: JSON.stringify({ add }),
-  })
+  const res = await fetchWithTimeout(
+    `/api/user/read-chapters/${encodeURIComponent(slug)}`,
+    {
+      method: 'PUT',
+      keepalive: true,
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ add }),
+    },
+    { timeoutMs: QUICK_TIMEOUT_MS },
+  )
   if (!res.ok) throw Object.assign(new Error(`HTTP ${res.status}`), { status: res.status, response: { status: res.status } })
   return res.json().catch(() => ({}))
 }

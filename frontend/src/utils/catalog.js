@@ -17,6 +17,7 @@
  * mạng/React → test bằng `node --test` (frontend/tests/catalog.test.mjs).
  */
 import { genreLabel, isKnownBadGenre, splitGenres, splitTags } from './genreLabels.js'
+import { CATALOG_TIMEOUT_MS } from './requestTimeout.js'
 
 const MAX_LIMIT = 200
 const DEFAULT_LIMIT = 48
@@ -303,7 +304,7 @@ async function loadManifest(http) {
 export async function loadCatalog(http) {
   const manifest = await loadManifest(http)
   if (catalogState && catalogState.version === manifest.version) return catalogState.promise
-  const promise = http.get(apiPath(manifest.index_url)).then(res => {
+  const promise = http.get(apiPath(manifest.index_url), { timeout: CATALOG_TIMEOUT_MS }).then(res => {
     const catalog = buildCatalog(res?.data)
     if (!catalog.novels.length) throw new CatalogUnavailableError('Catalog rỗng')
     return catalog

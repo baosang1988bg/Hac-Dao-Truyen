@@ -1,8 +1,10 @@
 import axios from 'axios';
+import { API_TIMEOUT_MS } from './utils/requestTimeout.js';
 
 // Dùng relative URL để hoạt động ở cả local (Vite proxy) lẫn production (Cloudflare Worker)
 const api = axios.create({
   baseURL: '/api',
+  timeout: API_TIMEOUT_MS,
 });
 
 // Gắn Bearer token (nếu có) vào mọi request
@@ -43,6 +45,7 @@ export default api;
 // Trang quản trị vẫn dùng `api` (có token) để luôn thấy dữ liệu mới nhất.
 export const publicApi = axios.create({
   baseURL: '/api',
+  timeout: API_TIMEOUT_MS,
 });
 
 // CẢNH BÁO CHI PHÍ: hàm này tải HẾT catalog (mỗi trang 200 truyện, có token

@@ -1,0 +1,284 @@
+{
+  "version": 1,
+  "plan_title": "Kế hoạch SEO & Marketing 90 Ngày — Hắc Đạo Truyện",
+  "pillars": [
+    { "id": "seo_tech", "label": "SEO Kỹ thuật", "color": "#38bdf8" },
+    { "id": "onpage", "label": "On-Page & Metadata", "color": "#a78bfa" },
+    { "id": "marketing", "label": "Marketing & Cộng đồng", "color": "#f59e0b" },
+    { "id": "plg", "label": "Sản phẩm & Giữ chân (PLG)", "color": "#34d399" }
+  ],
+  "weekly_targets": {
+    "review_group": 3,
+    "short_video": 4,
+    "vote_campaign": 1
+  },
+  "tasks": [
+    {
+      "id": "w1-seo-turbo-live",
+      "week_group": "Tuần 1",
+      "week_num": 1,
+      "pillar": "seo_tech",
+      "priority": "P0",
+      "title": "Triển khai SEO Turbo GĐ 1–3 lên production",
+      "description": "16 trang /the-loai/:slug, chống Soft-404 (404 + noindex), canonical sạch, JSON-LD Book/Article/EBook, .hd-ssr, sitemap tác giả.",
+      "status": "done",
+      "notes": "Đã deploy bản 59d39a76 ngày 2026-12-09 (08:48 VN).",
+      "completed_at": "2026-12-09"
+    },
+    {
+      "id": "w1-timeout-dev",
+      "week_group": "Tuần 1",
+      "week_num": 1,
+      "pillar": "plg",
+      "priority": "P0",
+      "title": "Cập nhật Timeout toàn hệ thống trên dev (chống treo tải chương)",
+      "description": "Axios 15s, catalog 30s, EPUB Range 20s/Full 60s, Service Worker 10s/15s, Worker upstream AbortSignal.timeout + nút Thử lại.",
+      "status": "done",
+      "notes": "Đã hoàn tất & push lên dev (d7541170), pass 249 frontend + 199 worker tests.",
+      "completed_at": "2026-12-09"
+    },
+    {
+      "id": "w1-merge-timeout-prod",
+      "week_group": "Tuần 1",
+      "week_num": 1,
+      "pillar": "plg",
+      "priority": "P0",
+      "title": "Merge dev → prod & deploy đợt Timeout + metadata lên live",
+      "description": "Đưa bản timeout chống treo tải chương & metadata mới lên hacdaotruyen.com (CI deploy_prod.yml hoặc npm run deploy từ prod sạch).",
+      "status": "todo",
+      "notes": ""
+    },
+    {
+      "id": "w1-cf-secrets-catalog",
+      "week_group": "Tuần 1",
+      "week_num": 1,
+      "pillar": "seo_tech",
+      "priority": "P0",
+      "title": "Bật Sitemap Tác giả (/sitemaps/authors-*.xml) qua build_catalog.yml",
+      "description": "Kiểm tra GitHub Secrets CLOUDFLARE_API_TOKEN & CLOUDFLARE_ACCOUNT_ID, chạy build_catalog.yml với force=true để manifest.json có total_authors.",
+      "status": "todo",
+      "notes": ""
+    },
+    {
+      "id": "w1-gsc-submit",
+      "week_group": "Tuần 1",
+      "week_num": 1,
+      "pillar": "seo_tech",
+      "priority": "P0",
+      "title": "Nộp lại sitemap.xml & Live Test URL trên Google Search Console",
+      "description": "Gửi https://hacdaotruyen.com/sitemap.xml; kiểm tra Live Test cho /the-loai/tien-hiep, /tac-gia/..., /epub, /library (phải báo noindex).",
+      "status": "todo",
+      "notes": ""
+    },
+    {
+      "id": "w1-bing-wmt",
+      "week_group": "Tuần 1",
+      "week_num": 1,
+      "pillar": "seo_tech",
+      "priority": "P1",
+      "title": "Đăng ký Bing Webmaster Tools (nhập thẳng từ GSC)",
+      "description": "Đón lưu lượng tìm kiếm từ trình duyệt Edge / Cốc Cốc / Windows tại Việt Nam.",
+      "status": "todo",
+      "notes": ""
+    },
+    {
+      "id": "w1-ga4-admin",
+      "week_group": "Tuần 1",
+      "week_num": 1,
+      "pillar": "seo_tech",
+      "priority": "P0",
+      "title": "Cấu hình Custom Dimensions, Key Events & lọc Internal Traffic trong GA4",
+      "description": "Tạo human_verified, visitor_type, viewport_bucket, referrer_host; đánh dấu Key Events (real_read_verified, chapter_complete, sign_up, novel_request_vote).",
+      "status": "todo",
+      "notes": ""
+    },
+    {
+      "id": "w1-social-preview",
+      "week_group": "Tuần 1",
+      "week_num": 1,
+      "pillar": "seo_tech",
+      "priority": "P1",
+      "title": "Kiểm tra Rich Results & Social Preview (Facebook, Zalo, Telegram, X)",
+      "description": "Test 1 truyện có bìa + 1 truyện thiếu bìa (fallback og-banner.jpg) để chắc chắn thẻ chia sẻ hiển thị đẹp.",
+      "status": "todo",
+      "notes": ""
+    },
+    {
+      "id": "w1-social-channels",
+      "week_group": "Tuần 1",
+      "week_num": 1,
+      "pillar": "marketing",
+      "priority": "P1",
+      "title": "Lập 3 kênh nhận diện thống nhất (Fanpage/Telegram báo chương + TikTok/Shorts)",
+      "description": "Đồng nhất tên 'Hắc Đạo Truyện', logo, bio trỏ về https://hacdaotruyen.com.",
+      "status": "todo",
+      "notes": ""
+    },
+    {
+      "id": "w2-normalize-local-81",
+      "week_group": "Tuần 2–4",
+      "week_num": 2,
+      "pillar": "onpage",
+      "priority": "P0",
+      "title": "Chuẩn hóa genre, tags và synopsis SEO cho 81 bộ truyện local",
+      "description": "Sửa genre tiếng Anh (cultivation, light-novel), gỡ rác header Wikisource, bổ sung synopsis 180–300 ký tự cho toàn bộ truyện mũi nhọn & Public Domain.",
+      "status": "done",
+      "notes": "Đã chuẩn hóa 35/35 file cần sửa (commit b5d1f883 trên dev) → 81/81 đạt 0 lỗi.",
+      "completed_at": "2026-12-09"
+    },
+    {
+      "id": "w2-sync-metadata-d1",
+      "week_group": "Tuần 2–4",
+      "week_num": 2,
+      "pillar": "onpage",
+      "priority": "P0",
+      "title": "Đồng bộ metadata & synopsis mới của nhóm truyện mũi nhọn lên D1/R2",
+      "description": "Đảm bảo Sớm Đăng Lục, Lãnh Chúa Cầu Sinh và 30+ tác phẩm kinh điển hiển thị synopsis & genre mới trên production.",
+      "status": "todo",
+      "notes": ""
+    },
+    {
+      "id": "w2-internal-links-genre",
+      "week_group": "Tuần 2–4",
+      "week_num": 2,
+      "pillar": "onpage",
+      "priority": "P1",
+      "title": "Rà liên kết nội bộ trỏ trực tiếp tới 16 trang đích /the-loai/:slug",
+      "description": "Đảm bảo chip thể loại ở trang chủ & footer có thẻ <a href='/the-loai/...'> để truyền PageRank nội bộ (0 D1 reads).",
+      "status": "todo",
+      "notes": ""
+    },
+    {
+      "id": "w2-review-seed",
+      "week_group": "Tuần 2–4",
+      "week_num": 2,
+      "pillar": "marketing",
+      "priority": "P1",
+      "title": "Đăng đợt 10 bài review chất lượng tại các Facebook Group đọc truyện",
+      "description": "Bài review 6–8 dòng có tâm + ảnh giao diện đọc sạch 2 trang + link UTM hoặc Branded Search.",
+      "status": "todo",
+      "notes": ""
+    },
+    {
+      "id": "w2-short-videos-batch1",
+      "week_group": "Tuần 2–4",
+      "week_num": 3,
+      "pillar": "marketing",
+      "priority": "P1",
+      "title": "Sản xuất & đăng 12 video ngắn đầu tiên (TikTok / Shorts / Reels)",
+      "description": "Chia đều 3 format: Trích đoạn cao trào (Sớm Đăng Lục/Lãnh Chúa), Demo tính năng (EPUB 1s / Sửa Name / TTS), Sử Việt & Kinh điển 60s.",
+      "status": "todo",
+      "notes": ""
+    },
+    {
+      "id": "w2-vote-cho-dich-1",
+      "week_group": "Tuần 2–4",
+      "week_num": 3,
+      "pillar": "marketing",
+      "priority": "P1",
+      "title": "Chạy 2 đợt chiến dịch 'Vote truyện muốn dịch mượt' dẫn về /cho-dich",
+      "description": "Kéo user đăng nhập Google (sign_up) + vote (novel_request_vote) và chọn bộ top 1 đưa vào lịch dịch.",
+      "status": "todo",
+      "notes": ""
+    },
+    {
+      "id": "w2-telegram-auto-notify",
+      "week_group": "Tuần 2–4",
+      "week_num": 4,
+      "pillar": "marketing",
+      "priority": "P2",
+      "title": "Thiết lập kênh thông báo chương mới tự động (Telegram/Discord)",
+      "description": "Tự gửi thông báo kèm link UTM mỗi khi auto_translate_novels.yml xuất bản chương mới.",
+      "status": "todo",
+      "notes": ""
+    },
+    {
+      "id": "w5-gsc-loop-1",
+      "week_group": "Tuần 5–8",
+      "week_num": 5,
+      "pillar": "onpage",
+      "priority": "P0",
+      "title": "Vòng lặp GSC #1 (Ngày 30): Xuất CSV → chạy phân tích Striking Distance",
+      "description": "Nạp Queries.csv + Pages.csv vào Tab GSC Hub; tối ưu 15 từ khóa Top 8–20 và các trang Top 1–8 có CTR < 3%.",
+      "status": "todo",
+      "notes": ""
+    },
+    {
+      "id": "w6-double-down-channel",
+      "week_group": "Tuần 5–8",
+      "week_num": 6,
+      "pillar": "marketing",
+      "priority": "P1",
+      "title": "Đánh giá ROI kênh theo GA4 real_read_verified & nhân đôi kênh hiệu quả nhất",
+      "description": "Lọc human_verified=yes theo utm_source/utm_campaign; tăng gấp đôi sản lượng format có tỷ lệ đọc thật cao nhất.",
+      "status": "todo",
+      "notes": ""
+    },
+    {
+      "id": "w7-gsc-loop-2",
+      "week_group": "Tuần 5–8",
+      "week_num": 7,
+      "pillar": "onpage",
+      "priority": "P0",
+      "title": "Vòng lặp GSC #2 (Ngày 45): Xử lý Cannibalization & Top 20 mới nổi",
+      "description": "Kiểm tra trang /read/N có đè /novel/:slug không; bổ sung mô tả và liên kết nội bộ cho các bộ đang leo top.",
+      "status": "todo",
+      "notes": ""
+    },
+    {
+      "id": "w8-d1-budget-audit",
+      "week_group": "Tuần 5–8",
+      "week_num": 8,
+      "pillar": "seo_tech",
+      "priority": "P1",
+      "title": "Kiểm toán ngân sách D1/R2 & tỷ lệ Edge Cache HIT khi traffic tăng",
+      "description": "Chạy tools/budget_status.py, đảm bảo D1 rows_read giữ an toàn dưới 55% gói Free (< 2,75 triệu/ngày).",
+      "status": "todo",
+      "notes": ""
+    },
+    {
+      "id": "w9-plg-quote-card",
+      "week_group": "Tuần 9–12",
+      "week_num": 9,
+      "pillar": "plg",
+      "priority": "P2",
+      "title": "Xây tính năng Quote Card (chia sẻ trích đoạn ảnh có logo Hắc Đạo Truyện)",
+      "description": "Làm thuần phía client (Canvas, 0 D1 reads) ngay trên menu bôi đen trong Reader để độc giả share Story/FB/TikTok.",
+      "status": "todo",
+      "notes": ""
+    },
+    {
+      "id": "w10-plg-pwa-prompt",
+      "week_group": "Tuần 9–12",
+      "week_num": 10,
+      "pillar": "plg",
+      "priority": "P2",
+      "title": "Banner mời cài PWA thông minh sau khi đọc xong ≥ 3 chương",
+      "description": "Chỉ hiện khi người đọc đã có chapter_complete ≥ 3 để tăng tỷ lệ display_mode=standalone mà không làm phiền khách mới.",
+      "status": "todo",
+      "notes": ""
+    },
+    {
+      "id": "w11-cwv-mobile-audit",
+      "week_group": "Tuần 9–12",
+      "week_num": 11,
+      "pillar": "seo_tech",
+      "priority": "P1",
+      "title": "Đo Core Web Vitals mobile (LCP, INP, CLS) & tối ưu đợt 4",
+      "description": "Chạy PageSpeed Insights cho /, /novel/:slug, /novel/:slug/read/1, /the-loai/tien-hiep; vá các điểm nghẽn tải trang.",
+      "status": "todo",
+      "notes": ""
+    },
+    {
+      "id": "w12-90d-review",
+      "week_group": "Tuần 9–12",
+      "week_num": 12,
+      "pillar": "seo_tech",
+      "priority": "P1",
+      "title": "Tổng kết KPI 90 ngày (GSC + GA4 + D1) & lập lộ trình Quý tiếp theo",
+      "description": "Xuất báo cáo tiến độ Markdown, đối chiếu toàn bộ KPI bảng mục tiêu 90 ngày và chốt trọng tâm tăng trưởng tiếp theo.",
+      "status": "todo",
+      "notes": ""
+    }
+  ]
+}

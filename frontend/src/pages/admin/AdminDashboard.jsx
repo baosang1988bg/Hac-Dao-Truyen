@@ -8,6 +8,7 @@ import api from '../../api'
 import { fetchNovelsBySlugsBatch } from '../../utils/novelsApi'
 import usePolling from '../../hooks/usePolling'
 import { fmtNumber, fmtDuration, fmtDate, fmtTokens } from '../../utils/format'
+import { QUICK_TIMEOUT_MS, fetchWithTimeout } from '../../utils/requestTimeout'
 
 /**
  * Tổng quan quản trị:
@@ -36,7 +37,9 @@ export default function AdminDashboard() {
       .catch(() => { if (alive) setSessions([]) })
     Promise.all([
       api.get('/version').then(r => r.data).catch(() => null),
-      fetch('/version.json', { cache: 'no-store' }).then(r => (r.ok ? r.json() : null)).catch(() => null),
+      fetchWithTimeout('/version.json', { cache: 'no-store' }, { timeoutMs: QUICK_TIMEOUT_MS })
+        .then(r => (r.ok ? r.json() : null))
+        .catch(() => null),
     ]).then(([worker, assets]) => {
       if (alive) setVersionInfo({ worker, assets })
     })

@@ -22,6 +22,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { publicApi } from '../api.js'
 import { catalogNovels, loadCatalog, needsCatalog } from './catalog.js'
 import { fetchNovelsBySlugsBatch } from './novelsApi.js'
+import { isTimeoutError } from './requestTimeout.js'
 
 // GET /novels có q / genre / sort=rating|title buộc D1 quét toàn bảng novels →
 // trả lời bằng catalog snapshot ngay tại máy (utils/catalog.js). Worker trả 409
@@ -30,7 +31,10 @@ import { fetchNovelsBySlugsBatch } from './novelsApi.js'
 function loadPublic(url, params) {
   if (url === '/novels' && needsCatalog(params)) {
     return catalogNovels(publicApi, params, { fetchBySlugs: fetchNovelsBySlugsBatch })
-      .catch(() => publicApi.get(url, { params }).then(res => res.data))
+      .catch(err => {
+        if (isTimeoutError(err)) throw err
+        return publicApi.get(url, { params }).then(res => res.data)
+      })
   }
   return publicApi.get(url, { params }).then(res => res.data)
 }

@@ -203,3 +203,6 @@ catalog_snapshot/
 
 # Personal imported VietPhrase dictionary (local-only, never committed)
 tools/converter/data/local_phrases.json
+
+# Web Local theo dõi tiến trình SEO & MKT (tools/progress_hub) — trạng thái cá nhân
+.progress_hub/

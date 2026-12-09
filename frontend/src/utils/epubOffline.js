@@ -3,6 +3,8 @@
 // khi thấy query `?offline=1`; các hàm ở đây chỉ gọi đúng request đó và đọc lại
 // Cache Storage để biết trạng thái, không tự implement logic cache ở đây.
 
+import { EPUB_DOWNLOAD_TIMEOUT_MS, fetchWithTimeout } from './requestTimeout.js'
+
 const EPUB_CACHE = 'hacdao-epub-v1'
 
 function epubRequestFor(slug) {
@@ -22,7 +24,14 @@ export async function isEpubDownloaded(slug) {
 
 /** Yêu cầu service worker tải và lưu EPUB vào cache offline. */
 export async function downloadEpubOffline(slug) {
-  const res = await fetch(`/api/novels/${slug}/epub?offline=1`)
+  const res = await fetchWithTimeout(
+    `/api/novels/${slug}/epub?offline=1`,
+    {},
+    {
+      timeoutMs: EPUB_DOWNLOAD_TIMEOUT_MS,
+      message: 'Tải EPUB offline quá lâu (hết thời gian chờ). Vui lòng thử lại.',
+    },
+  )
   if (!res.ok) throw new Error(`Không tải được EPUB (${res.status})`)
   return res
 }
