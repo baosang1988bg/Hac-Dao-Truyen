@@ -145,8 +145,9 @@
       "priority": "P1",
       "title": "Rà liên kết nội bộ trỏ trực tiếp tới 16 trang đích /the-loai/:slug",
       "description": "Đảm bảo chip thể loại ở trang chủ & footer có thẻ <a href='/the-loai/...'> để truyền PageRank nội bộ (0 D1 reads).",
-      "status": "todo",
-      "notes": ""
+      "status": "done",
+      "notes": "Đã gắn đủ 16 link /the-loai/:slug trong SiteFooter.jsx (hiện trên mọi trang khách, 0 D1 reads).",
+      "completed_at": "2026-12-09"
     },
     {
       "id": "w2-review-seed",

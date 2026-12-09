@@ -2,6 +2,9 @@ import { Link } from 'react-router-dom'
 import { ArrowUp, BookMarked, BookOpenCheck, Compass, FileText, History, Library, ShieldCheck, Sparkles, User, WifiOff } from 'lucide-react'
 import BrandLogo from './BrandLogo'
 import { prefersReducedMotion } from '../utils/motion'
+import { SEO_GENRE_SLUGS } from '../utils/genreLabels'
+
+const FOOTER_SEO_GENRES = Object.entries(SEO_GENRE_SLUGS)
 
 /**
  * SiteFooter — Chân trang chính của khu vực guest.
@@ -107,6 +110,17 @@ export default function SiteFooter() {
             </ul>
           </nav>
         </div>
+
+        <nav className="site-footer__genres" aria-label="Thể loại truyện phổ biến">
+          <span className="site-footer__genres-label">Thể loại:</span>
+          <div className="site-footer__genres-list">
+            {FOOTER_SEO_GENRES.map(([slug, label]) => (
+              <Link key={slug} to={`/the-loai/${slug}`} className="site-footer__genre-chip">
+                {label}
+              </Link>
+            ))}
+          </div>
+        </nav>
 
         <div className="site-footer__bottom">
           <div className="app-footer__text">
