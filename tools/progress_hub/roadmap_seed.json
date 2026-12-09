@@ -45,8 +45,9 @@
       "priority": "P0",
       "title": "Merge dev → prod & deploy đợt Timeout + metadata lên live",
       "description": "Đưa bản timeout chống treo tải chương & metadata mới lên hacdaotruyen.com (CI deploy_prod.yml hoặc npm run deploy từ prod sạch).",
-      "status": "todo",
-      "notes": ""
+      "status": "done",
+      "notes": "Đã merge & deploy lên production bản 0bec67f9 (2026-12-09 13:28 VN) gồm Timeout + 16 link thể loại Footer + Google verify.",
+      "completed_at": "2026-12-09"
     },
     {
       "id": "w1-cf-secrets-catalog",
@@ -67,8 +68,9 @@
       "priority": "P0",
       "title": "Nộp lại sitemap.xml & Live Test URL trên Google Search Console",
       "description": "Gửi https://hacdaotruyen.com/sitemap.xml; kiểm tra Live Test cho /the-loai/tien-hiep, /tac-gia/..., /epub, /library (phải báo noindex).",
-      "status": "todo",
-      "notes": ""
+      "status": "done",
+      "notes": "Đã xác minh GSC, Live Test sitemap.xml xanh (Google có thể lập chỉ mục), đã gửi /sitemap.xml & /sitemaps/static.xml (đang chờ Google đọc lượt đầu).",
+      "completed_at": "2026-12-09"
     },
     {
       "id": "w1-bing-wmt",
