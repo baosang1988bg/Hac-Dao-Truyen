@@ -23,6 +23,7 @@ import {
 } from '../utils/chapters'
 import { fetchEditions } from '../engagementApi'
 import { useCachedGet, getPublicCatalog, cachedGet } from '../utils/apiCache'
+import { isTimeoutError } from '../utils/requestTimeout'
 import { estimateReadingTimeLabel, extractSampleParagraphs } from '../utils/typography'
 import { findNovelsByAuthor, findSimilarNovels, isMeaningfulAuthor } from '../utils/catalog'
 import { normalizeViewRankings } from '../utils/engagement'
@@ -149,7 +150,11 @@ function NovelPageContent({ slug }) {
             {notFound ? 'Không tìm thấy truyện.' : 'Không tải được thông tin truyện.'}
           </div>
           {!notFound && (
-            <div className="hd-error-block__desc">Kiểm tra kết nối mạng rồi thử lại.</div>
+            <div className="hd-error-block__desc">
+              {isTimeoutError(novelReq.error)
+                ? 'Tải thông tin truyện quá lâu (hết thời gian chờ). Kiểm tra kết nối mạng rồi bấm Thử lại.'
+                : 'Kiểm tra kết nối mạng rồi thử lại.'}
+            </div>
           )}
           <div className="hd-error-block__actions">
             {!notFound && (
@@ -322,7 +327,11 @@ function NovelPageContent({ slug }) {
       {chaptersReq.data === undefined ? (
         chaptersReq.error ? (
           <div className="glass-panel hd-error-block" role="alert" style={{ padding: '2rem 1rem' }}>
-            <div className="hd-error-block__desc">Không tải được danh sách chương.</div>
+            <div className="hd-error-block__desc">
+              {isTimeoutError(chaptersReq.error)
+                ? 'Tải danh sách chương quá lâu (hết thời gian chờ). Vui lòng thử lại.'
+                : 'Không tải được danh sách chương.'}
+            </div>
             <button type="button" className="btn btn-secondary" onClick={chaptersReq.reload}>
               <RefreshCw size={15} /> Thử lại
             </button>

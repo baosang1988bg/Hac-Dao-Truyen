@@ -2,7 +2,7 @@ import PropTypes from 'prop-types'
 import { useEffect, useRef, useState, useCallback, useMemo } from 'react'
 import { useParams, Link } from 'react-router-dom'
 import {
-  ArrowLeft, ChevronLeft, ChevronRight, Settings, BookOpen, List, X,
+  ArrowLeft, ChevronLeft, ChevronRight, Settings, BookOpen, List, X, RefreshCw,
   Volume2, Pause, Play, Square, SkipBack, SkipForward,
 } from 'lucide-react'
 import api from '../api'
@@ -21,6 +21,15 @@ import { ensureReaderFonts } from '../utils/readerFonts'
 import { formatReaderCopy } from '../utils/copyAttribution'
 import { polishVietnameseJustify, isCjkOnlyLine } from '../utils/typography'
 import { openRangeEpub, RangeEpubUnsupportedError } from '../utils/rangeEpub'
+import {
+  EPUB_DOWNLOAD_TIMEOUT_MS,
+  EPUB_RANGE_TIMEOUT_MS,
+  createTimeoutError,
+  createTimeoutSignal,
+  formatNetworkError,
+  isTimeoutError,
+  withPromiseTimeout,
+} from '../utils/requestTimeout'
 import { customThemeStyle } from '../utils/contrast'
 import { fetchPublicReplacements } from '../engagementApi'
 import {
@@ -89,8 +98,10 @@ export default function EpubReader() {
   const [streamMode, setStreamMode] = useState(false)
   const [streamChapter, setStreamChapter] = useState(null) // { index, href, title, paragraphs }
   const [streamLoading, setStreamLoading] = useState(false)
+  const [streamError, setStreamError] = useState(null) // { index, message }
   const [loading, setLoading]     = useState(true)
   const [error, setError]         = useState(null)
+  const [reloadNonce, setReloadNonce] = useState(0)
   const [showToc, setShowToc]     = useState(false)
   const [showSettings, setShowSettings] = useState(false)
   const [progress, setProgress]   = useState(0) // 0-100%
@@ -194,11 +205,12 @@ export default function EpubReader() {
   const streamChapterRef = useRef(null)
   streamChapterRef.current = streamChapter
 
-  const loadStreamChapter = useCallback(async (idx, { autoTts = false } = {}) => {
+  const loadStreamChapter = useCallback(async (idx, { autoTts = false, throwOnError = false } = {}) => {
     const book = streamBookRef.current
     if (!book) return null
     const safeIdx = Math.max(0, Math.min(book.spine.length - 1, Number(idx) || 0))
     setStreamLoading(true)
+    setStreamError(null)
     try {
       const ch = await book.loadChapter(safeIdx)
       setStreamChapter(ch)
@@ -220,6 +232,16 @@ export default function EpubReader() {
       }
       if (streamScrollRef.current) streamScrollRef.current.scrollTop = 0
       return ch
+    } catch (err) {
+      if (throwOnError) throw err
+      if (err?.name !== 'AbortError') {
+        const message = formatNetworkError(err, 'Không tải được chương EPUB này. Vui lòng thử lại.', {
+          timeoutMessage: 'Tải chương EPUB quá lâu (hết thời gian chờ). Bấm Thử lại nhé.',
+        })
+        trackEvent('epub_load_error', { novel_slug: slug, description: String(err?.message || err), timeout: isTimeoutError(err) ? 1 : 0 })
+        setStreamError({ index: safeIdx, message })
+      }
+      return null
     } finally {
       setStreamLoading(false)
     }
@@ -361,7 +383,7 @@ export default function EpubReader() {
           } catch { /* bỏ qua khi offline */ }
         }
         if (destroyed) return
-        await loadStreamChapterRef.current(startIdx)
+        await loadStreamChapterRef.current(startIdx, { throwOnError: true })
         if (destroyed) return
         setLoading(false)
         trackEvent('epub_open', { novel_slug: slug, resumed: startIdx > 0, mode: rangeBook.streamed ? 'range_stream' : 'range_mem' })
@@ -385,12 +407,14 @@ export default function EpubReader() {
       } catch (rangeErr) {
         if (destroyed) return
         if (!(rangeErr instanceof RangeEpubUnsupportedError)) {
-          // Lỗi HTTP thật (404/429/mạng) → không thử kéo lại nguyên file vô ích.
+          // Lỗi HTTP thật (404/429/mạng/timeout) → không thử kéo lại nguyên file vô ích.
           const msg = String(rangeErr.message || rangeErr)
-          const friendly = /\b429\b/.test(msg)
-            ? 'Bạn mở chương EPUB hơi nhanh — chờ vài giây rồi thử lại nhé.'
-            : msg
-          trackEvent('epub_load_error', { novel_slug: slug, description: msg })
+          const friendly = isTimeoutError(rangeErr)
+            ? 'Tải EPUB quá lâu (hết thời gian chờ). Kiểm tra kết nối mạng rồi bấm Thử lại.'
+            : /\b429\b/.test(msg)
+              ? 'Bạn mở chương EPUB hơi nhanh — chờ vài giây rồi thử lại nhé.'
+              : msg
+          trackEvent('epub_load_error', { novel_slug: slug, description: msg, timeout: isTimeoutError(rangeErr) ? 1 : 0 })
           setError(friendly || 'Không thể tải EPUB')
           setLoading(false)
           return
@@ -402,9 +426,23 @@ export default function EpubReader() {
 
       try {
         const ePub = (await import('epubjs')).default
-        const res = await fetch(epubUrl, { signal: controller.signal })
-        if (!res.ok) throw new Error(`EPUB chưa có trên R2 (${res.status})`)
-        const buffer = await res.arrayBuffer()
+        const dl = createTimeoutSignal(EPUB_DOWNLOAD_TIMEOUT_MS, controller.signal)
+        let buffer
+        try {
+          const res = await fetch(epubUrl, { signal: dl.signal })
+          if (!res.ok) throw new Error(`EPUB chưa có trên R2 (${res.status})`)
+          buffer = await res.arrayBuffer()
+        } catch (fetchErr) {
+          if (dl.isTimedOut()) {
+            throw createTimeoutError(
+              EPUB_DOWNLOAD_TIMEOUT_MS,
+              'Tải file EPUB quá lâu (hết thời gian chờ). Kiểm tra kết nối mạng rồi bấm Thử lại.',
+            )
+          }
+          throw fetchErr
+        } finally {
+          dl.cleanup()
+        }
         if (destroyed) return
 
         const book = ePub(buffer)
@@ -501,17 +539,32 @@ export default function EpubReader() {
         })()
 
         try {
-          await rendition.display(savedCfi || undefined)
+          await withPromiseTimeout(
+            rendition.display(savedCfi || undefined),
+            EPUB_RANGE_TIMEOUT_MS,
+            'Hiển thị trang EPUB quá lâu (hết thời gian chờ).',
+          )
         } catch (displayErr) {
+          if (isTimeoutError(displayErr)) throw displayErr
           console.warn('CFI khôi phục không hợp lệ, mở lại từ đầu sách:', displayErr)
           try { localStorage.removeItem(`epub_cfi_${slug}`) } catch { /* ignore */ }
           lastSyncedCfiRef.current = null
-          if (!destroyed) await rendition.display()
+          if (!destroyed) {
+            await withPromiseTimeout(
+              rendition.display(),
+              EPUB_RANGE_TIMEOUT_MS,
+              'Hiển thị trang EPUB quá lâu (hết thời gian chờ).',
+            )
+          }
         }
 
         trackEvent('epub_open', { novel_slug: slug, resumed: Boolean(savedCfi) })
 
-        await book.loaded.navigation
+        await withPromiseTimeout(
+          book.loaded.navigation,
+          EPUB_RANGE_TIMEOUT_MS,
+          'Tải mục lục EPUB quá lâu (hết thời gian chờ).',
+        )
         if (destroyed) return
         setToc(book.navigation.toc)
         setLoading(false)
@@ -526,8 +579,11 @@ export default function EpubReader() {
         removeKeyboard = () => document.removeEventListener('keydown', onKey)
       } catch (err) {
         if (!destroyed) {
-          trackEvent('epub_load_error', { novel_slug: slug, description: String(err.message || err) })
-          setError(err.message || 'Không thể tải EPUB')
+          const msg = formatNetworkError(err, err?.message || 'Không thể tải EPUB', {
+            timeoutMessage: 'Tải EPUB quá lâu (hết thời gian chờ). Kiểm tra kết nối mạng rồi bấm Thử lại.',
+          })
+          trackEvent('epub_load_error', { novel_slug: slug, description: String(err?.message || err), timeout: isTimeoutError(err) ? 1 : 0 })
+          setError(msg)
           setLoading(false)
         }
       }
@@ -544,7 +600,7 @@ export default function EpubReader() {
       bookRef.current = null
       renditionRef.current = null
     }
-  }, [slug, ttsStop])
+  }, [slug, ttsStop, reloadNonce])
 
   useEffect(() => {
     if (renditionRef.current) applyTheme(renditionRef.current)
@@ -709,13 +765,61 @@ export default function EpubReader() {
             </div>
           )}
           {error && (
-            <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '12px', padding: '2rem', textAlign: 'center' }}>
+            <div role="alert" style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '12px', padding: '2rem', textAlign: 'center', zIndex: 5 }}>
               <BookOpen size={48} style={{ opacity: 0.4 }} />
               <div style={{ color: '#f87171', fontWeight: 600 }}>Không tải được EPUB</div>
-              <div style={{ fontSize: '0.85rem', opacity: 0.6 }}>{error}</div>
-              <div style={{ fontSize: '0.8rem', opacity: 0.5, marginTop: '8px' }}>
-                Hãy chạy <code>migrate_to_cloudflare.py</code> với cờ <code>--epub</code> để upload EPUB lên R2
+              <div style={{ fontSize: '0.85rem', opacity: 0.75, maxWidth: '420px' }}>{error}</div>
+              <div style={{ display: 'flex', gap: '10px', marginTop: '4px', flexWrap: 'wrap', justifyContent: 'center' }}>
+                <button type="button" className="btn btn-primary" onClick={() => setReloadNonce(n => n + 1)}>
+                  <RefreshCw size={15} aria-hidden="true" /> Thử lại
+                </button>
+                <Link to={`/novel/${slug}`} className="btn btn-secondary">Về mục lục</Link>
               </div>
+              {/\(404\)|chưa có trên R2/i.test(String(error)) && (
+                <div style={{ fontSize: '0.8rem', opacity: 0.5, marginTop: '8px' }}>
+                  Hãy chạy <code>migrate_to_cloudflare.py</code> với cờ <code>--epub</code> để upload EPUB lên R2
+                </div>
+              )}
+            </div>
+          )}
+          {streamError && !error && (
+            <div
+              role="alert"
+              style={{
+                position: 'absolute',
+                top: 12,
+                left: '50%',
+                transform: 'translateX(-50%)',
+                zIndex: 12,
+                display: 'flex',
+                alignItems: 'center',
+                gap: '10px',
+                padding: '10px 14px',
+                borderRadius: '10px',
+                background: 'rgba(127, 29, 29, 0.94)',
+                color: '#fecaca',
+                fontSize: '0.84rem',
+                boxShadow: '0 6px 24px rgba(0,0,0,0.35)',
+                maxWidth: 'calc(100% - 24px)',
+              }}
+            >
+              <span>{streamError.message}</span>
+              <button
+                type="button"
+                className="btn btn-primary"
+                style={{ padding: '4px 10px', fontSize: '0.78rem', flexShrink: 0 }}
+                onClick={() => loadStreamChapter(streamError.index)}
+              >
+                <RefreshCw size={13} aria-hidden="true" /> Thử lại
+              </button>
+              <button
+                type="button"
+                aria-label="Đóng thông báo lỗi"
+                onClick={() => setStreamError(null)}
+                style={{ background: 'none', border: 'none', color: 'inherit', cursor: 'pointer', padding: 2 }}
+              >
+                <X size={15} />
+              </button>
             </div>
           )}
           {isPagedStream ? (

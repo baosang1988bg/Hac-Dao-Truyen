@@ -2,6 +2,13 @@ import PropTypes from 'prop-types'
 import { useEffect, useState, useRef } from 'react';
 import { AlertTriangle, Zap, Sparkles, CheckCircle, GitMerge, RefreshCw } from 'lucide-react'
 import { SpinnerIcon } from '../shared/ui'
+import {
+  ADMIN_TOOL_IDLE_TIMEOUT_MS,
+  API_TIMEOUT_MS,
+  fetchWithTimeout,
+  isTimeoutError,
+  withPromiseTimeout,
+} from '../../utils/requestTimeout'
 
 /**
  * Panel công cụ (tách từ ToolsTab của NovelDetail.jsx cũ).
@@ -91,11 +98,18 @@ export default function ToolsPanel({ slug }) {
       // vô tình bị trigger bởi browser prefetch/link crawler).
       const params = toolId === 'fix_one' ? `?chapter_title=${encodeURIComponent(chapterTitle)}` : ''
       const token = localStorage.getItem('authToken')
-      const response = await fetch(`/api/novels/${slug}/tools/${toolId}${params}`, {
-        method: 'POST',
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
-        signal: controller.signal,
-      })
+      const response = await fetchWithTimeout(
+        `/api/novels/${slug}/tools/${toolId}${params}`,
+        {
+          method: 'POST',
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+          signal: controller.signal,
+        },
+        {
+          timeoutMs: API_TIMEOUT_MS,
+          message: 'Không kết nối được công cụ (hết thời gian chờ phản hồi).',
+        },
+      )
       if (!response.ok) {
         setLogs(prev => prev + `\n✗ Lỗi HTTP ${response.status}\n`)
         setRunningTool(null)
@@ -104,7 +118,11 @@ export default function ToolsPanel({ slug }) {
       const reader  = response.body.getReader()
       const decoder = new TextDecoder()
       while (true) {
-        const { done, value } = await reader.read()
+        const { done, value } = await withPromiseTimeout(
+          reader.read(),
+          ADMIN_TOOL_IDLE_TIMEOUT_MS,
+          'Công cụ im lặng quá lâu (hết thời gian chờ log mới). Đã ngắt kết nối.',
+        )
         if (done) break
         const chunk = decoder.decode(value, { stream: true })
         const m = chunk.match(/\[Process exited with code (\d+)\]/)
@@ -113,6 +131,12 @@ export default function ToolsPanel({ slug }) {
       }
     } catch (err) {
       if (err.name === 'AbortError') return // unmount — không setState nữa
+      if (isTimeoutError(err)) {
+        controller.abort()
+        setLogs(prev => prev + `\n✗ ${err.message}\n`)
+        setRunningTool(null)
+        return
+      }
       setLogs(prev => prev + `\n✗ Lỗi hệ thống: ${err.message}\n`)
     } finally {
       if (!controller.signal.aborted) setRunningTool(null)

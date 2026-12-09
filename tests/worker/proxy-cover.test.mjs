@@ -71,3 +71,17 @@ test('proxy-cover vẫn chặn URL nội bộ/không hợp lệ trước khi fet
   const res = await worker.fetch(request('url=http://127.0.0.1/secret.png'), {}, {});
   assert.equal(res.status, 400);
 });
+
+test('proxy-cover gắn AbortSignal timeout và trả 504 khi nguồn ảnh hết thời gian chờ', async t => {
+  const worker = await loadWorker();
+  let receivedSignal = null;
+  t.mock.method(globalThis, 'fetch', async (_url, opts) => {
+    receivedSignal = opts?.signal ?? null;
+    const err = new Error('The operation was aborted due to timeout');
+    err.name = 'TimeoutError';
+    throw err;
+  });
+  const res = await worker.fetch(request('url=https://cdn.example.com/slow-cover.jpg'), {}, {});
+  assert.ok(receivedSignal, 'phải truyền AbortSignal timeout vào upstream fetch');
+  assert.equal(res.status, 504);
+});

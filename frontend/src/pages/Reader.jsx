@@ -38,6 +38,7 @@ import {
 } from '../utils/chapters'
 import { fmtChapterDate, fmtNovelTitle } from '../utils/format'
 import { cachedGet, peekCache } from '../utils/apiCache'
+import { isTimeoutError } from '../utils/requestTimeout'
 import { runWhenIdle } from '../utils/idle'
 import { trackEvent, trackEventDebounced, createChapterTracker, bumpCompletedCount, classifyChapterExit } from '../utils/analytics'
 import '../styles/reading.css'
@@ -737,7 +738,11 @@ export default function Reader() {
       .catch(err => {
         if (controller.signal.aborted || contentEpochRef.current !== myEpoch) return // đã hủy do đổi chương — bỏ qua
         console.error(err)
-        trackEvent('reader_error', { novel_slug: slug, status: err?.response?.status || 0 })
+        trackEvent('reader_error', {
+          novel_slug: slug,
+          status: err?.response?.status || 0,
+          timeout: isTimeoutError(err) ? 1 : 0,
+        })
         setDoc({ url: contentUrl, content: '', error: err })
       })
     return () => { controller.abort() }
@@ -1637,7 +1642,9 @@ export default function Reader() {
                     ? 'Chương này chưa sẵn sàng hoặc không tồn tại.'
                     : loadError?.response?.status === 429
                       ? 'Bạn lật chương hơi nhanh — chờ vài giây rồi bấm Thử lại nhé.'
-                      : 'Nội dung chưa sẵn sàng hoặc lỗi kết nối. Vui lòng thử lại.'}
+                      : isTimeoutError(loadError)
+                        ? 'Tải chương quá lâu (hết thời gian chờ). Kiểm tra kết nối mạng rồi bấm Thử lại.'
+                        : 'Nội dung chưa sẵn sàng hoặc lỗi kết nối. Vui lòng thử lại.'}
                 </div>
                 <div className="hd-error-block__actions">
                   <button type="button" className="btn btn-primary" onClick={retryLoad}>

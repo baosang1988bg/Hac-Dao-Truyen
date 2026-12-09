@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { RefreshCw, ShieldCheck, AlertTriangle, CheckCircle, Trash2 } from 'lucide-react'
 import api from '../../api'
 import { StatBadge, SpinnerIcon } from '../shared/ui'
+import { API_TIMEOUT_MS, fetchWithTimeout, formatNetworkError } from '../../utils/requestTimeout'
 
 /**
  * Panel kiểm tra sức khỏe truyện (tách từ HealthTab của NovelDetail.jsx cũ).
@@ -20,8 +21,8 @@ export default function HealthPanel({ slug }) {
     try {
       const res = await api.get(`/novels/${slug}/health`)
       setHealthData(res.data)
-    } catch {
-      setHealthData({ error: 'Không thể tải dữ liệu health check.' })
+    } catch (err) {
+      setHealthData({ error: formatNetworkError(err, 'Không thể tải dữ liệu health check.') })
     } finally {
       setLoading(false)
     }
@@ -38,10 +39,14 @@ export default function HealthPanel({ slug }) {
     setCleanResult(null)
     try {
       const token = localStorage.getItem('authToken')
-      const res = await fetch(`/api/novels/${slug}/cleanup-split-parts`, {
-        method: 'POST',
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
-      })
+      const res = await fetchWithTimeout(
+        `/api/novels/${slug}/cleanup-split-parts`,
+        {
+          method: 'POST',
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+        },
+        { timeoutMs: API_TIMEOUT_MS },
+      )
       if (res.status === 401) {
         // Raw fetch không đi qua interceptor axios → xử lý 401 thủ công
         setCleanResult({ error: 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.' })

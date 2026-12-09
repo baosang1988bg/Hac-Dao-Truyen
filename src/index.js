@@ -98,6 +98,17 @@ function withStaticCacheHeaders(response, pathname, isSpaFallback) {
   return res;
 }
 
+// Timeout chuẩn cho mọi upstream fetch của Worker (chống treo khi nguồn ngoài chậm).
+const UPSTREAM_COVER_TIMEOUT_MS = 8_000;
+const UPSTREAM_DRIVE_RANGE_TIMEOUT_MS = 12_000;
+const UPSTREAM_DRIVE_EPUB_TIMEOUT_MS = 25_000;
+const UPSTREAM_DRIVE_CHAPTERS_TIMEOUT_MS = 15_000;
+const UPSTREAM_BACKEND_TIMEOUT_MS = 20_000;
+
+function isUpstreamTimeoutError(err) {
+  return Boolean(err && (err.name === 'TimeoutError' || err.name === 'AbortError'));
+}
+
 // ── SEO ───────────────────────────────────────────────────────────────────────
 // Origin chuẩn cho canonical/sitemap: ưu tiên biến SITE_ORIGIN (vd
 // https://hacdaotruyen.com) nếu có, không thì lấy origin của request.
@@ -1546,6 +1557,7 @@ async function proxyCover(request, url, env, ctx) {
         'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
         'Referer': 'https://audiotruyenfull.org/',
       },
+      signal: AbortSignal.timeout(UPSTREAM_COVER_TIMEOUT_MS),
     });
     if (!imgRes.ok || !imgRes.body) {
       return new Response('Cover fetch failed', { status: 502 });
@@ -1597,7 +1609,11 @@ async function proxyCover(request, url, env, ctx) {
     }
     response.headers.set('X-Worker-Cache', cache ? 'MISS' : 'UNAVAILABLE');
     return response;
-  } catch { /* fallback */ }
+  } catch (err) {
+    if (isUpstreamTimeoutError(err)) {
+      return new Response('Cover fetch timeout', { status: 504 });
+    }
+  }
   return new Response('Cover fetch failed', { status: 502 });
 }
 
@@ -3397,7 +3413,12 @@ async function getEpub(env, slug, ctx, request = null) {
     }
     const driveUrl = `https://drive.usercontent.google.com/download?id=${novel.drive_file_id}&export=download&confirm=t`;
     try {
-      const fetchOpts = { redirect: 'follow' };
+      const fetchOpts = {
+        redirect: 'follow',
+        signal: AbortSignal.timeout(
+          rangeHeader || isHead ? UPSTREAM_DRIVE_RANGE_TIMEOUT_MS : UPSTREAM_DRIVE_EPUB_TIMEOUT_MS,
+        ),
+      };
       if (rangeHeader) fetchOpts.headers = { Range: rangeHeader };
       const driveRes = await fetch(driveUrl, fetchOpts);
       if ((driveRes.ok || driveRes.status === 206) && (driveRes.body || isHead)) {
@@ -3633,7 +3654,8 @@ async function fetchDriveAllChapters(env, slug, ctx) {
       const driveUrl = `https://drive.usercontent.google.com/download?id=${chapsFileId}&export=download`;
       const res = await fetch(driveUrl, {
         headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' },
-        redirect: 'follow'
+        redirect: 'follow',
+        signal: AbortSignal.timeout(UPSTREAM_DRIVE_CHAPTERS_TIMEOUT_MS),
       });
       if (!res.ok) return null;
       text = await res.text();
@@ -6302,10 +6324,13 @@ async function proxyToBackend(request, url, env) {
   const proxied = new Request(targetUrl, request);
 
   try {
-    return await fetch(proxied);
+    return await fetch(proxied, { signal: AbortSignal.timeout(UPSTREAM_BACKEND_TIMEOUT_MS) });
   } catch (err) {
     const errorCode = crypto.randomUUID().slice(0, 8);
     console.error(`[${errorCode}] proxyToBackend ${url.pathname}`, err && err.stack ? err.stack : err);
+    if (isUpstreamTimeoutError(err)) {
+      return jsonResponse({ error: 'Backend phản hồi quá lâu (hết thời gian chờ).', code: errorCode }, 504);
+    }
     return jsonResponse({ error: 'Không thể kết nối backend.', code: errorCode }, 502);
   }
 }

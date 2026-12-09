@@ -9,6 +9,8 @@
  *   RangeEpubUnsupportedError để EpubReader tự fallback về epub.js mượt mà.
  */
 
+import { EPUB_RANGE_TIMEOUT_MS, createTimeoutError, createTimeoutSignal } from './requestTimeout.js'
+
 const EOCD_SIG = 0x06054b50
 const CD_SIG = 0x02014b50
 const LFH_SIG = 0x04034b50
@@ -280,12 +282,44 @@ export function parseContentRangeHeader(header) {
  * Mở 1 file EPUB từ xa bằng HTTP Range requests — chỉ tải bảng mục lục ZIP
  * + OPF + TOC ban đầu; chương nào đọc mới tải đúng lát byte của chương đó.
  */
-export async function openRangeEpub(url, { fetchFn = globalThis.fetch, signal } = {}) {
+export async function openRangeEpub(
+  url,
+  { fetchFn = globalThis.fetch, signal, timeoutMs = EPUB_RANGE_TIMEOUT_MS } = {},
+) {
   if (typeof DecompressionStream !== 'function') {
     throw new RangeEpubUnsupportedError('Trình duyệt không hỗ trợ DecompressionStream')
   }
   if (typeof fetchFn !== 'function') {
     throw new RangeEpubUnsupportedError('Thiếu fetch')
+  }
+
+  // Gọi fetch + đọc toàn bộ ArrayBuffer dưới cùng 1 đồng hồ timeout để chặn
+  // cả trường hợp kẹt kết nối lẫn kẹt giữa chừng khi đọc body.
+  async function fetchRangeBytes(rangeHeader, { allowFull200 = false } = {}) {
+    const { signal: reqSignal, isTimedOut, cleanup } = createTimeoutSignal(timeoutMs, signal)
+    try {
+      const res = await fetchFn(url, {
+        method: 'GET',
+        headers: { Range: rangeHeader },
+        signal: reqSignal,
+      })
+      if (allowFull200) {
+        if (!res.ok && res.status !== 206) {
+          throw new Error(`Không tải được EPUB (${res.status})`)
+        }
+      } else if (res.status !== 206) {
+        throw new RangeEpubUnsupportedError(`Server không trả 206 cho lát byte (${res.status})`)
+      }
+      const bytes = new Uint8Array(await res.arrayBuffer())
+      return { res, bytes }
+    } catch (err) {
+      if (isTimedOut()) {
+        throw createTimeoutError(timeoutMs, 'Tải chương EPUB quá lâu (hết thời gian chờ). Vui lòng thử lại.')
+      }
+      throw err
+    } finally {
+      cleanup()
+    }
   }
 
   // Mảng đầy đủ (chỉ dùng nếu server trả 200 với file nhỏ ≤ 4 MB thay vì 206).
@@ -295,15 +329,7 @@ export async function openRangeEpub(url, { fetchFn = globalThis.fetch, signal } 
   let tailStart = 0
 
   // 1. Xin 64 KB cuối file bằng suffix Range → lấy EOCD + biết tổng kích thước trong 1 round-trip.
-  const tailRes = await fetchFn(url, {
-    method: 'GET',
-    headers: { Range: `bytes=-${INITIAL_TAIL_BYTES}` },
-    signal,
-  })
-  if (!tailRes.ok && tailRes.status !== 206) {
-    throw new Error(`Không tải được EPUB (${tailRes.status})`)
-  }
-  const buf = new Uint8Array(await tailRes.arrayBuffer())
+  const { res: tailRes, bytes: buf } = await fetchRangeBytes(`bytes=-${INITIAL_TAIL_BYTES}`, { allowFull200: true })
   if (tailRes.status === 206) {
     const cr = parseContentRangeHeader(tailRes.headers.get('Content-Range'))
     if (!cr || !Number.isFinite(cr.total) || cr.total <= 0) {
@@ -326,15 +352,8 @@ export async function openRangeEpub(url, { fetchFn = globalThis.fetch, signal } 
     if (tailBytes && start >= tailStart && clampedEnd < tailStart + tailBytes.length) {
       return tailBytes.subarray(start - tailStart, clampedEnd - tailStart + 1)
     }
-    const res = await fetchFn(url, {
-      method: 'GET',
-      headers: { Range: `bytes=${start}-${clampedEnd}` },
-      signal,
-    })
-    if (res.status !== 206) {
-      throw new RangeEpubUnsupportedError(`Server không trả 206 cho lát byte (${res.status})`)
-    }
-    return new Uint8Array(await res.arrayBuffer())
+    const { bytes } = await fetchRangeBytes(`bytes=${start}-${clampedEnd}`)
+    return bytes
   }
 
   const eocd = findEocd(tailBytes)

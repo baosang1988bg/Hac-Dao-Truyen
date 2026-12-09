@@ -20,7 +20,7 @@
    ═══════════════════════════════════════════════════════════════════════════ */
 
 // Tăng version khi đổi logic SW/app shell → activate xoá cache cũ, client nhận bản mới.
-const STATIC_CACHE = 'hacdao-static-v5'
+const STATIC_CACHE = 'hacdao-static-v6'
 const CHAPTER_CACHE = 'hacdao-chapters-v1'
 // GIỮ tên v1: dữ liệu API (mục lục/chi tiết truyện) là thứ người dùng cần để
 // đọc offline — đổi tên sẽ khiến activate xoá sạch. Đổi logic route API không
@@ -30,6 +30,10 @@ const EPUB_CACHE = 'hacdao-epub-v1'
 const KNOWN_CACHES = [STATIC_CACHE, CHAPTER_CACHE, API_CACHE, EPUB_CACHE]
 const EPUB_QUOTA_BYTES = 200 * 1024 * 1024 // 200MB tổng cho toàn bộ EPUB đã tải offline
 const EPUB_INDEX_KEY = '/__sw_epub_index__' // key nội bộ, không phải route thật
+// Giới hạn chờ mạng trong Service Worker để không treo vô hạn trên mạng chập chờn (lie-fi).
+const NETWORK_FIRST_TIMEOUT_MS = 10_000
+const CHAPTER_FETCH_TIMEOUT_MS = 15_000
+const EPUB_FETCH_TIMEOUT_MS = 60_000
 // Segment cố định dưới /api/novels/ KHÔNG phải slug truyện.
 const RESERVED_NOVEL_SEGMENTS = new Set(['genres', 'sitemap', 'sitemap.xml', 'search'])
 
@@ -103,12 +107,23 @@ self.addEventListener('activate', (event) => {
   )
 })
 
+/** Gọi fetch() trong Service Worker kèm timeout an toàn (tương thích mọi trình duyệt). */
+async function fetchWithTimeout(request, timeoutMs) {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), timeoutMs)
+  try {
+    return await fetch(request, { signal: controller.signal })
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 /** Cache-first: trả cache nếu có, không thì fetch rồi cache lại. */
 async function cacheFirst(request, cacheName) {
   const cache = await caches.open(cacheName)
   const cached = await cache.match(request)
   if (cached) return cached
-  const response = await fetch(request)
+  const response = await fetchWithTimeout(request, CHAPTER_FETCH_TIMEOUT_MS)
   if (response && response.ok) cache.put(request, response.clone())
   return response
 }
@@ -129,7 +144,7 @@ async function cacheFirstVersioned(event, cacheName) {
 
   const revalidate = async () => {
     try {
-      const fresh = await fetch(request)
+      const fresh = await fetchWithTimeout(request, CHAPTER_FETCH_TIMEOUT_MS)
       if (!fresh || !fresh.ok) return
       if (cached) {
         const [cachedJson, freshJson] = await Promise.all([cached.clone().json(), fresh.clone().json()])
@@ -145,18 +160,18 @@ async function cacheFirstVersioned(event, cacheName) {
     event.waitUntil(revalidate())
     return cached
   }
-  const response = await fetch(request)
+  const response = await fetchWithTimeout(request, CHAPTER_FETCH_TIMEOUT_MS)
   if (response && response.ok) {
     try { await cache.put(request, response.clone()) } catch { /* quota đầy... — vẫn trả response cho user */ }
   }
   return response
 }
 
-/** Network-first: ưu tiên mạng (và cache lại), offline thì trả cache/fallback. */
+/** Network-first: ưu tiên mạng (có timeout để rơi nhanh về cache khi mạng treo). */
 async function networkFirst(request, cacheName, fallbackUrl) {
   const cache = await caches.open(cacheName)
   try {
-    const response = await fetch(request)
+    const response = await fetchWithTimeout(request, NETWORK_FIRST_TIMEOUT_MS)
     if (response && response.ok) cache.put(request, response.clone())
     return response
   } catch (err) {
@@ -221,7 +236,7 @@ function withEpubIndexLock(fn) {
 /** Tải (nếu cần) và lưu EPUB vào cache, cập nhật chỉ mục + giới hạn dung lượng. */
 async function downloadEpub(request, slug) {
   const cache = await caches.open(EPUB_CACHE)
-  const response = await fetch(request)
+  const response = await fetchWithTimeout(request, EPUB_FETCH_TIMEOUT_MS)
   if (!response || !response.ok) return response
   const clone = response.clone()
   const size = Number(clone.headers.get('content-length')) || (await clone.blob()).size

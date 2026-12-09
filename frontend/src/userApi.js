@@ -1,5 +1,6 @@
 import axios from 'axios';
 import { syncAnalyticsUser } from './utils/analytics';
+import { API_TIMEOUT_MS } from './utils/requestTimeout.js';
 
 /**
  * Axios instance dành riêng cho NGƯỜI DÙNG (guest đã đăng ký).
@@ -10,6 +11,7 @@ import { syncAnalyticsUser } from './utils/analytics';
  */
 const userApi = axios.create({
   baseURL: '/api',
+  timeout: API_TIMEOUT_MS,
 });
 
 userApi.interceptors.request.use(config => {
