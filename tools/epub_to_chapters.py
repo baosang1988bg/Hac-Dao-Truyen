@@ -23,10 +23,12 @@ import argparse
 import os
 import posixpath
 import re
+import statistics
 import sys
 import unicodedata
 import xml.etree.ElementTree as ET
 import zipfile
+from collections import Counter
 from html import unescape
 from html.parser import HTMLParser
 from pathlib import Path
@@ -493,27 +495,451 @@ def _strip_leading_title(text: str, book_title: str) -> str:
 
 def _extract_chapter_number_from_title(title: str) -> int | None:
     """Trích số chương từ tiêu đề."""
+    if not title:
+        return None
+    normalized = title.replace('\\_', '_').replace('\\*', '*')
     patterns = [
-        r'[Cc]hương\s*(\d+)',
+        r'(?:[Cc]hương|[Hh]ồi)\s*(\d+)',
         r'第\s*(\d+)\s*[章回]',
         r'[Cc]hapter\s*(\d+)',
-        r'^(\d+)[.\s]',
+        r'^(\d+)[.\s:\-–—]',
     ]
     for pat in patterns:
-        m = re.search(pat, title)
+        m = re.search(pat, normalized)
         if m:
-            return int(m.group(1))
+            num = int(m.group(1))
+            if num > 0:
+                return num
     return None
 
 
 _WATERMARK_PATTERNS = [
     re.compile(r'^Nguồn\s*:.*', re.IGNORECASE),
-    re.compile(r'^Epub\s+tạo\s+bởi\s*:.*', re.IGNORECASE),
+    re.compile(r'^Epub\s+(?:được\s+)?tạo\s+bởi\s*:.*', re.IGNORECASE),
     re.compile(r'^Tác\s+giả\s*:.*', re.IGNORECASE),
     re.compile(r'^Thể\s+loại\s*:.*', re.IGNORECASE),
     re.compile(r'^Trạng\s+thái\s*:.*', re.IGNORECASE),
-    re.compile(r'^Truyện\s+được\s+đăng\s+tại.*', re.IGNORECASE),
+    re.compile(r'^Truyện\s+được\s+(?:đăng|cập\s+nhật|sưu\s+tầm)\s+tại.*', re.IGNORECASE),
 ]
+
+# Watermark chỉ lọc ở 3 đoạn đầu & 3 đoạn cuối mỗi chương (không đụng nội dung giữa chương)
+_EDGE_WATERMARK_MAX_LEN = 260
+_EDGE_WATERMARK_PATTERNS = [
+    re.compile(r'audiotruyenfull(?:\.org)?', re.IGNORECASE),
+    re.compile(
+        r'^(?:bạn\s+đang\s+đọc|đọc\s+truyện\s+(?:tại|tốt\s+nhất\s+tại)|xem\s+thêm\s+tại|'
+        r'theo\s+dõi\s+truyện\s+tại|chúc\s+bạn\s+đọc\s+truyện\s+vui\s+vẻ|'
+        r'mời\s+bạn\s+đọc\s+tiếp|cảm\s+ơn\s+bạn\s+đã\s+(?:đọc|ủng\s+hộ)|'
+        r'nguồn\s+truyện\s*[:;]|người\s+đăng\s*[:;]|converter\s*[:;]|editor\s*[:;]|trans\s*[:;]|'
+        r'convert\s+bởi\s*[:;]|dịch\s+bởi\s*[:;]|biên\s+tập\s+bởi\s*[:;]|'
+        r'ebook\s+(?:thực\s+hiện|tạo)\s+bởi\s*[:;]|tạo\s+ebook\s+bởi\s*[:;]|'
+        r'https?://\S+|www\.\S+)',
+        re.IGNORECASE,
+    ),
+    re.compile(r'^[\s=\-*~_•★☆◆◇■□●○]{3,}$'),
+]
+
+_MERGED_HEADING_RE = re.compile(
+    r'^(?:#{1,6}\s*)?'
+    r'(?:(?:Quyển|Phần|Tập)\s+(?:\d+|[IVXLCDM]+)\s*[-–—:,]?\s*)?'
+    r'(?:Chương|Hồi|Chapter)\s+(\d+)'
+    r'(?:\s*[:\-–—.,]\s*[^\n]{0,140})?$',
+    re.IGNORECASE,
+)
+
+_VOLUME_PREFIX_RE = re.compile(
+    r'^(?:Quyển|Phần|Tập|Ngoại\s+truyện|Phiên\s+ngoại|Vĩ\s+thanh|Lời\s+kết)\b',
+    re.IGNORECASE,
+)
+
+
+def _unescape_md_for_match(text: str) -> str:
+    return re.sub(r'\\([\\`*_])', r'\1', text or '')
+
+
+def _is_edge_watermark(para: str) -> bool:
+    plain = _unescape_md_for_match(para).strip().lstrip('#').strip()
+    if not plain or len(plain) > _EDGE_WATERMARK_MAX_LEN:
+        return False
+    return any(pat.search(plain) for pat in _EDGE_WATERMARK_PATTERNS)
+
+
+def _strip_edge_lines(para: str, *, from_start: bool) -> tuple[str, bool]:
+    """Bỏ các dòng watermark ở biên của 1 đoạn văn (khi <br/> tạo nhiều dòng trong cùng <p>).
+
+    Trả về (đoạn_còn_lại, có_loại_bỏ_gì_không).
+    """
+    if '\n' not in para:
+        if _is_edge_watermark(para):
+            return '', True
+        return para, False
+    lines = para.split('\n')
+    removed = False
+    if from_start:
+        while lines and not lines[0].strip():
+            lines.pop(0)
+        while lines and _is_edge_watermark(lines[0]):
+            lines.pop(0)
+            removed = True
+    else:
+        while lines and not lines[-1].strip():
+            lines.pop()
+        while lines and _is_edge_watermark(lines[-1]):
+            lines.pop()
+            removed = True
+    if not removed:
+        return para, False
+    # Dọn khoảng trắng/dòng trống thừa ở đầu/cuối sau khi cắt dòng watermark
+    while lines and not lines[0].strip():
+        lines.pop(0)
+    while lines and not lines[-1].strip():
+        lines.pop()
+    return '\n'.join(lines).strip(), True
+
+
+def strip_chapter_watermarks(paragraphs: list[str], *, max_edge: int = 3) -> list[str]:
+    """Lọc dòng quảng cáo/watermark chỉ ở tối đa max_edge đoạn đầu và max_edge đoạn cuối.
+
+    Nếu đoạn biên chứa nhiều dòng (do <br/> trong cùng thẻ <p>), chỉ xóa dòng watermark
+    và giữ nguyên các dòng nội dung truyện phía sau/trước đó.
+    """
+    if not paragraphs:
+        return []
+    out = list(paragraphs)
+    removed_head = 0
+    while out and removed_head < max_edge:
+        cleaned, did_remove = _strip_edge_lines(out[0], from_start=True)
+        if not did_remove:
+            break
+        removed_head += 1
+        if cleaned:
+            out[0] = cleaned
+            break
+        out.pop(0)
+
+    removed_tail = 0
+    while out and removed_tail < max_edge:
+        cleaned, did_remove = _strip_edge_lines(out[-1], from_start=False)
+        if not did_remove:
+            break
+        removed_tail += 1
+        if cleaned:
+            out[-1] = cleaned
+            break
+        out.pop()
+    return out
+
+
+def split_merged_chapter_text(
+    text: str,
+    fallback_title: str = '',
+    *,
+    min_chars: int = 60_000,
+    force: bool = False,
+) -> list[dict]:
+    """Fallback tách chương nếu 1 item XHTML trong EPUB bị gộp nhiều chương.
+
+    Chỉ tách khi phát hiện >= 3 mốc tiêu đề chương độc lập và trung bình mỗi phần
+    đạt >= 300 ký tự (tránh tách nhầm trang mục lục liệt kê tên chương).
+    """
+    if not text or (not force and len(text) < min_chars):
+        return [{'title': fallback_title, 'text': text, 'chap_num': _extract_chapter_number_from_title(fallback_title)}]
+
+    paras = [p.strip() for p in re.split(r'\n\s*\n', text) if p.strip()]
+    heading_indices: list[tuple[int, str, int]] = []
+    for idx, para in enumerate(paras):
+        first_line = _unescape_md_for_match(para.split('\n', 1)[0]).strip()
+        if len(first_line) > 160:
+            continue
+        m = _MERGED_HEADING_RE.match(first_line)
+        if m:
+            clean_h = _clean_chapter_title(first_line.lstrip('#').strip())
+            heading_indices.append((idx, clean_h, int(m.group(1))))
+
+    if len(heading_indices) < 3:
+        return [{'title': fallback_title, 'text': text, 'chap_num': _extract_chapter_number_from_title(fallback_title)}]
+
+    parts: list[dict] = []
+    for pos, (start_idx, heading_title, chap_num) in enumerate(heading_indices):
+        end_idx = heading_indices[pos + 1][0] if pos + 1 < len(heading_indices) else len(paras)
+        body_paras = paras[start_idx:end_idx]
+        part_text = '\n\n'.join(body_paras).strip()
+        if part_text:
+            parts.append({
+                'title': heading_title,
+                'text': part_text,
+                'chap_num': chap_num,
+            })
+
+    if len(parts) < 3:
+        return [{'title': fallback_title, 'text': text, 'chap_num': _extract_chapter_number_from_title(fallback_title)}]
+
+    avg_len = sum(len(p['text']) for p in parts) / len(parts)
+    if avg_len < 300:
+        return [{'title': fallback_title, 'text': text, 'chap_num': _extract_chapter_number_from_title(fallback_title)}]
+
+    return parts
+
+
+def _retitle_for_sequential_number(seq_num: int, raw_title: str, raw_num: int | None) -> str:
+    """Chuẩn hóa tiêu đề khi chuyển sang đánh số liên tục 1..N (truyện nhiều Quyển/trùng số)."""
+    clean = _clean_chapter_title(_unescape_md_for_match(raw_title or ''))
+    if not clean:
+        return f'Chương {seq_num}'
+    if raw_num == seq_num:
+        return clean
+    if _VOLUME_PREFIX_RE.match(clean):
+        return f'Chương {seq_num}: {clean}'
+    m = re.match(r'^(?:Chương|Hồi|Chapter)\s*\d+\s*[:\-–—.]?\s*(.*)$', clean, re.IGNORECASE)
+    if m:
+        rest = m.group(1).strip()
+        if rest:
+            return f'Chương {seq_num}: {rest}'
+        if raw_num is not None:
+            return f'Chương {seq_num} (Gốc: Chương {raw_num})'
+        return f'Chương {seq_num}'
+    m_bare = re.match(r'^(?:Chương|Hồi|Chapter)\s+(?!\d)(.+)$', clean, re.IGNORECASE)
+    if m_bare:
+        return f'Chương {seq_num}: {m_bare.group(1).strip()}'
+    return f'Chương {seq_num}: {clean}'
+
+
+def normalize_chapter_sequence(raw_chapters: list[dict]) -> tuple[list[dict], dict]:
+    """Chuẩn hóa số chương theo đúng thứ tự spine của EPUB, chống trùng/đảo thứ tự.
+
+    - Nếu số chương gốc đầy đủ và tăng đơn điệu chặt -> giữ nguyên số gốc.
+    - Nếu có trùng số (truyện nhiều Quyển lặp lại Chương 1), tụt lùi, hoặc thiếu số ->
+      đánh số liên tục 1..N theo đúng thứ tự spine và giữ ngữ cảnh Quyển trong title.
+    """
+    if not raw_chapters:
+        return [], {
+            'numbering_mode': 'original',
+            'duplicate_raw_numbers': [],
+            'raw_numbered_count': 0,
+        }
+
+    raw_nums = [c.get('raw_number') for c in raw_chapters]
+    valid_nums = [n for n in raw_nums if isinstance(n, int) and n > 0]
+    counts = Counter(valid_nums)
+    duplicates = sorted(n for n, cnt in counts.items() if cnt > 1)
+
+    strictly_increasing = (
+        len(valid_nums) == len(raw_chapters)
+        and all(valid_nums[i] > valid_nums[i - 1] for i in range(1, len(valid_nums)))
+    )
+
+    # Trường hợp đặc biệt phổ biến: toàn bộ chương chính có số tăng chặt, chỉ có
+    # vài trang Phiên ngoại / Lời kết ở cuối không đánh số → giữ nguyên số gốc,
+    # nối tiếp số cho phần cuối thay vì đánh lại cả bộ.
+    trailing_none_only = False
+    if not strictly_increasing and valid_nums:
+        first_none_idx = next(
+            (i for i, n in enumerate(raw_nums) if not (isinstance(n, int) and n > 0)),
+            len(raw_nums),
+        )
+        prefix_nums = raw_nums[:first_none_idx]
+        suffix_nums = raw_nums[first_none_idx:]
+        if (
+            prefix_nums
+            and all(isinstance(n, int) and n > 0 for n in prefix_nums)
+            and all(not (isinstance(n, int) and n > 0) for n in suffix_nums)
+            and all(prefix_nums[i] > prefix_nums[i - 1] for i in range(1, len(prefix_nums)))
+        ):
+            trailing_none_only = True
+
+    out: list[dict] = []
+    if strictly_increasing or trailing_none_only:
+        numbering_mode = 'original'
+        next_num = (int(raw_nums[0]) if raw_nums and isinstance(raw_nums[0], int) else 1) - 1
+        for item in raw_chapters:
+            raw_num = item.get('raw_number')
+            if isinstance(raw_num, int) and raw_num > 0:
+                num = raw_num
+                title = _clean_chapter_title(item.get('title') or '') or f'Chương {num}'
+            else:
+                num = next_num + 1
+                title = _retitle_for_sequential_number(num, item.get('title') or '', None)
+            next_num = num
+            chap = {
+                'number': num,
+                'title': title,
+                'content': item['content'],
+            }
+            chap['filename'] = _make_chapter_filename(chap)
+            out.append(chap)
+    else:
+        numbering_mode = 'sequential_spine'
+        for seq_num, item in enumerate(raw_chapters, start=1):
+            raw_num = item.get('raw_number')
+            title = _retitle_for_sequential_number(seq_num, item.get('title') or '', raw_num)
+            chap = {
+                'number': seq_num,
+                'title': title,
+                'content': item['content'],
+            }
+            chap['filename'] = _make_chapter_filename(chap)
+            out.append(chap)
+
+    # Bảo vệ cuối: đảm bảo filename duy nhất 100% (chống va chạm slug tiêu đề)
+    seen_filenames: set[str] = set()
+    for chap in out:
+        fn = chap['filename']
+        if fn in seen_filenames:
+            chap['filename'] = _make_chapter_filename({'number': chap['number'], 'title': f"Phần {chap['number']}"})
+        seen_filenames.add(chap['filename'])
+
+    return out, {
+        'numbering_mode': numbering_mode,
+        'duplicate_raw_numbers': duplicates,
+        'raw_numbered_count': len(valid_nums),
+    }
+
+
+def _cjk_char_ratio(text: str) -> float:
+    letters = [ch for ch in (text or '') if ch.isalpha()]
+    if not letters:
+        return 0.0
+    cjk = sum(
+        1 for ch in letters
+        if '\u4e00' <= ch <= '\u9fff' or '\u3400' <= ch <= '\u4dbf' or '\U00020000' <= ch <= '\U0002ffff'
+    )
+    return cjk / len(letters)
+
+
+def qa_extracted_chapters(
+    chapters: list[dict],
+    *,
+    stats: dict | None = None,
+    min_chapters: int = 1,
+    tiny_threshold: int = 150,
+    long_threshold: int = 80_000,
+    mega_threshold: int = 250_000,
+    max_cjk_ratio: float = 0.02,
+) -> dict:
+    """Chạy QA Gate tự động cho danh sách chương đã tách từ EPUB.
+
+    Trả về báo cáo chi tiết kèm `ok` (True nếu không có lỗi chặn cứng trong `errors`).
+    """
+    total = len(chapters)
+    lengths = [len(c.get('content') or '') for c in chapters]
+    numbers = [c.get('number') for c in chapters]
+    filenames = [c.get('filename') or _make_chapter_filename(c) for c in chapters]
+
+    num_counts = Counter(numbers)
+    dup_numbers = sorted(n for n, cnt in num_counts.items() if cnt > 1)
+    fn_counts = Counter(filenames)
+    dup_filenames = sorted(fn for fn, cnt in fn_counts.items() if cnt > 1)
+    non_monotonic = any(
+        not isinstance(numbers[i], int) or numbers[i] <= 0 or (i > 0 and numbers[i] <= numbers[i - 1])
+        for i in range(total)
+    )
+
+    tiny_chapters = [c['number'] for c, ln in zip(chapters, lengths) if ln < tiny_threshold]
+    long_chapters = [c['number'] for c, ln in zip(chapters, lengths) if ln > long_threshold]
+    mega_chapters = [c['number'] for c, ln in zip(chapters, lengths) if ln > mega_threshold]
+    unsplit_chapters: list[int] = []
+    for c, ln in zip(chapters, lengths):
+        if ln > long_threshold:
+            body = c.get('content') or ''
+            heading_hits = sum(
+                1 for para in re.split(r'\n\s*\n', body)
+                if para.strip()
+                and len(para.split('\n', 1)[0]) <= 160
+                and _MERGED_HEADING_RE.match(_unescape_md_for_match(para.split('\n', 1)[0]).strip())
+            )
+            if heading_hits >= 3:
+                unsplit_chapters.append(c['number'])
+    mojibake_chapters = [c['number'] for c in chapters if '\ufffd' in (c.get('content') or '')]
+    watermark_leftover_chapters = [
+        c['number'] for c in chapters if 'audiotruyenfull' in (c.get('content') or '').lower()
+    ]
+
+    # Tính CJK ratio trên toàn bộ văn bản (lấy mẫu đều nếu truyện quá lớn > 5M ký tự)
+    if total <= 500:
+        sample_text = '\n'.join(c.get('content') or '' for c in chapters)
+    else:
+        step = max(1, total // 500)
+        sample_text = '\n'.join(chapters[i].get('content') or '' for i in range(0, total, step))
+    cjk_ratio = round(_cjk_char_ratio(sample_text), 5)
+
+    errors: list[str] = []
+    warnings: list[str] = []
+
+    if total < min_chapters:
+        errors.append(f'Số chương quá ít: {total} < {min_chapters}')
+    if dup_numbers:
+        errors.append(f'Trùng số chương: {dup_numbers[:10]} (tổng {len(dup_numbers)})')
+    if dup_filenames:
+        errors.append(f'Trùng tên file chương: {dup_filenames[:5]} (tổng {len(dup_filenames)})')
+    if non_monotonic:
+        errors.append('Thứ tự số chương không tăng đơn điệu dương (> 0)')
+    if total > 0:
+        tiny_ratio = len(tiny_chapters) / total
+        if (total >= 10 and tiny_ratio > 0.05) or len(tiny_chapters) > 20:
+            errors.append(
+                f'Quá nhiều chương rỗng/quá ngắn (<{tiny_threshold} ký tự): '
+                f'{len(tiny_chapters)}/{total} ({tiny_ratio:.1%})'
+            )
+        elif tiny_chapters:
+            warnings.append(f'Có {len(tiny_chapters)} chương ngắn (<{tiny_threshold} ký tự): {tiny_chapters[:10]}')
+
+        mojibake_ratio = len(mojibake_chapters) / total
+        if mojibake_ratio > 0.05:
+            errors.append(
+                f'Quá nhiều chương lỗi encoding (U+FFFD): {len(mojibake_chapters)}/{total} ({mojibake_ratio:.1%})'
+            )
+        elif mojibake_chapters:
+            warnings.append(f'Có {len(mojibake_chapters)} chương chứa ký tự U+FFFD: {mojibake_chapters[:10]}')
+
+    if unsplit_chapters:
+        errors.append(
+            f'Có {len(unsplit_chapters)} chương dài (>{long_threshold:,} ký tự) chứa >=3 mốc tiêu đề chương chưa tách: '
+            f'{unsplit_chapters[:10]}'
+        )
+    if mega_chapters:
+        errors.append(
+            f'Có {len(mega_chapters)} chương quá lớn (>{mega_threshold:,} ký tự, nghi gộp nhiều chương): '
+            f'{mega_chapters[:10]}'
+        )
+    elif long_chapters and not unsplit_chapters:
+        warnings.append(f'Có {len(long_chapters)} chương dài (>{long_threshold:,} ký tự): {long_chapters[:10]}')
+
+    if cjk_ratio > max_cjk_ratio:
+        errors.append(f'Tỷ lệ chữ Hán sót cao: {cjk_ratio:.2%} > {max_cjk_ratio:.2%}')
+
+    if watermark_leftover_chapters:
+        warnings.append(
+            f'Còn {len(watermark_leftover_chapters)} chương có chuỗi audiotruyenfull: '
+            f'{watermark_leftover_chapters[:10]}'
+        )
+
+    if stats and stats.get('numbering_mode') == 'sequential_spine':
+        dups = stats.get('duplicate_raw_numbers') or []
+        warnings.append(
+            f'Đã tự động đánh số liên tục 1..{total} theo thứ tự spine '
+            f'(số chương gốc trùng: {len(dups)})'
+        )
+
+    return {
+        'ok': len(errors) == 0,
+        'total_chapters': total,
+        'min_chars': min(lengths) if lengths else 0,
+        'median_chars': int(statistics.median(lengths)) if lengths else 0,
+        'max_chars': max(lengths) if lengths else 0,
+        'total_chars': sum(lengths),
+        'tiny_chapters': tiny_chapters,
+        'long_chapters': long_chapters,
+        'mega_chapters': mega_chapters,
+        'unsplit_chapters': unsplit_chapters,
+        'duplicate_numbers': dup_numbers,
+        'duplicate_filenames': dup_filenames,
+        'non_monotonic': non_monotonic,
+        'cjk_ratio': cjk_ratio,
+        'mojibake_chapters': mojibake_chapters,
+        'watermark_leftover_chapters': watermark_leftover_chapters,
+        'errors': errors,
+        'warnings': warnings,
+    }
 
 
 def _normalize_title_key(title: str) -> str:
@@ -539,16 +965,17 @@ def _clean_chapter_text(text: str, title: str) -> str:
 
     for i, p in enumerate(paragraphs):
         # Lọc watermark/quảng cáo
+        plain_p = _unescape_md_for_match(p).strip()
         is_watermark = False
         for pat in _WATERMARK_PATTERNS:
-            if pat.match(p):
+            if pat.match(plain_p):
                 is_watermark = True
                 break
         if is_watermark:
             continue
 
         # Bỏ dòng lặp tiêu đề ở đầu (vd: # Chương 1. ... và Chương 1; ...)
-        p_key = _normalize_title_key(p)
+        p_key = _normalize_title_key(plain_p)
         if i < 2 and title_key and (p_key == title_key or (len(title_key) > 5 and (title_key in p_key or p_key in title_key))):
             continue
 
@@ -560,8 +987,11 @@ def _clean_chapter_text(text: str, title: str) -> str:
 
         cleaned_paras.append(p)
 
+    # Lọc watermark đầu/cuối chương (audiotruyenfull, mời đọc, URL...)
+    cleaned_paras = strip_chapter_watermarks(cleaned_paras, max_edge=3)
+
     if not cleaned_paras:
-        cleaned_paras = paragraphs
+        cleaned_paras = strip_chapter_watermarks(paragraphs, max_edge=3) or paragraphs
 
     # Step 2: Merge broken narrative lines into paragraphs
     merged_paras = []
@@ -681,9 +1111,6 @@ def parse_epub(epub_path: str) -> dict:
     )
 
     synopsis = ''
-    chapters: list[dict] = []
-    chap_counter = 0
-
     if first_chapter_idx is not None and first_chapter_idx > 0:
         front_matter_text = '\n\n'.join(d['text'] for d in docs[:first_chapter_idx])
         synopsis_text = _split_before_toc(front_matter_text)
@@ -703,8 +1130,29 @@ def parse_epub(epub_path: str) -> dict:
     else:
         chapter_docs = docs
 
+    # Fallback tách chương nội bộ nếu EPUB gộp nhiều chương vào 1 file XHTML lớn
+    total_raw_chars = sum(len(d['text']) for d in chapter_docs)
+    force_split_merged = len(chapter_docs) <= 5 and total_raw_chars >= 300_000
+    expanded_docs: list[dict] = []
+    split_merged_count = 0
     for d in chapter_docs:
-        # Bỏ qua item là Mục Lục
+        if _looks_like_toc_marker(d['title']):
+            continue
+        if len(d['text']) >= 60_000 or (force_split_merged and len(d['text']) >= 15_000):
+            parts = split_merged_chapter_text(
+                d['text'],
+                d['title'],
+                min_chars=15_000 if force_split_merged else 60_000,
+                force=force_split_merged,
+            )
+            if len(parts) > 1:
+                split_merged_count += 1
+                expanded_docs.extend(parts)
+                continue
+        expanded_docs.append(d)
+
+    raw_chapters: list[dict] = []
+    for d in expanded_docs:
         if _looks_like_toc_marker(d['title']):
             continue
 
@@ -712,16 +1160,15 @@ def parse_epub(epub_path: str) -> dict:
         if not clean_text:
             continue
 
-        chap_counter += 1
-        chap_num = d['chap_num'] or chap_counter
-        chapters.append({
-            'number': chap_num,
-            'title': d['title'] or f'Chương {chap_num}',
+        raw_chapters.append({
+            'raw_number': d.get('chap_num'),
+            'title': d['title'],
             'content': clean_text,
         })
 
-    # Sắp xếp theo số chương
-    chapters.sort(key=lambda c: c['number'])
+    chapters, seq_stats = normalize_chapter_sequence(raw_chapters)
+    seq_stats['split_merged_count'] = split_merged_count
+    seq_stats['raw_spine_docs'] = len(docs)
 
     # Metadata thật từ OPF (tên có dấu, tác giả, thể loại) — để import KHÔNG phải
     # dùng tên file/'Unknown'. Lỗi đọc metadata không được làm hỏng việc tách chương.
@@ -733,20 +1180,34 @@ def parse_epub(epub_path: str) -> dict:
     if not synopsis and opf.get('description'):
         synopsis = opf['description']
 
-    return {'synopsis': clean_synopsis(synopsis), 'chapters': chapters,
-            'title': title, 'author': opf['author'], 'subjects': opf['subjects']}
+    return {
+        'synopsis': clean_synopsis(synopsis),
+        'chapters': chapters,
+        'title': title,
+        'author': opf['author'],
+        'subjects': opf['subjects'],
+        'stats': seq_stats,
+    }
 
 
 # ── File output ────────────────────────────────────────────────────────────────
 
 def _make_chapter_filename(chap: dict) -> str:
-    """Tạo tên file theo convention: NNN_VI.md"""
-    num = chap['number']
-    # Làm sạch tiêu đề để dùng làm filename
-    title_slug = re.sub(r'[^\w\s-]', '', chap['title'].lower())
-    title_slug = re.sub(r'\s+', '-', title_slug.strip())[:50]
-    title_slug = title_slug.strip('-')
-    return f"{num:04d}_{title_slug}_VI.md"
+    """Tạo tên file chuẩn HacDaoTruyen: 'Chương N - <tiêu đề>_VI.md'.
+
+    Luôn có dấu cách sau số để khớp ranh giới từ `\\b` của publish_range._NUM_RE
+    và an toàn giới hạn <= 240 ký tự của Worker syncNovelBatch.
+    """
+    num = int(chap['number'])
+    raw_title = _unescape_md_for_match(chap.get('title') or '')
+    sub = re.sub(rf'^chương\s+{num}\s*[:\-–—.]?\s*', '', raw_title, flags=re.I).strip()
+    sub = re.sub(r'[\\/:*?"<>|\r\n\t\x00-\x1f]+', ' ', sub)
+    sub = re.sub(r'\s+', ' ', sub).strip(' .-_')
+    if len(sub) > 64:
+        sub = sub[:64].rsplit(' ', 1)[0].strip(' .-_') or sub[:64].strip(' .-_')
+    if not sub:
+        sub = f'Phần {num}'
+    return f'Chương {num} - {sub}_VI.md'
 
 
 def _write_synopsis(slug: str, synopsis: str, overwrite: bool, dry_run: bool) -> str | None:

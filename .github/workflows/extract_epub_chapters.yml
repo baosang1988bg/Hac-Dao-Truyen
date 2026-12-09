@@ -1,0 +1,147 @@
+name: Extract & Publish EPUB Chapters (chạy tay)
+
+# Tách chương stateless từ EPUB trên Google Drive (tools/upload_state.json)
+# và đẩy trực tiếp lên Cloudflare D1 + R2 qua Worker API (/api/admin/sync-novel).
+# - KHÔNG commit hàng chục nghìn file .md vào Git (chỉ lưu vết gọn nhẹ ở
+#   tools/epub_extract_state.json và tools/.cloud_sync_budget.json).
+# - Mặc định chạy mode=qa_only (0 ghi production) để duyệt chất lượng trước.
+on:
+  workflow_dispatch:
+    inputs:
+      slug:
+        description: 'Slug truyện trong kho EPUB (vd: tru-tien, kiem-lai)'
+        required: true
+      from:
+        description: 'Số chương bắt đầu (để trống = từ đầu)'
+        required: false
+        default: '1'
+      to:
+        description: 'Số chương kết thúc (khuyến nghị mỗi lô 300–500 chương)'
+        required: false
+        default: '400'
+      mode:
+        description: 'Chế độ chạy (qa_only = kiểm tra, dry_run = mô phỏng, publish = đẩy thật)'
+        type: choice
+        required: true
+        default: 'qa_only'
+        options:
+          - qa_only
+          - dry_run
+          - publish
+      force:
+        description: 'Bỏ qua cảnh báo/lỗi QA Gate (chỉ bật sau khi đã kiểm tra qa_only)'
+        type: boolean
+        required: false
+        default: false
+      update_synopsis:
+        description: 'Cập nhật lại synopsis.md trên R2 (mặc định tắt để giữ bản đã sạch)'
+        type: boolean
+        required: false
+        default: false
+
+concurrency:
+  group: cloud-sync-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  extract_epub_chapters:
+    if: inputs.mode != 'publish' || vars.ALLOW_CLOUD_WRITES == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.11'
+
+      - name: Install Python Dependencies
+        run: |
+          pip install -r requirements.lock
+
+      - name: Tách EPUB & kiểm tra / công bố chương
+        env:
+          IN_SLUG: ${{ inputs.slug }}
+          IN_FROM: ${{ inputs.from }}
+          IN_TO: ${{ inputs.to }}
+          IN_MODE: ${{ inputs.mode }}
+          IN_FORCE: ${{ inputs.force }}
+          IN_UPDATE_SYNOPSIS: ${{ inputs.update_synopsis }}
+          HACDAO_ALLOW_CLOUD_WRITES: 'false'
+          HACDAO_R2_WRITE_BUDGET: ${{ vars.HACDAO_R2_WRITE_BUDGET || '0' }}
+          HACDAO_D1_WRITE_BUDGET: ${{ vars.HACDAO_D1_WRITE_BUDGET || '0' }}
+          HACDAO_MAX_OPS_PER_RUN: ${{ vars.HACDAO_MAX_OPS_PER_RUN || '0' }}
+          HACDAO_BUDGET_FILE: tools/.cloud_sync_budget.json
+          HACDAO_SYNC_KEY: ${{ secrets.HACDAO_SYNC_KEY }}
+          HACDAO_CF_ANALYTICS_TOKEN: ${{ secrets.HACDAO_CF_ANALYTICS_TOKEN }}
+          HACDAO_CF_ACCOUNT_ID: ${{ vars.HACDAO_CF_ACCOUNT_ID }}
+        run: |
+          case "$IN_SLUG" in *[!a-z0-9-]*|"") echo "slug không hợp lệ"; exit 1;; esac
+          ARGS=(--slug "$IN_SLUG" --json-out /tmp/epub_qa_summary.json)
+          if [ -n "$IN_FROM" ]; then
+            case "$IN_FROM" in *[!0-9]*) echo "from không hợp lệ"; exit 1;; esac
+            ARGS+=(--from "$IN_FROM")
+          fi
+          if [ -n "$IN_TO" ]; then
+            case "$IN_TO" in *[!0-9]*) echo "to không hợp lệ"; exit 1;; esac
+            ARGS+=(--to "$IN_TO")
+          fi
+          case "$IN_MODE" in
+            qa_only) ARGS+=(--qa-only) ;;
+            dry_run) ARGS+=(--dry-run) ;;
+            publish) ARGS+=(--publish) ;;
+            *) echo "mode không hợp lệ"; exit 1 ;;
+          esac
+          if [ "$IN_FORCE" = "true" ]; then ARGS+=(--force); fi
+          if [ "$IN_UPDATE_SYNOPSIS" = "true" ]; then ARGS+=(--update-synopsis); fi
+
+          python -u tools/extract_and_publish_epub.py "${ARGS[@]}"
+
+      - name: Ghi tóm tắt QA lên GitHub Step Summary
+        if: always()
+        run: |
+          if [ -f /tmp/epub_qa_summary.json ] && [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+            python - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import json
+          from pathlib import Path
+          d = json.loads(Path('/tmp/epub_qa_summary.json').read_text(encoding='utf-8'))
+          qa = d.get('qa') or {}
+          st = d.get('stats') or {}
+          print(f"### Tách EPUB: `{d.get('slug')}` (`{d.get('mode')}`)")
+          print("")
+          print("| Chỉ số | Giá trị |")
+          print("|---|---|")
+          print(f"| QA Gate | {'✅ PASS' if qa.get('ok') else '❌ FAIL'} |")
+          print(f"| Tổng chương | {qa.get('total_chapters', 0):,} (`{st.get('numbering_mode', '?')}`) |")
+          print(f"| Độ dài (min/median/max) | {qa.get('min_chars', 0):,} / {qa.get('median_chars', 0):,} / {qa.get('max_chars', 0):,} ký tự |")
+          print(f"| Dải đã chọn | {d.get('selected_range')} ({d.get('selected_count', 0)} chương) |")
+          if d.get('chunks_count') is not None:
+              print(f"| Chunks / Ước tính R2 & D1 | {d.get('chunks_count')} chunks · R2={d.get('est_r2_writes', 0):,} · D1={d.get('est_d1_writes', 0):,} |")
+          if d.get('synced_count') is not None:
+              print(f"| Đã đẩy thành công | {d.get('synced_count', 0):,} chương |")
+          if qa.get('errors'):
+              print("\n**❌ Lỗi chặn cứng:**")
+              for e in qa['errors']:
+                  print(f"- {e}")
+          if qa.get('warnings'):
+              print("\n**⚠️ Cảnh báo:**")
+              for w in qa['warnings']:
+                  print(f"- {w}")
+          PY
+          fi
+
+      - name: Commit tiến độ & ngân sách (1 commit duy nhất khi publish)
+        if: always() && inputs.mode == 'publish'
+        env:
+          IN_SLUG: ${{ inputs.slug }}
+        run: |
+          PATHS=()
+          if [ -f tools/epub_extract_state.json ]; then PATHS+=(tools/epub_extract_state.json); fi
+          if [ -f tools/.cloud_sync_budget.json ]; then PATHS+=(tools/.cloud_sync_budget.json); fi
+          if [ "${#PATHS[@]}" -gt 0 ]; then
+            bash tools/commit_sync_state.sh "auto(sync): lưu tiến độ tách EPUB $IN_SLUG và ngân sách" "${PATHS[@]}"
+          fi
