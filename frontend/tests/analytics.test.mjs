@@ -56,6 +56,7 @@ test('pageTypeOf gộp URL theo loại trang (gồm cả lịch sử, tác giả
   assert.equal(pageTypeOf('/library?x=1'), 'library')
   assert.equal(pageTypeOf('/lich-su'), 'history')
   assert.equal(pageTypeOf('/cap-nhat'), 'updates')
+  assert.equal(pageTypeOf('/the-loai/tien-hiep'), 'genre')
   assert.equal(pageTypeOf('/tac-gia/thien-tam-tho-dau'), 'author')
   assert.equal(pageTypeOf('/cho-dich'), 'waiting_queue')
   assert.equal(pageTypeOf('/chinh-sach-bao-mat'), 'privacy')

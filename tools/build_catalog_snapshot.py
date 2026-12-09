@@ -62,6 +62,31 @@ INDEX_FIELDS = [
 # Tổ hợp bộ lọc mà Worker trả `total` từ manifest thay vì COUNT(*) trên D1.
 STATUSES = ("", "ongoing", "completed")
 
+# Danh sách tên tác giả nhiễu bỏ qua khi đếm tác giả đưa vào /sitemaps/authors-*.xml
+# (đồng bộ với SITEMAP_JUNK_AUTHORS trong src/index.js).
+JUNK_AUTHORS = frozenset({
+    "", "không rõ", "khong ro", "đang cập nhật", "dang cap nhat", "unknown",
+    "n/a", "na", "-", "—", "none", "null", "sưu tầm", "suu tam",
+    "nhiều tác giả", "nhieu tac gia", "khuyết danh", "khuyet danh",
+    "vô danh", "vo danh", "chưa rõ", "chua ro", "admin",
+    "truyện dịch", "truyen dich", "truyện convert", "truyen convert",
+})
+MIN_SITEMAP_AUTHOR_NOVELS = 2
+
+
+def count_sitemap_authors(novels: list[dict], min_novels: int = MIN_SITEMAP_AUTHOR_NOVELS) -> int:
+    """Đếm số tác giả sạch có ít nhất min_novels truyện published (phục vụ Sitemap Index)."""
+    counts: dict[str, int] = {}
+    for n in novels:
+        raw = re.sub(r"\s+", " ", str(n.get("author") or "")).strip()
+        if len(raw) < 2 or len(raw) > 120:
+            continue
+        key = raw.lower()
+        if key in JUNK_AUTHORS:
+            continue
+        counts[key] = counts.get(key, 0) + 1
+    return sum(1 for c in counts.values() if c >= min_novels)
+
 
 # ── wrangler ───────────────────────────────────────────────────────────────────
 
@@ -238,6 +263,7 @@ def build_snapshot(novels: list[dict], translated: dict, now: datetime | None = 
         "generated_at": generated_at,
         "index_key": f"catalog/index-{version}.json",
         "total_novels": len(rows),
+        "total_authors": count_sitemap_authors(clean),
         "counts": counts,
         "stats": {
             "total_novels": len(rows),

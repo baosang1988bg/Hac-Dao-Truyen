@@ -313,6 +313,7 @@ export function pageTypeOf(path = '') {
   if (p.startsWith('/library')) return 'library'
   if (p.startsWith('/lich-su')) return 'history'
   if (p.startsWith('/epub')) return 'epub_catalog'
+  if (p.startsWith('/the-loai/')) return 'genre'
   if (p.startsWith('/cap-nhat')) return 'updates'
   if (p.startsWith('/tac-gia/')) return 'author'
   if (p.startsWith('/cho-dich')) return 'waiting_queue'

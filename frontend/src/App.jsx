@@ -1,5 +1,5 @@
 import { Suspense, useEffect } from 'react';
-import { Routes, Route, Navigate, useLocation } from 'react-router-dom'
+import { Routes, Route, Navigate, useLocation, useParams } from 'react-router-dom'
 import GuestLayout from './layouts/GuestLayout'
 import AdminLayout from './layouts/AdminLayout'
 import RequireAdmin from './components/admin/RequireAdmin'
@@ -10,6 +10,7 @@ import { lazyWithReload } from './utils/lazyWithReload'
 import { initAnalytics, trackPageView, installClickTracking, installSessionQualityTracking, syncAnalyticsUser } from './utils/analytics'
 import { getUserInfo } from './userApi'
 import { runWhenIdle } from './utils/idle'
+import { genreLabelFromSlug } from './utils/genreLabels'
 // Trang chủ là điểm vào phổ biến nhất → giữ eager để không nháy loading.
 import HomePage from './pages/HomePage'
 import './index.css'
@@ -80,6 +81,14 @@ function PageSkeleton() {
 /** Bọc trang lazy trong Suspense riêng để header/layout không bị thay bằng fallback. */
 function lazyPage(element) {
   return <Suspense fallback={<PageSkeleton />}>{element}</Suspense>
+}
+
+/** Trang đích thể loại chuẩn SEO (/the-loai/:genreSlug) — tái dùng EpubCatalogPage, slug lạ → 404. */
+function GenreRoute() {
+  const { genreSlug } = useParams()
+  const label = genreLabelFromSlug(genreSlug)
+  if (!label) return lazyPage(<NotFoundPage />)
+  return <EpubCatalogPage lockedGenre={label} />
 }
 
 /**
@@ -181,6 +190,7 @@ function App() {
         <Route path="/novel/:slug/read/:chapter" element={lazyPage(<Reader />)} />
         <Route path="/novel/:slug/epub-reader" element={<EpubReader />} />
         <Route path="/epub" element={<EpubCatalogPage />} />
+        <Route path="/the-loai/:genreSlug" element={<GenreRoute />} />
         <Route path="/tac-gia/:author" element={lazyPage(<AuthorPage />)} />
         <Route path="/cho-dich" element={lazyPage(<WaitingQueuePage />)} />
         <Route path="/chinh-sach-bao-mat" element={lazyPage(<PrivacyPage />)} />
