@@ -1,0 +1,1691 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="hub-token" content="__HUB_TOKEN__" />
+  <title>Hắc Đạo Progress Hub — Theo dõi SEO, MKT & Vận hành</title>
+  <style>
+    :root {
+      --bg: #0b0e14;
+      --surface: #121722;
+      --surface-2: #181f2e;
+      --surface-3: #1f293d;
+      --border: #242e42;
+      --text: #e6edf7;
+      --muted: #93a3bc;
+      --accent: #f59e0b;
+      --accent-soft: rgba(245, 158, 11, 0.14);
+      --sky: #38bdf8;
+      --violet: #a78bfa;
+      --green: #34d399;
+      --green-soft: rgba(52, 211, 153, 0.14);
+      --red: #f87171;
+      --red-soft: rgba(248, 113, 113, 0.14);
+      --warn-soft: rgba(251, 191, 36, 0.14);
+      --radius: 12px;
+      --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, "Helvetica Neue", Arial, sans-serif;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; background: var(--bg); color: var(--text); font-family: var(--font); font-size: 14px; line-height: 1.5; }
+    a { color: var(--sky); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    button, input, select, textarea { font: inherit; color: inherit; }
+
+    .topbar {
+      position: sticky; top: 0; z-index: 40;
+      background: rgba(11, 14, 20, 0.92); backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 20px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; justify-content: space-between;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .brand-mark {
+      width: 34px; height: 34px; border-radius: 10px;
+      background: linear-gradient(135deg, #f59e0b, #d97706);
+      color: #0b0e14; font-weight: 800; display: grid; place-items: center; font-size: 15px;
+    }
+    .brand h1 { margin: 0; font-size: 16px; font-weight: 700; letter-spacing: -0.01em; }
+    .brand small { display: block; color: var(--muted); font-size: 11.5px; }
+    .topbar-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+
+    .btn {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 7px 12px; border-radius: 8px; border: 1px solid var(--border);
+      background: var(--surface-2); color: var(--text); cursor: pointer;
+      font-size: 12.5px; font-weight: 600; transition: background 0.15s, border-color 0.15s, transform 0.08s;
+    }
+    .btn:hover { background: var(--surface-3); border-color: #364561; }
+    .btn:active { transform: translateY(1px); }
+    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+    .btn-primary { background: var(--accent); border-color: var(--accent); color: #0b0e14; }
+    .btn-primary:hover { background: #fbbf24; border-color: #fbbf24; }
+    .btn-success { background: var(--green-soft); border-color: rgba(52,211,153,0.4); color: var(--green); }
+    .btn-danger { background: var(--red-soft); border-color: rgba(248,113,113,0.35); color: var(--red); }
+    .btn-sm { padding: 4px 9px; font-size: 12px; }
+
+    .nav-tabs {
+      display: flex; gap: 4px; overflow-x: auto; padding: 10px 20px 0;
+      border-bottom: 1px solid var(--border); background: var(--surface);
+    }
+    .nav-tab {
+      padding: 9px 14px; border: none; background: transparent; color: var(--muted);
+      cursor: pointer; font-weight: 600; font-size: 13px; border-bottom: 2px solid transparent;
+      white-space: nowrap; transition: color 0.15s, border-color 0.15s;
+    }
+    .nav-tab:hover { color: var(--text); }
+    .nav-tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+
+    .main { max-width: 1360px; margin: 0 auto; padding: 20px; }
+    .tab-pane { display: none; }
+    .tab-pane.active { display: block; }
+
+    .grid { display: grid; gap: 14px; }
+    .grid-4 { grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); }
+    .grid-3 { grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); }
+    .grid-2 { grid-template-columns: repeat(auto-fit, minmax(400px, 1fr)); }
+
+    .card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 16px;
+    }
+    .card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
+    .card-title { margin: 0; font-size: 14px; font-weight: 700; color: var(--text); }
+    .muted { color: var(--muted); }
+    .mono { font-family: var(--mono); font-size: 12px; }
+
+    .kpi-value { font-size: 26px; font-weight: 800; letter-spacing: -0.02em; margin: 4px 0; }
+    .kpi-sub { font-size: 12px; color: var(--muted); }
+
+    .progress-track { width: 100%; height: 8px; border-radius: 99px; background: var(--surface-3); overflow: hidden; }
+    .progress-fill { height: 100%; border-radius: 99px; transition: width 0.3s ease; background: linear-gradient(90deg, #f59e0b, #34d399); }
+
+    .pill {
+      display: inline-flex; align-items: center; gap: 4px;
+      padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 600;
+      background: var(--surface-3); color: var(--text); border: 1px solid transparent;
+    }
+    .pill-ok { background: var(--green-soft); color: var(--green); border-color: rgba(52,211,153,0.3); }
+    .pill-warn { background: var(--warn-soft); color: #fbbf24; border-color: rgba(251,191,36,0.3); }
+    .pill-err { background: var(--red-soft); color: var(--red); border-color: rgba(248,113,113,0.35); }
+    .pill-info { background: rgba(56,189,248,0.14); color: var(--sky); border-color: rgba(56,189,248,0.3); }
+    .pill-p0 { background: rgba(248,113,113,0.18); color: #fca5a5; }
+    .pill-p1 { background: rgba(245,158,11,0.18); color: #fcd34d; }
+    .pill-p2 { background: rgba(148,163,184,0.18); color: #cbd5e1; }
+
+    .alert-item {
+      padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border);
+      background: var(--surface-2); margin-bottom: 8px;
+    }
+    .alert-item.warn { border-color: rgba(251,191,36,0.4); background: rgba(251,191,36,0.06); }
+    .alert-item.error { border-color: rgba(248,113,113,0.45); background: rgba(248,113,113,0.08); }
+    .alert-item.ok { border-color: rgba(52,211,153,0.35); background: rgba(52,211,153,0.06); }
+    .alert-item strong { display: block; font-size: 13px; margin-bottom: 2px; }
+    .alert-item span { font-size: 12px; color: var(--muted); }
+
+    .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 14px; }
+    .input, .select, .textarea {
+      background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px;
+      padding: 7px 10px; font-size: 13px; outline: none;
+    }
+    .input:focus, .select:focus, .textarea:focus { border-color: var(--accent); }
+    .textarea { width: 100%; min-height: 96px; resize: vertical; line-height: 1.5; }
+
+    .task-row {
+      display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: start;
+      padding: 12px; border-radius: 10px; border: 1px solid var(--border);
+      background: var(--surface-2); margin-bottom: 8px;
+    }
+    .task-row.done { opacity: 0.72; }
+    .task-row.done .task-title { text-decoration: line-through; color: var(--muted); }
+    .task-title { font-weight: 600; font-size: 13.5px; margin-bottom: 4px; }
+    .task-desc { font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+    .task-meta { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 6px; }
+    .task-notes-input {
+      width: 100%; background: var(--surface); border: 1px solid var(--border);
+      border-radius: 6px; padding: 5px 8px; font-size: 12px; color: var(--text);
+    }
+
+    table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+    th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); vertical-align: top; }
+    th { color: var(--muted); font-weight: 600; font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.03em; }
+    tr:hover td { background: rgba(255,255,255,0.02); }
+    tr.selected td { background: rgba(245, 158, 11, 0.08); }
+    .table-wrap { overflow-x: auto; max-height: 560px; overflow-y: auto; }
+
+    .split-meta { display: grid; grid-template-columns: 1.2fr 1fr; gap: 16px; align-items: start; }
+    @media (max-width: 960px) { .split-meta { grid-template-columns: 1fr; } .grid-2 { grid-template-columns: 1fr; } }
+
+    .serp-box {
+      background: #fff; color: #202124; border-radius: 10px; padding: 14px 16px;
+      font-family: Arial, sans-serif; border: 1px solid #dadce0;
+    }
+    .serp-url { font-size: 12px; color: #202124; margin-bottom: 3px; word-break: break-all; }
+    .serp-title { font-size: 18px; color: #1a0dab; line-height: 1.25; margin-bottom: 4px; }
+    .serp-desc { font-size: 13px; color: #4d5156; line-height: 1.45; }
+
+    .genre-chips { display: flex; flex-wrap: wrap; gap: 5px; margin: 6px 0 10px; }
+    .genre-chip {
+      padding: 3px 8px; border-radius: 999px; font-size: 11.5px; cursor: pointer;
+      border: 1px solid var(--border); background: var(--surface-2); color: var(--muted);
+    }
+    .genre-chip.on { background: var(--accent-soft); border-color: var(--accent); color: #fcd34d; }
+
+    .template-box {
+      background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px;
+      padding: 12px; margin-bottom: 10px;
+    }
+    .template-box pre {
+      white-space: pre-wrap; margin: 8px 0 0; font-family: var(--font); font-size: 12.5px;
+      color: #cbd5e1; background: var(--bg); padding: 10px; border-radius: 8px; border: 1px solid var(--border);
+    }
+
+    .toast {
+      position: fixed; bottom: 20px; right: 20px; z-index: 100;
+      padding: 10px 14px; border-radius: 10px; background: var(--surface-3);
+      border: 1px solid var(--accent); color: var(--text); font-size: 13px;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.45); display: none;
+    }
+    .toast.show { display: block; }
+
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.65); z-index: 90;
+      display: none; align-items: center; justify-content: center; padding: 16px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal-card {
+      width: min(760px, 100%); max-height: 85vh; overflow: auto;
+      background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 18px;
+    }
+
+    .chart-wrap { width: 100%; overflow-x: auto; }
+    .empty { padding: 26px; text-align: center; color: var(--muted); font-size: 13px; }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark">HĐ</div>
+      <div>
+        <h1>Hắc Đạo Progress Hub</h1>
+        <small id="topSubtitle">Web Local theo dõi SEO · Marketing · Vận hành (127.0.0.1)</small>
+      </div>
+    </div>
+    <div class="topbar-actions">
+      <button type="button" class="btn btn-primary" id="btnLiveProbe">Kiểm tra Live SEO</button>
+      <button type="button" class="btn" id="btnExportMd">Xuất báo cáo MD</button>
+      <button type="button" class="btn" id="btnBackupState">Backup JSON</button>
+      <label class="btn" style="cursor:pointer;">
+        Khôi phục JSON
+        <input type="file" id="fileImportState" accept="application/json" style="display:none;" />
+      </label>
+    </div>
+  </header>
+
+  <nav class="nav-tabs" role="tablist">
+    <button class="nav-tab active" data-tab="overview">1. Tổng quan</button>
+    <button class="nav-tab" data-tab="roadmap">2. Roadmap 12 tuần</button>
+    <button class="nav-tab" data-tab="gsc">3. GSC &amp; Từ khóa</button>
+    <button class="nav-tab" data-tab="novels">4. Metadata &amp; SERP</button>
+    <button class="nav-tab" data-tab="marketing">5. Marketing &amp; UTM</button>
+    <button class="nav-tab" data-tab="worklog">6. Nhật ký &amp; Git</button>
+  </nav>
+
+  <main class="main">
+    <!-- TAB 1: OVERVIEW -->
+    <section class="tab-pane active" id="tab-overview">
+      <div class="card" style="margin-bottom:14px;">
+        <div class="card-head">
+          <div>
+            <h2 class="card-title" id="planTitle">Kế hoạch SEO &amp; Marketing 90 Ngày</h2>
+            <div class="kpi-sub" id="overallSummaryText">Đang tải tiến độ...</div>
+          </div>
+          <div style="text-align:right;">
+            <span class="kpi-value" id="overallPct" style="color:var(--accent);">0%</span>
+          </div>
+        </div>
+        <div class="progress-track" style="height:10px;margin-bottom:14px;">
+          <div class="progress-fill" id="overallBar" style="width:0%;"></div>
+        </div>
+        <div class="grid grid-4" id="pillarCards"></div>
+      </div>
+
+      <div class="grid grid-4" style="margin-bottom:14px;">
+        <div class="card">
+          <div class="card-head">
+            <h3 class="card-title">Git vs Production</h3>
+            <span class="pill pill-info" id="gitBranchBadge">dev</span>
+          </div>
+          <div id="gitStatusBody" class="kpi-sub">Đang tải...</div>
+        </div>
+        <div class="card">
+          <div class="card-head">
+            <h3 class="card-title">Live SEO Probe</h3>
+            <span class="pill" id="liveBadge">Chưa quét</span>
+          </div>
+          <div id="liveSummaryBody" class="kpi-sub">Bấm "Kiểm tra Live SEO" để quét read-only `hacdaotruyen.com`.</div>
+        </div>
+        <div class="card">
+          <div class="card-head">
+            <h3 class="card-title">Metadata Local (`novels/`)</h3>
+            <span class="pill pill-ok" id="metaHealthBadge">--</span>
+          </div>
+          <div id="metaSummaryBody" class="kpi-sub">Đang tải...</div>
+        </div>
+        <div class="card">
+          <div class="card-head">
+            <h3 class="card-title">Nhịp Tuần &amp; Ngân sách</h3>
+            <span class="pill" id="weekKeyBadge">--</span>
+          </div>
+          <div id="cadenceBudgetBody" class="kpi-sub">Đang tải...</div>
+        </div>
+      </div>
+
+      <div class="grid grid-2">
+        <div class="card">
+          <div class="card-head">
+            <h3 class="card-title">3 việc ưu tiên tiếp theo</h3>
+            <button type="button" class="btn btn-sm" onclick="switchTab('roadmap')">Mở Roadmap →</button>
+          </div>
+          <div id="nextPrioritiesList"></div>
+        </div>
+        <div class="card">
+          <div class="card-head">
+            <h3 class="card-title">Cảnh báo thông minh &amp; Gợi ý hành động</h3>
+            <button type="button" class="btn btn-sm" id="btnRefreshLiveInline">Quét lại live</button>
+          </div>
+          <div id="smartAlertsList"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: ROADMAP 12 WEEKS -->
+    <section class="tab-pane" id="tab-roadmap">
+      <div class="card" style="margin-bottom:14px;">
+        <div class="toolbar">
+          <select id="rmWeekFilter" class="select">
+            <option value="">Tất cả các tuần</option>
+            <option value="Tuần 1">Tuần 1</option>
+            <option value="Tuần 2–4">Tuần 2–4</option>
+            <option value="Tuần 5–8">Tuần 5–8</option>
+            <option value="Tuần 9–12">Tuần 9–12</option>
+          </select>
+          <select id="rmPillarFilter" class="select">
+            <option value="">Tất cả trụ cột</option>
+            <option value="seo_tech">SEO Kỹ thuật</option>
+            <option value="onpage">On-Page &amp; Metadata</option>
+            <option value="marketing">Marketing &amp; Cộng đồng</option>
+            <option value="plg">Sản phẩm &amp; Giữ chân (PLG)</option>
+          </select>
+          <select id="rmStatusFilter" class="select">
+            <option value="">Tất cả trạng thái</option>
+            <option value="todo">Chưa làm</option>
+            <option value="doing">Đang làm</option>
+            <option value="blocked">Bị chặn</option>
+            <option value="done">Hoàn thành</option>
+          </select>
+          <input id="rmSearch" class="input" placeholder="Tìm task..." style="flex:1;min-width:180px;" />
+          <button type="button" class="btn btn-primary" id="btnToggleAddTask">+ Thêm việc mới</button>
+        </div>
+
+        <form id="addTaskForm" style="display:none;border-top:1px solid var(--border);padding-top:12px;margin-top:8px;">
+          <div class="grid grid-4" style="margin-bottom:8px;">
+            <input id="newTaskTitle" class="input" placeholder="Tên công việc mới *" required style="grid-column: span 2;" />
+            <select id="newTaskWeek" class="select">
+              <option value="Tuần 1">Tuần 1</option>
+              <option value="Tuần 2–4">Tuần 2–4</option>
+              <option value="Tuần 5–8">Tuần 5–8</option>
+              <option value="Tuần 9–12">Tuần 9–12</option>
+            </select>
+            <select id="newTaskPillar" class="select">
+              <option value="seo_tech">SEO Kỹ thuật</option>
+              <option value="onpage">On-Page &amp; Metadata</option>
+              <option value="marketing">Marketing &amp; Cộng đồng</option>
+              <option value="plg">Sản phẩm &amp; Giữ chân (PLG)</option>
+            </select>
+          </div>
+          <div class="toolbar" style="margin-bottom:0;">
+            <select id="newTaskPriority" class="select">
+              <option value="P0">P0 (Khẩn)</option>
+              <option value="P1" selected>P1 (Quan trọng)</option>
+              <option value="P2">P2 (Tối ưu)</option>
+            </select>
+            <input id="newTaskDesc" class="input" placeholder="Mô tả chi tiết / kết quả cần đạt" style="flex:1;" />
+            <button type="submit" class="btn btn-primary">Lưu task</button>
+          </div>
+        </form>
+      </div>
+
+      <div id="roadmapContainer"></div>
+    </section>
+
+    <!-- TAB 3: GSC & STRIKING DISTANCE -->
+    <section class="tab-pane" id="tab-gsc">
+      <div class="card" style="margin-bottom:14px;">
+        <div class="card-head">
+          <div>
+            <h3 class="card-title">Phân tích Google Search Console CSV (SEO Turbo Free Mode)</h3>
+            <div class="kpi-sub">Tái sử dụng trực tiếp <code>tools/seo_gsc_striking.py</code> — hỗ trợ cả tiêu đề tiếng Anh &amp; tiếng Việt.</div>
+          </div>
+          <button type="button" class="btn" id="btnLoadSampleGsc">Nạp dữ liệu mẫu để thử</button>
+        </div>
+        <div class="grid grid-3" style="margin-bottom:10px;">
+          <div>
+            <label class="muted" style="display:block;font-size:12px;margin-bottom:4px;">Tên đợt báo cáo</label>
+            <input id="gscLabel" class="input" placeholder="Vd: Tuần 4 — 28 ngày gần nhất" style="width:100%;" />
+          </div>
+          <div>
+            <label class="muted" style="display:block;font-size:12px;margin-bottom:4px;">File Queries.csv (từ GSC → Performance)</label>
+            <input id="gscQueriesFile" type="file" accept=".csv,text/csv" class="input" style="width:100%;" />
+          </div>
+          <div>
+            <label class="muted" style="display:block;font-size:12px;margin-bottom:4px;">File Pages.csv (tùy chọn — tìm Cannibalization)</label>
+            <input id="gscPagesFile" type="file" accept=".csv,text/csv" class="input" style="width:100%;" />
+          </div>
+        </div>
+        <div class="toolbar" style="margin-bottom:0;">
+          <button type="button" class="btn btn-primary" id="btnAnalyzeGsc">Phân tích &amp; Lưu Snapshot</button>
+          <span class="muted" id="gscFileHint" style="font-size:12px;">Chưa chọn file CSV nào.</span>
+        </div>
+      </div>
+
+      <div class="grid grid-2" style="margin-bottom:14px;">
+        <div class="card">
+          <div class="card-head">
+            <h3 class="card-title">Xu hướng Click &amp; Hiển thị qua các đợt</h3>
+            <span class="muted" style="font-size:12px;" id="gscSnapCount">0 đợt</span>
+          </div>
+          <div class="chart-wrap" id="gscTrendChart"><div class="empty">Chưa có snapshot GSC. Hãy nạp CSV hoặc bấm "Nạp dữ liệu mẫu".</div></div>
+        </div>
+        <div class="card">
+          <div class="card-head">
+            <h3 class="card-title">Lịch sử Snapshot GSC</h3>
+          </div>
+          <div class="table-wrap" id="gscHistoryTable"><div class="empty">Chưa có đợt phân tích nào được lưu.</div></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h3 class="card-title" id="gscActiveTitle">Chi tiết phân tích cơ hội SEO</h3>
+          <div class="toolbar" style="margin:0;">
+            <button type="button" class="btn btn-sm btn-primary" data-gsc-bucket="striking">Striking Distance (Top 8–20)</button>
+            <button type="button" class="btn btn-sm" data-gsc-bucket="low_ctr">CTR thấp (Top 1–8)</button>
+            <button type="button" class="btn btn-sm" data-gsc-bucket="cannibalization">Cannibalization</button>
+          </div>
+        </div>
+        <div class="table-wrap" id="gscBucketTable"><div class="empty">Chọn 1 snapshot hoặc nạp CSV để xem danh sách từ khóa cần tối ưu.</div></div>
+      </div>
+    </section>
+
+    <!-- TAB 4: METADATA & SERP PREVIEW -->
+    <section class="tab-pane" id="tab-novels">
+      <div class="card" style="margin-bottom:14px;">
+        <div class="toolbar" style="margin-bottom:0;">
+          <button type="button" class="btn btn-sm btn-primary" data-novel-filter="all">Tất cả</button>
+          <button type="button" class="btn btn-sm" data-novel-filter="auto">Auto-check (Đang dịch)</button>
+          <button type="button" class="btn btn-sm" data-novel-filter="pd">Public Domain</button>
+          <button type="button" class="btn btn-sm" data-novel-filter="needs_fix">Cần sửa SEO</button>
+          <button type="button" class="btn btn-sm" data-novel-filter="no_cover">Thiếu bìa</button>
+          <input id="novelSearch" class="input" placeholder="Tìm theo tên truyện, slug, tác giả..." style="flex:1;min-width:200px;" />
+          <span class="muted" id="novelCountLabel" style="font-size:12px;">0 bộ</span>
+        </div>
+      </div>
+
+      <div class="split-meta">
+        <div class="card">
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Truyện</th>
+                  <th>Thể loại</th>
+                  <th>Synopsis</th>
+                  <th>Điểm SEO</th>
+                </tr>
+              </thead>
+              <tbody id="novelsTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card" id="novelEditorCard">
+          <div class="card-head">
+            <h3 class="card-title">Chỉnh Metadata &amp; Google SERP Preview</h3>
+            <span class="pill" id="editorSlugPill">Chưa chọn truyện</span>
+          </div>
+          <div id="novelEditorEmpty" class="empty">Chọn 1 truyện ở bảng bên trái để xem Google SERP Preview và chỉnh sửa <code>genre</code>, <code>tags</code>, <code>synopsis</code> (giữ nguyên <code>title</code> &amp; <code>glossary</code>).</div>
+          <form id="novelEditorForm" style="display:none;">
+            <div style="margin-bottom:10px;">
+              <label class="muted" style="font-size:12px;">Xem trước trên Google Search (SERP Preview)</label>
+              <div class="serp-box" style="margin-top:4px;">
+                <div class="serp-url" id="serpUrl">https://hacdaotruyen.com/novel/...</div>
+                <div class="serp-title" id="serpTitle">Tiêu đề truyện – Hắc Đạo Truyện</div>
+                <div class="serp-desc" id="serpDesc">Mô tả...</div>
+              </div>
+            </div>
+
+            <div style="margin-bottom:10px;">
+              <label class="muted" style="font-size:12px;display:block;margin-bottom:4px;">Thể loại chính (<code>genre</code> — click chip để chọn/bỏ)</label>
+              <input id="edGenre" class="input" style="width:100%;" required />
+              <div class="genre-chips" id="edGenreChips"></div>
+            </div>
+
+            <div style="margin-bottom:10px;">
+              <label class="muted" style="font-size:12px;display:block;margin-bottom:4px;">Nhãn phụ (<code>tags</code> — cách nhau bằng dấu phẩy)</label>
+              <input id="edTags" class="input" style="width:100%;" placeholder="Vd: Hệ Thống, Lãnh Chúa, Cầu Sinh" />
+            </div>
+
+            <div style="margin-bottom:10px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
+                <label class="muted" style="font-size:12px;">Tóm tắt chuẩn SEO (<code>synopsis</code> — 140–160 ký tự đầu giàu hook)</label>
+                <span class="pill" id="edSynLen">0 ký tự</span>
+              </div>
+              <textarea id="edSynopsis" class="textarea" required></textarea>
+            </div>
+
+            <div style="display:flex;gap:8px;align-items:center;">
+              <button type="submit" class="btn btn-primary">Lưu vào novel.json local</button>
+              <span class="muted" style="font-size:11.5px;">Không ghi đè <code>title</code> hay <code>glossary</code>.</span>
+            </div>
+          </form>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 5: MARKETING, VIDEO & UTM BUILDER -->
+    <section class="tab-pane" id="tab-marketing">
+      <div class="grid grid-3" style="margin-bottom:14px;" id="weeklyCadenceCards"></div>
+
+      <div class="grid grid-2" style="margin-bottom:14px;">
+        <div class="card">
+          <div class="card-head">
+            <h3 class="card-title">Bộ tạo Link UTM chuẩn &amp; Lưu Chiến dịch</h3>
+          </div>
+          <form id="campaignForm">
+            <div style="margin-bottom:8px;">
+              <label class="muted" style="font-size:12px;display:block;margin-bottom:3px;">Tên bài đăng / Video *</label>
+              <input id="cmpTitle" class="input" style="width:100%;" placeholder="Vd: Review Sớm Đăng Lục — 1.884 chương dịch mượt" required />
+            </div>
+            <div class="grid grid-2" style="gap:8px;margin-bottom:8px;">
+              <div>
+                <label class="muted" style="font-size:12px;display:block;margin-bottom:3px;">Loại hoạt động</label>
+                <select id="cmpType" class="select" style="width:100%;">
+                  <option value="review_group">Bài review cộng đồng</option>
+                  <option value="short_video">Video ngắn (TikTok/Shorts/Reels)</option>
+                  <option value="vote_campaign">Chiến dịch Vote /cho-dich</option>
+                  <option value="announcement">Thông báo chương mới</option>
+                  <option value="other">Khác</option>
+                </select>
+              </div>
+              <div>
+                <label class="muted" style="font-size:12px;display:block;margin-bottom:3px;">Kênh đăng</label>
+                <select id="cmpChannel" class="select" style="width:100%;">
+                  <option value="facebook_group">Facebook Group</option>
+                  <option value="facebook_page">Fanpage Facebook</option>
+                  <option value="telegram">Telegram Channel</option>
+                  <option value="discord">Discord</option>
+                  <option value="tiktok">TikTok</option>
+                  <option value="youtube_shorts">YouTube Shorts</option>
+                  <option value="facebook_reels">Facebook Reels</option>
+                  <option value="threads">Threads</option>
+                  <option value="reddit">Reddit</option>
+                </select>
+              </div>
+            </div>
+            <div class="grid grid-2" style="gap:8px;margin-bottom:8px;">
+              <div>
+                <label class="muted" style="font-size:12px;display:block;margin-bottom:3px;">Trang đích (Route trên hacdaotruyen.com)</label>
+                <input id="cmpPath" class="input" list="targetPathsList" value="/novel/som-dang-luc-the-gioi-tro-choi-bat-dau-thong-gia-nu-de" style="width:100%;" />
+                <datalist id="targetPathsList">
+                  <option value="/novel/som-dang-luc-the-gioi-tro-choi-bat-dau-thong-gia-nu-de"></option>
+                  <option value="/novel/lanh-chua-cau-sinh-thien-phu-hop-thanh"></option>
+                  <option value="/cho-dich"></option>
+                  <option value="/epub"></option>
+                  <option value="/cap-nhat"></option>
+                  <option value="/the-loai/tien-hiep"></option>
+                  <option value="/the-loai/huyen-huyen"></option>
+                  <option value="/the-loai/lich-su"></option>
+                  <option value="/the-loai/van-hoc"></option>
+                </datalist>
+              </div>
+              <div>
+                <label class="muted" style="font-size:12px;display:block;margin-bottom:3px;">Mã chiến dịch (<code>utm_campaign</code>)</label>
+                <input id="cmpSlug" class="input" value="tuan1_review" style="width:100%;" />
+              </div>
+            </div>
+            <div style="margin-bottom:8px;">
+              <label class="muted" style="font-size:12px;display:block;margin-bottom:3px;">Link UTM sinh tự động (Worker đã chuẩn hóa canonical, không lo trùng SEO)</label>
+              <div style="display:flex;gap:6px;">
+                <input id="cmpUtmPreview" class="input mono" readonly style="flex:1;" />
+                <button type="button" class="btn" id="btnCopyUtm">Copy</button>
+              </div>
+            </div>
+            <div class="toolbar" style="margin-bottom:0;">
+              <select id="cmpStatus" class="select">
+                <option value="done">Đã đăng (tính vào chỉ tiêu tuần)</option>
+                <option value="planned">Lên lịch dự kiến</option>
+              </select>
+              <input id="cmpNotes" class="input" placeholder="Ghi chú (tên group, lượt view...)" style="flex:1;" />
+              <button type="submit" class="btn btn-primary">Lưu chiến dịch</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h3 class="card-title">Thư viện mẫu Content &amp; Kịch bản (Copy 1 chạm)</h3>
+          </div>
+          <div id="mktTemplates"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h3 class="card-title">Nhật ký Chiến dịch Marketing &amp; Video</h3>
+          <span class="muted" style="font-size:12px;" id="cmpCountLabel">0 mục</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Ngày</th>
+                <th>Chiến dịch</th>
+                <th>Kênh / Loại</th>
+                <th>Link UTM</th>
+                <th>Trạng thái</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody id="campaignsTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 6: WORKLOG & GIT -->
+    <section class="tab-pane" id="tab-worklog">
+      <div class="grid grid-2" style="margin-bottom:14px;">
+        <div class="card">
+          <div class="card-head">
+            <h3 class="card-title">Commits gần nhất — nhánh <code>dev</code></h3>
+            <span class="pill pill-info" id="wlDevSha">--</span>
+          </div>
+          <div id="gitDevCommits"></div>
+        </div>
+        <div class="card">
+          <div class="card-head">
+            <h3 class="card-title">Commits gần nhất — nhánh <code>origin/prod</code></h3>
+            <span class="pill pill-ok" id="wlProdSha">--</span>
+          </div>
+          <div id="gitProdCommits"></div>
+        </div>
+      </div>
+
+      <div class="card" style="margin-bottom:14px;">
+        <div class="card-head">
+          <h3 class="card-title">Nhật ký phối hợp đa Agent (<code>.agents/WORKLOG.md</code>)</h3>
+          <input id="wlSearch" class="input" placeholder="Lọc theo agent (mac/win), việc, production..." style="width:280px;" />
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th style="width:135px;">Thời gian</th>
+                <th style="width:155px;">Agent</th>
+                <th>Công việc</th>
+                <th style="width:260px;">Ảnh hưởng / Còn dở</th>
+              </tr>
+            </thead>
+            <tbody id="worklogTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h3 class="card-title">File giao việc trong <code>.agents/tasks/</code></h3>
+        </div>
+        <div id="agentTasksList"></div>
+      </div>
+    </section>
+  </main>
+
+  <div class="modal-backdrop" id="mdModal">
+    <div class="modal-card">
+      <div class="card-head">
+        <h3 class="card-title">Báo cáo Tiến độ Markdown</h3>
+        <div style="display:flex;gap:8px;">
+          <button type="button" class="btn btn-primary btn-sm" id="btnCopyMd">Copy Markdown</button>
+          <button type="button" class="btn btn-sm" id="btnCloseMd">Đóng</button>
+        </div>
+      </div>
+      <textarea id="mdModalContent" class="textarea mono" style="min-height:420px;"></textarea>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const HUB_TOKEN = document.querySelector('meta[name="hub-token"]')?.content || '';
+    const REQ_TIMEOUT_MS = 12000;
+
+    const state = {
+      overview: null,
+      live: null,
+      roadmap: null,
+      novelsData: null,
+      novelFilter: 'all',
+      selectedSlug: null,
+      gscHistory: [],
+      gscSample: null,
+      activeGscId: null,
+      gscBucket: 'striking',
+      gscQueriesText: '',
+      gscPagesText: '',
+      campaigns: null,
+      worklog: null,
+    };
+
+    const STATUS_LABELS = {
+      todo: 'Chưa làm',
+      doing: 'Đang làm',
+      blocked: 'Bị chặn',
+      done: 'Hoàn thành',
+    };
+
+    const PILLAR_LABELS = {
+      seo_tech: 'SEO Kỹ thuật',
+      onpage: 'On-Page & Metadata',
+      marketing: 'Marketing & Cộng đồng',
+      plg: 'Sản phẩm & Giữ chân (PLG)',
+    };
+
+    const TYPE_LABELS = {
+      review_group: 'Bài review cộng đồng',
+      short_video: 'Video ngắn',
+      vote_campaign: 'Chiến dịch Vote /cho-dich',
+      announcement: 'Báo chương mới',
+      other: 'Khác',
+    };
+
+    const MKT_TEMPLATES = [
+      {
+        title: '1. Bài Review Facebook Group (6–8 dòng, không spam)',
+        text: `[Review nhanh] Bộ "Sớm Đăng Lục Thế Giới Trò Chơi, Bắt Đầu Thông Gia Nữ Đế" (1.880+ chương, đang ra đều)\n\n• Thể loại: Tiên Hiệp – Huyền Huyễn – Hệ Thống\n• Điểm sướng: Main Hạ Thần đăng nhập trước thế giới trò chơi trước ngày giáng lâm, đi trước người khác cả nhịp, tuyến tình cảm & tranh bá đều mượt.\n• Trải nghiệm đọc: Bản dịch mượt (không phải convert thô), có sẵn tính năng Sửa Name 1 chạm & chế độ lật 2 trang như sách thật, không pop-up rác.\n• Phù hợp cho đạo hữu nào thích cày dài ngày mà không bị đứt mạch.\n\n(Đọc miễn phí tại Hắc Đạo Truyện — link ở bình luận đầu để tránh spam nhóm nhé các đạo hữu!)`,
+      },
+      {
+        title: '2. Kịch bản Video ngắn 45s — Trích đoạn cao trào (TikTok/Shorts/Reels)',
+        text: `[0-4s Hook]: "Đăng nhập sớm vào thế giới trò chơi 1 năm trước ngày tận thế — việc đầu tiên bạn làm là gì?"\n[5-32s Cao trào]: Chạy chữ trích đoạn Hạ Thần / Trần Từ thức tỉnh thiên phú Hợp Thành + giọng đọc trầm rõ, nhạc nền kịch tính nhẹ.\n[33-45s CTA]: "Bộ này đã hơn 1.500 chương dịch mượt, không một cái quảng cáo pop-up nào. Tìm 'Hắc Đạo Truyện' trên Google để đọc tiếp miễn phí nhé!"`,
+      },
+      {
+        title: '3. Kịch bản Video 25s — Demo tính năng công nghệ gây trầm trồ',
+        text: `[0-3s Hook]: "Web đọc truyện miễn phí mà mở file EPUB 25MB trong 1 giây?"\n[4-18s Quay màn hình điện thoại]:\n  1) Mở EPUB đọc ngay không cần chờ tải hết.\n  2) Bôi đen 1 cái tên dịch lệch → bấm Sửa Name → đổi sạch cả 1.500 chương.\n  3) Bật nghe TTS tắt màn hình vẫn tự nhảy chương.\n[19-25s CTA]: "28.500+ truyện & sách kinh điển miễn phí tại Hắc Đạo Truyện (hacdaotruyen.com)."`,
+      },
+      {
+        title: '4. Kịch bản Video 60s — Sử Việt & Kinh điển (Sạch bản quyền 100%)',
+        text: `[0-5s Hook]: "Một giai thoại ít ai biết trong Đại Việt Sử Ký Toàn Thư / Nam Hải Dị Nhân..."\n[6-48s Kể chuyện]: Tóm tắt 1 sự kiện lịch sử hoặc giai thoại ngắn súc tích, dễ hiểu.\n[49-60s CTA]: "Đọc trọn bộ Sử Việt & Tủ sách Kinh điển miễn phí (có bản EPUB offline) tại Hắc Đạo Truyện."`,
+      },
+      {
+        title: '5. Bài kêu gọi Vote cuối tuần cho /cho-dich',
+        text: `Cuối tuần các đạo hữu đang đói bộ truyện Trung nào mà bản convert khó đọc quá không?\n\nVào trang Hàng Chờ Dịch của Hắc Đạo Truyện đề xuất & thả vote nha — bộ nào đứng Top 1 tuần này mình cho lên pipeline dịch mượt + cập nhật đều hằng ngày luôn!\nLink vote: https://hacdaotruyen.com/cho-dich?utm_source=facebook&utm_medium=group&utm_campaign=vote_tuan`,
+      },
+    ];
+
+    function esc(s) {
+      return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+
+    let toastTimer = null;
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.remove('show'), 3200);
+    }
+
+    async function apiFetch(path, opts = {}) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), opts.timeoutMs || REQ_TIMEOUT_MS);
+      try {
+        const headers = Object.assign({ 'X-Hub-Token': HUB_TOKEN }, opts.headers || {});
+        if (opts.body && !headers['Content-Type']) headers['Content-Type'] = 'application/json';
+        const res = await fetch(path, {
+          method: opts.method || 'GET',
+          headers,
+          body: opts.body ? (typeof opts.body === 'string' ? opts.body : JSON.stringify(opts.body)) : undefined,
+          signal: controller.signal,
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+        return data;
+      } catch (err) {
+        if (err.name === 'AbortError') throw new Error('Quá thời gian chờ phản hồi từ server local.');
+        throw err;
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+
+    function switchTab(name) {
+      document.querySelectorAll('.nav-tab').forEach(b => b.classList.toggle('active', b.dataset.tab === name));
+      document.querySelectorAll('.tab-pane').forEach(p => p.classList.toggle('active', p.id === `tab-${name}`));
+      if (name === 'roadmap' && !state.roadmap) loadRoadmap();
+      if (name === 'gsc' && !state.gscSample) loadGscHistory();
+      if (name === 'novels' && !state.novelsData) loadNovels();
+      if (name === 'marketing' && !state.campaigns) loadCampaigns();
+      if (name === 'worklog' && !state.worklog) loadWorklog();
+    }
+
+    document.querySelectorAll('.nav-tab').forEach(btn => {
+      btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+    });
+
+    // ── TAB 1: OVERVIEW & LIVE PROBE ────────────────────────────────────────
+    async function loadOverview() {
+      try {
+        const data = await apiFetch('/api/overview');
+        state.overview = data;
+        if (data.live) state.live = data.live;
+        renderOverview();
+      } catch (err) {
+        showToast('Lỗi tải Tổng quan: ' + err.message);
+      }
+    }
+
+    function renderOverview() {
+      const d = state.overview;
+      if (!d) return;
+      const rm = d.roadmap;
+      document.getElementById('planTitle').textContent = rm.plan_title;
+      document.getElementById('overallPct').textContent = `${rm.summary.percent}%`;
+      document.getElementById('overallBar').style.width = `${rm.summary.percent}%`;
+      document.getElementById('overallSummaryText').textContent =
+        `Hoàn thành ${rm.summary.done}/${rm.summary.total} hạng mục · Đang làm: ${rm.summary.doing} · Bị chặn: ${rm.summary.blocked} · Chưa làm: ${rm.summary.todo}`;
+
+      document.getElementById('pillarCards').innerHTML = rm.pillar_stats.map(p => `
+        <div style="background:var(--surface-2);border:1px solid var(--border);border-radius:10px;padding:10px 12px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+            <span style="font-weight:600;font-size:12.5px;">${esc(p.label)}</span>
+            <span class="mono" style="color:${esc(p.color)};">${p.done}/${p.total} (${p.percent}%)</span>
+          </div>
+          <div class="progress-track"><div class="progress-fill" style="width:${p.percent}%;background:${esc(p.color)};"></div></div>
+        </div>
+      `).join('');
+
+      // Git card
+      const g = d.git || {};
+      document.getElementById('gitBranchBadge').textContent = g.branch || '?';
+      const liveSha = state.live?.version?.commit_sha || null;
+      const syncText = g.dev_ahead_of_prod > 0
+        ? `<span class="pill pill-warn">dev đi trước prod ${g.dev_ahead_of_prod} commit</span>`
+        : `<span class="pill pill-ok">dev khớp prod</span>`;
+      document.getElementById('gitStatusBody').innerHTML = `
+        <div style="margin-bottom:6px;">${syncText}</div>
+        <div class="mono">dev: <strong>${esc(g.dev_sha || '-')}</strong> · prod: <strong>${esc(g.prod_sha || '-')}</strong></div>
+        <div class="mono">live: <strong>${esc(liveSha || 'chưa quét')}</strong> · dirty: ${g.dirty_count || 0}</div>
+      `;
+
+      // Live SEO card
+      renderLiveCard();
+
+      // Metadata card
+      const m = d.novels_summary || {};
+      const mBadge = document.getElementById('metaHealthBadge');
+      mBadge.textContent = `${m.health_pct || 0}% chuẩn`;
+      mBadge.className = `pill ${(m.needs_fix || 0) === 0 ? 'pill-ok' : 'pill-warn'}`;
+      document.getElementById('metaSummaryBody').innerHTML = `
+        <div class="kpi-value" style="font-size:20px;">${m.healthy || 0}/${m.total || 0} <span style="font-size:12px;font-weight:500;color:var(--muted);">bộ đạt chuẩn</span></div>
+        <div>Điểm SEO TB: <strong>${m.avg_seo_score || 0}/100</strong></div>
+        <div>Auto-check: <strong>${m.auto_check_count || 0}</strong> · Public Domain: <strong>${m.public_domain_count || 0}</strong></div>
+      `;
+
+      // Cadence & Budget card
+      const cw = d.campaigns_weekly || {};
+      const bd = d.budget || {};
+      document.getElementById('weekKeyBadge').textContent = cw.current_week || '--';
+      const wd = cw.weekly_done || {};
+      const wt = cw.weekly_targets || {};
+      document.getElementById('cadenceBudgetBody').innerHTML = `
+        <div>Review: <strong>${wd.review_group || 0}/${wt.review_group || 3}</strong> · Video: <strong>${wd.short_video || 0}/${wt.short_video || 4}</strong> · Vote: <strong>${wd.vote_campaign || 0}/${wt.vote_campaign || 1}</strong></div>
+        <div style="margin-top:6px;" class="mono">R2 (${esc(bd.r2_month || '-')}): ${bd.r2_ops || 0}/${bd.r2_budget || 2000} ops</div>
+        <div class="mono">D1 (${esc(bd.d1_day || '-')}): ${bd.d1_ops || 0}/${bd.d1_budget || 6000} ops</div>
+      `;
+
+      // Next priorities
+      const next = rm.next_priorities || [];
+      document.getElementById('nextPrioritiesList').innerHTML = next.length ? next.map(t => `
+        <div class="task-row">
+          <div>
+            <div class="task-meta">
+              <span class="pill pill-${esc((t.priority || 'p1').toLowerCase())}">${esc(t.priority)}</span>
+              <span class="pill">${esc(t.week_group)}</span>
+              <span class="pill pill-info">${esc(PILLAR_LABELS[t.pillar] || t.pillar)}</span>
+            </div>
+            <div class="task-title">${esc(t.title)}</div>
+            <div class="task-desc">${esc(t.description || '')}</div>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:6px;">
+            <button type="button" class="btn btn-sm btn-success" onclick="quickSetTask('${esc(t.id)}','done')">✓ Xong</button>
+            <button type="button" class="btn btn-sm" onclick="quickSetTask('${esc(t.id)}','doing')">Đang làm</button>
+          </div>
+        </div>
+      `).join('') : '<div class="empty">Tuyệt vời! Mọi hạng mục trong lộ trình đã hoàn thành.</div>';
+
+      // Alerts
+      renderAlerts(d.alerts || []);
+    }
+
+    function renderLiveCard() {
+      const live = state.live;
+      const badge = document.getElementById('liveBadge');
+      const body = document.getElementById('liveSummaryBody');
+      if (!live) {
+        badge.textContent = 'Chưa quét';
+        badge.className = 'pill';
+        return;
+      }
+      const sm = live.sitemap || {};
+      const ch = live.checks || {};
+      const man = live.manifest || {};
+      const allCoreOk = live.version?.ok && sm.ok && ch.genre_landing?.ok && ch.anti_soft404?.ok && ch.robots?.ok;
+      badge.textContent = allCoreOk ? (sm.authors > 0 ? 'Đủ 100%' : 'Thiếu authors') : 'Cần kiểm tra';
+      badge.className = `pill ${allCoreOk && sm.authors > 0 ? 'pill-ok' : 'pill-warn'}`;
+      body.innerHTML = `
+        <div style="display:flex;flex-wrap:wrap;gap:4px;margin-bottom:6px;">
+          <span class="pill ${ch.genre_landing?.ok ? 'pill-ok' : 'pill-err'}">/the-loai ${ch.genre_landing?.status || 0}</span>
+          <span class="pill ${ch.anti_soft404?.ok ? 'pill-ok' : 'pill-err'}">404+noindex</span>
+          <span class="pill ${sm.authors > 0 ? 'pill-ok' : 'pill-warn'}">authors: ${sm.authors || 0}</span>
+        </div>
+        <div class="mono">sitemap: static=${sm.static || 0}, novels=${sm.novels || 0}, authors=${sm.authors || 0}</div>
+        <div class="mono">manifest: ${(man.total_novels || 0).toLocaleString('vi-VN')} truyện · authors=${man.total_authors ?? 'chưa có'}</div>
+      `;
+    }
+
+    function renderAlerts(alerts) {
+      document.getElementById('smartAlertsList').innerHTML = alerts.map(a => `
+        <div class="alert-item ${esc(a.level || 'info')}">
+          <strong>${esc(a.title)}</strong>
+          <span>${esc(a.detail)}</span>
+        </div>
+      `).join('');
+    }
+
+    async function runLiveProbe(refresh = true) {
+      const btn = document.getElementById('btnLiveProbe');
+      btn.disabled = true;
+      btn.textContent = 'Đang quét live...';
+      try {
+        const res = await apiFetch(`/api/live-check?refresh=${refresh ? 1 : 0}`, { timeoutMs: 25000 });
+        state.live = res.live;
+        if (state.overview) {
+          state.overview.live = res.live;
+          state.overview.alerts = res.alerts;
+        }
+        renderOverview();
+        showToast('Đã cập nhật trạng thái SEO live từ hacdaotruyen.com');
+      } catch (err) {
+        showToast('Không quét được live: ' + err.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Kiểm tra Live SEO';
+      }
+    }
+
+    document.getElementById('btnLiveProbe').addEventListener('click', () => runLiveProbe(true));
+    document.getElementById('btnRefreshLiveInline').addEventListener('click', () => runLiveProbe(true));
+
+    async function quickSetTask(id, status) {
+      try {
+        await apiFetch(`/api/roadmap/${encodeURIComponent(id)}`, { method: 'PATCH', body: { status } });
+        showToast(`Đã chuyển trạng thái → ${STATUS_LABELS[status]}`);
+        await loadOverview();
+        if (state.roadmap) await loadRoadmap();
+      } catch (err) {
+        showToast('Lỗi cập nhật task: ' + err.message);
+      }
+    }
+
+    // ── TAB 2: ROADMAP ──────────────────────────────────────────────────────
+    async function loadRoadmap() {
+      try {
+        state.roadmap = await apiFetch('/api/roadmap');
+        renderRoadmap();
+      } catch (err) {
+        showToast('Lỗi tải Roadmap: ' + err.message);
+      }
+    }
+
+    function renderRoadmap() {
+      if (!state.roadmap) return;
+      const wf = document.getElementById('rmWeekFilter').value;
+      const pf = document.getElementById('rmPillarFilter').value;
+      const sf = document.getElementById('rmStatusFilter').value;
+      const q = document.getElementById('rmSearch').value.trim().toLowerCase();
+
+      const filtered = state.roadmap.tasks.filter(t => {
+        if (wf && t.week_group !== wf) return false;
+        if (pf && t.pillar !== pf) return false;
+        if (sf && t.status !== sf) return false;
+        if (q && !`${t.title} ${t.description} ${t.notes}`.toLowerCase().includes(q)) return false;
+        return true;
+      });
+
+      if (!filtered.length) {
+        document.getElementById('roadmapContainer').innerHTML = '<div class="card"><div class="empty">Không có công việc khớp bộ lọc.</div></div>';
+        return;
+      }
+
+      const groups = new Map();
+      for (const t of filtered) {
+        const g = t.week_group || 'Khác';
+        if (!groups.has(g)) groups.set(g, []);
+        groups.get(g).push(t);
+      }
+
+      let html = '';
+      for (const [groupName, items] of groups.entries()) {
+        const doneCount = items.filter(x => x.status === 'done').length;
+        const pct = Math.round((doneCount / items.length) * 100);
+        html += `
+          <div class="card" style="margin-bottom:14px;">
+            <div class="card-head">
+              <div>
+                <h3 class="card-title">${esc(groupName)}</h3>
+                <div class="kpi-sub">${doneCount}/${items.length} hoàn thành (${pct}%)</div>
+              </div>
+              <div style="width:180px;">
+                <div class="progress-track"><div class="progress-fill" style="width:${pct}%;"></div></div>
+              </div>
+            </div>
+            ${items.map(t => `
+              <div class="task-row ${t.status === 'done' ? 'done' : ''}">
+                <div>
+                  <div class="task-meta">
+                    <span class="pill pill-${esc((t.priority || 'p1').toLowerCase())}">${esc(t.priority)}</span>
+                    <span class="pill pill-info">${esc(PILLAR_LABELS[t.pillar] || t.pillar)}</span>
+                    ${t.completed_at ? `<span class="pill pill-ok">Xong ${esc(t.completed_at)}</span>` : ''}
+                    ${t.custom ? `<span class="pill">Tùy chỉnh</span>` : ''}
+                  </div>
+                  <div class="task-title">${esc(t.title)}</div>
+                  ${t.description ? `<div class="task-desc">${esc(t.description)}</div>` : ''}
+                  <input class="task-notes-input" data-note-id="${esc(t.id)}" value="${esc(t.notes || '')}" placeholder="Ghi chú tiến độ / kết quả (nhấn Enter hoặc rời ô để lưu)..." />
+                </div>
+                <div style="display:flex;gap:6px;align-items:center;">
+                  <select class="select" data-status-id="${esc(t.id)}" style="font-size:12px;">
+                    ${Object.entries(STATUS_LABELS).map(([k, v]) => `<option value="${k}" ${t.status === k ? 'selected' : ''}>${v}</option>`).join('')}
+                  </select>
+                  ${t.custom ? `<button type="button" class="btn btn-sm btn-danger" data-del-task="${esc(t.id)}">Xóa</button>` : ''}
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        `;
+      }
+      const container = document.getElementById('roadmapContainer');
+      container.innerHTML = html;
+
+      container.querySelectorAll('[data-status-id]').forEach(sel => {
+        sel.addEventListener('change', async () => {
+          await quickSetTask(sel.dataset.statusId, sel.value);
+        });
+      });
+      container.querySelectorAll('[data-note-id]').forEach(inp => {
+        const save = async () => {
+          const id = inp.dataset.noteId;
+          const orig = state.roadmap.tasks.find(x => x.id === id)?.notes || '';
+          if (inp.value === orig) return;
+          try {
+            await apiFetch(`/api/roadmap/${encodeURIComponent(id)}`, { method: 'PATCH', body: { notes: inp.value } });
+            const item = state.roadmap.tasks.find(x => x.id === id);
+            if (item) item.notes = inp.value;
+            showToast('Đã lưu ghi chú task');
+          } catch (err) {
+            showToast('Lỗi lưu ghi chú: ' + err.message);
+          }
+        };
+        inp.addEventListener('blur', save);
+        inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); inp.blur(); } });
+      });
+      container.querySelectorAll('[data-del-task]').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          if (!confirm('Xóa task tùy chỉnh này?')) return;
+          try {
+            await apiFetch(`/api/roadmap/${encodeURIComponent(btn.dataset.delTask)}`, { method: 'DELETE' });
+            showToast('Đã xóa task');
+            await loadRoadmap();
+            await loadOverview();
+          } catch (err) {
+            showToast('Lỗi xóa task: ' + err.message);
+          }
+        });
+      });
+    }
+
+    ['rmWeekFilter', 'rmPillarFilter', 'rmStatusFilter', 'rmSearch'].forEach(id => {
+      document.getElementById(id).addEventListener('input', renderRoadmap);
+    });
+
+    document.getElementById('btnToggleAddTask').addEventListener('click', () => {
+      const f = document.getElementById('addTaskForm');
+      f.style.display = f.style.display === 'none' ? 'block' : 'none';
+    });
+
+    document.getElementById('addTaskForm').addEventListener('submit', async e => {
+      e.preventDefault();
+      try {
+        await apiFetch('/api/roadmap', {
+          method: 'POST',
+          body: {
+            title: document.getElementById('newTaskTitle').value,
+            week_group: document.getElementById('newTaskWeek').value,
+            pillar: document.getElementById('newTaskPillar').value,
+            priority: document.getElementById('newTaskPriority').value,
+            description: document.getElementById('newTaskDesc').value,
+          },
+        });
+        document.getElementById('addTaskForm').reset();
+        document.getElementById('addTaskForm').style.display = 'none';
+        showToast('Đã thêm công việc mới vào Roadmap');
+        await loadRoadmap();
+        await loadOverview();
+      } catch (err) {
+        showToast('Lỗi thêm task: ' + err.message);
+      }
+    });
+
+    // ── TAB 3: GSC HUB ──────────────────────────────────────────────────────
+    async function loadGscHistory() {
+      try {
+        const res = await apiFetch('/api/gsc/history');
+        state.gscHistory = res.snapshots || [];
+        state.gscSample = res.sample || null;
+        if (!state.activeGscId && state.gscHistory.length) {
+          state.activeGscId = state.gscHistory[0].id;
+        }
+        renderGsc();
+      } catch (err) {
+        showToast('Lỗi tải lịch sử GSC: ' + err.message);
+      }
+    }
+
+    function bindCsvInput(inputId, key) {
+      document.getElementById(inputId).addEventListener('change', async e => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        state[key] = await file.text();
+        document.getElementById('gscFileHint').textContent =
+          `Đã nạp: ${state.gscQueriesText ? 'Queries.csv ✓ ' : ''}${state.gscPagesText ? 'Pages.csv ✓' : ''}`;
+      });
+    }
+    bindCsvInput('gscQueriesFile', 'gscQueriesText');
+    bindCsvInput('gscPagesFile', 'gscPagesText');
+
+    document.getElementById('btnLoadSampleGsc').addEventListener('click', () => {
+      if (!state.gscSample) return;
+      state.gscQueriesText = state.gscSample.queries_csv;
+      state.gscPagesText = state.gscSample.pages_csv;
+      document.getElementById('gscLabel').value = 'Dữ liệu mẫu GSC (Demo)';
+      document.getElementById('gscFileHint').textContent = 'Đã nạp Queries.csv mẫu + Pages.csv mẫu — bấm "Phân tích & Lưu Snapshot".';
+      showToast('Đã nạp CSV mẫu, bấm Phân tích để xem kết quả');
+    });
+
+    document.getElementById('btnAnalyzeGsc').addEventListener('click', async () => {
+      if (!state.gscQueriesText && !state.gscPagesText) {
+        showToast('Vui lòng chọn ít nhất 1 file CSV hoặc bấm "Nạp dữ liệu mẫu".');
+        return;
+      }
+      try {
+        const saved = await apiFetch('/api/gsc/analyze', {
+          method: 'POST',
+          body: {
+            label: document.getElementById('gscLabel').value,
+            queries_csv: state.gscQueriesText,
+            pages_csv: state.gscPagesText,
+            save: true,
+          },
+          timeoutMs: 25000,
+        });
+        state.activeGscId = saved.id;
+        showToast(`Đã phân tích: ${saved.summary.striking_count} Striking Distance · ${saved.summary.low_ctr_count} CTR thấp`);
+        await loadGscHistory();
+        await loadOverview();
+      } catch (err) {
+        showToast('Lỗi phân tích GSC: ' + err.message);
+      }
+    });
+
+    document.querySelectorAll('[data-gsc-bucket]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.gscBucket = btn.dataset.gscBucket;
+        document.querySelectorAll('[data-gsc-bucket]').forEach(b => b.classList.toggle('btn-primary', b === btn));
+        renderGscBucket();
+      });
+    });
+
+    function renderGsc() {
+      const snaps = state.gscHistory || [];
+      document.getElementById('gscSnapCount').textContent = `${snaps.length} đợt`;
+      renderGscChart(snaps);
+
+      const histEl = document.getElementById('gscHistoryTable');
+      if (!snaps.length) {
+        histEl.innerHTML = '<div class="empty">Chưa có đợt phân tích nào được lưu.</div>';
+      } else {
+        histEl.innerHTML = `
+          <table>
+            <thead><tr><th>Ngày / Đợt</th><th>Clicks</th><th>Hiển thị</th><th>CTR</th><th>Cơ hội</th><th></th></tr></thead>
+            <tbody>
+              ${snaps.map(s => `
+                <tr class="${s.id === state.activeGscId ? 'selected' : ''}" style="cursor:pointer;" onclick="selectGsc('${esc(s.id)}')">
+                  <td><strong>${esc(s.label)}</strong><div class="muted mono">${esc(s.date)}</div></td>
+                  <td class="mono">${(s.summary?.total_clicks || 0).toLocaleString('vi-VN')}</td>
+                  <td class="mono">${(s.summary?.total_impressions || 0).toLocaleString('vi-VN')}</td>
+                  <td class="mono">${s.summary?.avg_ctr_pct || 0}%</td>
+                  <td><span class="pill pill-warn">${s.summary?.striking_count || 0} SD</span> <span class="pill pill-info">${s.summary?.low_ctr_count || 0} CTR</span></td>
+                  <td><button type="button" class="btn btn-sm btn-danger" onclick="event.stopPropagation();deleteGsc('${esc(s.id)}')">Xóa</button></td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        `;
+      }
+      renderGscBucket();
+    }
+
+    function selectGsc(id) { state.activeGscId = id; renderGsc(); }
+    async function deleteGsc(id) {
+      if (!confirm('Xóa snapshot GSC này?')) return;
+      try {
+        await apiFetch(`/api/gsc/history/${encodeURIComponent(id)}`, { method: 'DELETE' });
+        if (state.activeGscId === id) state.activeGscId = null;
+        await loadGscHistory();
+      } catch (err) {
+        showToast('Lỗi xóa snapshot: ' + err.message);
+      }
+    }
+
+    function renderGscChart(snaps) {
+      const el = document.getElementById('gscTrendChart');
+      if (!snaps.length) {
+        el.innerHTML = '<div class="empty">Chưa có snapshot GSC. Hãy nạp CSV hoặc bấm "Nạp dữ liệu mẫu".</div>';
+        return;
+      }
+      const ordered = [...snaps].reverse();
+      const w = 520, h = 180, pad = 28;
+      const maxClicks = Math.max(10, ...ordered.map(s => s.summary?.total_clicks || 0));
+      const maxImp = Math.max(100, ...ordered.map(s => s.summary?.total_impressions || 0));
+      const stepX = ordered.length > 1 ? (w - pad * 2) / (ordered.length - 1) : 0;
+
+      const ptsClicks = ordered.map((s, i) => {
+        const x = ordered.length === 1 ? w / 2 : pad + i * stepX;
+        const y = h - pad - ((s.summary?.total_clicks || 0) / maxClicks) * (h - pad * 2);
+        return `${x.toFixed(1)},${y.toFixed(1)}`;
+      }).join(' ');
+
+      const ptsImp = ordered.map((s, i) => {
+        const x = ordered.length === 1 ? w / 2 : pad + i * stepX;
+        const y = h - pad - ((s.summary?.total_impressions || 0) / maxImp) * (h - pad * 2);
+        return `${x.toFixed(1)},${y.toFixed(1)}`;
+      }).join(' ');
+
+      const dots = ordered.map((s, i) => {
+        const x = ordered.length === 1 ? w / 2 : pad + i * stepX;
+        const yc = h - pad - ((s.summary?.total_clicks || 0) / maxClicks) * (h - pad * 2);
+        return `<circle cx="${x.toFixed(1)}" cy="${yc.toFixed(1)}" r="4" fill="#f59e0b"><title>${esc(s.date)}: ${s.summary?.total_clicks || 0} clicks</title></circle>
+                <text x="${x.toFixed(1)}" y="${h - 8}" text-anchor="middle" fill="#93a3bc" font-size="10">${esc((s.date || '').slice(5))}</text>`;
+      }).join('');
+
+      el.innerHTML = `
+        <svg viewBox="0 0 ${w} ${h}" style="width:100%;max-width:560px;height:auto;display:block;">
+          <line x1="${pad}" y1="${h - pad}" x2="${w - pad}" y2="${h - pad}" stroke="#242e42" />
+          ${ordered.length > 1 ? `<polyline fill="none" stroke="#38bdf8" stroke-width="2" stroke-dasharray="4 3" points="${ptsImp}" />` : ''}
+          ${ordered.length > 1 ? `<polyline fill="none" stroke="#f59e0b" stroke-width="2.5" points="${ptsClicks}" />` : ''}
+          ${dots}
+        </svg>
+        <div style="display:flex;gap:14px;font-size:11.5px;color:var(--muted);margin-top:4px;">
+          <span><strong style="color:#f59e0b;">●</strong> Clicks (max ${maxClicks.toLocaleString('vi-VN')})</span>
+          <span><strong style="color:#38bdf8;">---</strong> Hiển thị (max ${maxImp.toLocaleString('vi-VN')})</span>
+        </div>
+      `;
+    }
+
+    function renderGscBucket() {
+      const snap = (state.gscHistory || []).find(s => s.id === state.activeGscId) || state.gscHistory[0];
+      const box = document.getElementById('gscBucketTable');
+      if (!snap) {
+        box.innerHTML = '<div class="empty">Chưa có dữ liệu GSC để hiển thị.</div>';
+        return;
+      }
+      document.getElementById('gscActiveTitle').textContent = `Chi tiết đợt: ${snap.label} (${snap.date})`;
+
+      if (state.gscBucket === 'cannibalization') {
+        const rows = snap.cannibalization || [];
+        if (!rows.length) {
+          box.innerHTML = '<div class="empty">Không phát hiện Cannibalization (hoặc chưa nạp Pages.csv).</div>';
+          return;
+        }
+        box.innerHTML = `
+          <table>
+            <thead><tr><th>Slug truyện</th><th>Trang /novel (Click/Imp)</th><th>Trang /read (Click/Imp)</th><th>Tỷ trọng /read</th><th>URL chương mạnh nhất</th></tr></thead>
+            <tbody>
+              ${rows.map(r => `
+                <tr>
+                  <td class="mono"><strong>${esc(r.slug)}</strong></td>
+                  <td class="mono">${r.novel_clicks} / ${r.novel_impressions} (vị trí ${r.novel_position ?? '-'})</td>
+                  <td class="mono">${r.chapter_clicks} / ${r.chapter_impressions}</td>
+                  <td><span class="pill pill-warn">${r.chapter_share_pct}%</span></td>
+                  <td class="mono">${esc(r.top_chapter_url)}</td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        `;
+        return;
+      }
+
+      const rows = snap[state.gscBucket] || [];
+      if (!rows.length) {
+        box.innerHTML = '<div class="empty">Không có mục nào trong nhóm này.</div>';
+        return;
+      }
+      box.innerHTML = `
+        <table>
+          <thead><tr><th>Từ khóa / URL</th><th>Vị trí</th><th>Hiển thị</th><th>Clicks</th><th>CTR</th><th>Tiềm năng +Click</th></tr></thead>
+          <tbody>
+            ${rows.map(r => `
+              <tr>
+                <td><strong>${esc(r.key)}</strong></td>
+                <td class="mono">${r.position}</td>
+                <td class="mono">${r.impressions.toLocaleString('vi-VN')}</td>
+                <td class="mono">${r.clicks.toLocaleString('vi-VN')}</td>
+                <td class="mono">${r.ctr_pct}%</td>
+                <td><span class="pill pill-ok">+${r.click_upside}</span></td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      `;
+    }
+
+    // ── TAB 4: METADATA & SERP PREVIEW ──────────────────────────────────────
+    async function loadNovels() {
+      try {
+        state.novelsData = await apiFetch('/api/novels');
+        renderNovelsTable();
+      } catch (err) {
+        showToast('Lỗi tải danh sách truyện: ' + err.message);
+      }
+    }
+
+    document.querySelectorAll('[data-novel-filter]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.novelFilter = btn.dataset.novelFilter;
+        document.querySelectorAll('[data-novel-filter]').forEach(b => b.classList.toggle('btn-primary', b === btn));
+        renderNovelsTable();
+      });
+    });
+    document.getElementById('novelSearch').addEventListener('input', renderNovelsTable);
+
+    function renderNovelsTable() {
+      if (!state.novelsData) return;
+      const q = document.getElementById('novelSearch').value.trim().toLowerCase();
+      const list = (state.novelsData.novels || []).filter(n => {
+        if (state.novelFilter === 'auto' && !n.auto_check) return false;
+        if (state.novelFilter === 'pd' && !n.public_domain) return false;
+        if (state.novelFilter === 'needs_fix' && n.healthy) return false;
+        if (state.novelFilter === 'no_cover' && n.cover_url) return false;
+        if (q && !`${n.title} ${n.slug} ${n.author} ${n.genre}`.toLowerCase().includes(q)) return false;
+        return true;
+      });
+      document.getElementById('novelCountLabel').textContent = `${list.length} bộ`;
+      document.getElementById('novelsTableBody').innerHTML = list.map(n => `
+        <tr class="${n.slug === state.selectedSlug ? 'selected' : ''}" style="cursor:pointer;" onclick="selectNovel('${esc(n.slug)}')">
+          <td>
+            <strong>${esc(n.title)}</strong>
+            <div class="muted mono">${esc(n.slug)} · ${n.last_chapter_number || n.total_chapters} ch</div>
+            <div style="margin-top:3px;display:flex;gap:4px;flex-wrap:wrap;">
+              ${n.auto_check ? '<span class="pill pill-ok">Auto-check</span>' : ''}
+              ${n.public_domain ? '<span class="pill pill-info">Public Domain</span>' : ''}
+              ${!n.healthy ? '<span class="pill pill-err">Cần sửa</span>' : ''}
+            </div>
+          </td>
+          <td>${esc(n.genre || '—')}</td>
+          <td class="mono">${n.synopsis_len} ký tự</td>
+          <td><span class="pill ${n.seo_score >= 90 ? 'pill-ok' : n.seo_score >= 70 ? 'pill-warn' : 'pill-err'}">${n.seo_score}/100</span></td>
+        </tr>
+      `).join('');
+    }
+
+    function selectNovel(slug) {
+      const n = (state.novelsData?.novels || []).find(x => x.slug === slug);
+      if (!n) return;
+      state.selectedSlug = slug;
+      renderNovelsTable();
+      document.getElementById('editorSlugPill').textContent = slug;
+      document.getElementById('novelEditorEmpty').style.display = 'none';
+      document.getElementById('novelEditorForm').style.display = 'block';
+      document.getElementById('edGenre').value = n.genre || '';
+      document.getElementById('edTags').value = n.tags || '';
+      document.getElementById('edSynopsis').value = n.synopsis || '';
+      renderGenreChips();
+      updateSerpPreview();
+    }
+
+    function renderGenreChips() {
+      const cg = state.novelsData?.canonical_genres || { webnovel: [], books: [] };
+      const all = [...(cg.webnovel || []), ...(cg.books || [])];
+      const current = new Set(document.getElementById('edGenre').value.split(',').map(s => s.trim()).filter(Boolean));
+      const el = document.getElementById('edGenreChips');
+      el.innerHTML = all.map(g => `<span class="genre-chip ${current.has(g) ? 'on' : ''}" data-g="${esc(g)}">${esc(g)}</span>`).join('');
+      el.querySelectorAll('.genre-chip').forEach(chip => {
+        chip.addEventListener('click', () => {
+          const g = chip.dataset.g;
+          const set = new Set(document.getElementById('edGenre').value.split(',').map(s => s.trim()).filter(Boolean));
+          if (set.has(g)) set.delete(g); else if (set.size < 3) set.add(g); else showToast('Chỉ nên chọn tối đa 3 thể loại chính');
+          document.getElementById('edGenre').value = [...set].join(', ');
+          renderGenreChips();
+          updateSerpPreview();
+        });
+      });
+    }
+
+    function updateSerpPreview() {
+      const n = (state.novelsData?.novels || []).find(x => x.slug === state.selectedSlug);
+      if (!n) return;
+      const syn = document.getElementById('edSynopsis').value.trim();
+      document.getElementById('serpUrl').textContent = `https://hacdaotruyen.com/novel/${n.slug}`;
+      document.getElementById('serpTitle').textContent = `${n.title} – Hắc Đạo Truyện`;
+      document.getElementById('serpDesc').textContent = syn.length > 160 ? syn.slice(0, 157) + '...' : (syn || 'Chưa có mô tả...');
+      const badge = document.getElementById('edSynLen');
+      badge.textContent = `${syn.length} ký tự`;
+      badge.className = `pill ${syn.length >= 140 && syn.length <= 360 ? 'pill-ok' : syn.length >= 140 ? 'pill-info' : 'pill-err'}`;
+    }
+
+    document.getElementById('edSynopsis').addEventListener('input', updateSerpPreview);
+    document.getElementById('edGenre').addEventListener('input', () => { renderGenreChips(); updateSerpPreview(); });
+
+    document.getElementById('novelEditorForm').addEventListener('submit', async e => {
+      e.preventDefault();
+      if (!state.selectedSlug) return;
+      try {
+        const updated = await apiFetch(`/api/novels/${encodeURIComponent(state.selectedSlug)}/meta`, {
+          method: 'PATCH',
+          body: {
+            genre: document.getElementById('edGenre').value,
+            tags: document.getElementById('edTags').value,
+            synopsis: document.getElementById('edSynopsis').value,
+          },
+        });
+        showToast(`Đã lưu metadata cho ${updated.title} (${updated.seo_score}/100)`);
+        await loadNovels();
+        selectNovel(updated.slug);
+        await loadOverview();
+      } catch (err) {
+        showToast('Lỗi lưu metadata: ' + err.message);
+      }
+    });
+
+    // ── TAB 5: MARKETING & UTM BUILDER ──────────────────────────────────────
+    function buildUtmUrl() {
+      const rawPath = (document.getElementById('cmpPath').value || '/').trim();
+      const path = rawPath.startsWith('http') ? rawPath : `https://hacdaotruyen.com${rawPath.startsWith('/') ? '' : '/'}${rawPath}`;
+      const ch = document.getElementById('cmpChannel').value;
+      const type = document.getElementById('cmpType').value;
+      const slug = (document.getElementById('cmpSlug').value || 'campaign').trim().replace(/[^a-zA-Z0-9_-]+/g, '_');
+      const sourceMap = {
+        facebook_group: ['facebook', 'group'],
+        facebook_page: ['facebook', 'page'],
+        telegram: ['telegram', 'channel'],
+        discord: ['discord', 'community'],
+        tiktok: ['tiktok', 'short_video'],
+        youtube_shorts: ['youtube', 'shorts'],
+        facebook_reels: ['facebook', 'reels'],
+        threads: ['threads', 'social'],
+        reddit: ['reddit', 'community'],
+      };
+      const [src, med] = sourceMap[ch] || [ch, type];
+      const sep = path.includes('?') ? '&' : '?';
+      const url = `${path}${sep}utm_source=${encodeURIComponent(src)}&utm_medium=${encodeURIComponent(med)}&utm_campaign=${encodeURIComponent(slug)}`;
+      document.getElementById('cmpUtmPreview').value = url;
+      return url;
+    }
+
+    ['cmpPath', 'cmpChannel', 'cmpType', 'cmpSlug'].forEach(id => {
+      document.getElementById(id).addEventListener('input', buildUtmUrl);
+    });
+
+    document.getElementById('btnCopyUtm').addEventListener('click', async () => {
+      const url = buildUtmUrl();
+      try {
+        await navigator.clipboard.writeText(url);
+        showToast('Đã copy link UTM!');
+      } catch {
+        showToast('Hãy chọn và copy trực tiếp từ ô Link UTM');
+      }
+    });
+
+    function renderMktTemplates() {
+      document.getElementById('mktTemplates').innerHTML = MKT_TEMPLATES.map((t, i) => `
+        <div class="template-box">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+            <strong style="font-size:12.5px;">${esc(t.title)}</strong>
+            <button type="button" class="btn btn-sm" onclick="copyTemplate(${i})">Copy mẫu</button>
+          </div>
+          <pre>${esc(t.text)}</pre>
+        </div>
+      `).join('');
+    }
+
+    async function copyTemplate(idx) {
+      try {
+        await navigator.clipboard.writeText(MKT_TEMPLATES[idx].text);
+        showToast('Đã copy mẫu nội dung!');
+      } catch {
+        showToast('Trình duyệt chặn clipboard — hãy bôi đen copy thủ công.');
+      }
+    }
+
+    async function loadCampaigns() {
+      try {
+        state.campaigns = await apiFetch('/api/campaigns');
+        renderCampaigns();
+      } catch (err) {
+        showToast('Lỗi tải chiến dịch: ' + err.message);
+      }
+    }
+
+    function renderCampaigns() {
+      const d = state.campaigns;
+      if (!d) return;
+      const defs = [
+        { key: 'review_group', label: 'Bài review cộng đồng', color: '#38bdf8' },
+        { key: 'short_video', label: 'Video ngắn (TikTok/Shorts/Reels)', color: '#f59e0b' },
+        { key: 'vote_campaign', label: 'Chiến dịch Vote /cho-dich', color: '#34d399' },
+      ];
+      document.getElementById('weeklyCadenceCards').innerHTML = defs.map(x => {
+        const done = d.weekly_done?.[x.key] || 0;
+        const target = d.weekly_targets?.[x.key] || 1;
+        const pct = Math.min(100, Math.round((done / target) * 100));
+        return `
+          <div class="card">
+            <div class="card-head">
+              <h3 class="card-title">${esc(x.label)}</h3>
+              <span class="pill">${esc(d.current_week)}</span>
+            </div>
+            <div class="kpi-value" style="color:${x.color};">${done} / ${target}</div>
+            <div class="progress-track"><div class="progress-fill" style="width:${pct}%;background:${x.color};"></div></div>
+          </div>
+        `;
+      }).join('');
+
+      const items = d.items || [];
+      document.getElementById('cmpCountLabel').textContent = `${items.length} mục`;
+      document.getElementById('campaignsTableBody').innerHTML = items.length ? items.map(c => `
+        <tr>
+          <td class="mono">${esc(c.date)}</td>
+          <td><strong>${esc(c.title)}</strong>${c.notes ? `<div class="muted" style="font-size:11.5px;">${esc(c.notes)}</div>` : ''}</td>
+          <td><span class="pill pill-info">${esc(c.channel)}</span> <span class="pill">${esc(TYPE_LABELS[c.type] || c.type)}</span></td>
+          <td class="mono" style="max-width:240px;word-break:break-all;">${c.utm_url ? `<a href="${esc(c.utm_url)}" target="_blank" rel="noreferrer">${esc(c.utm_url)}</a>` : '—'}</td>
+          <td>
+            <button type="button" class="btn btn-sm ${c.status === 'done' ? 'btn-success' : ''}" onclick="toggleCampaign('${esc(c.id)}','${c.status === 'done' ? 'planned' : 'done'}')">
+              ${c.status === 'done' ? '✓ Đã đăng' : 'Dự kiến'}
+            </button>
+          </td>
+          <td><button type="button" class="btn btn-sm btn-danger" onclick="deleteCampaign('${esc(c.id)}')">Xóa</button></td>
+        </tr>
+      `).join('') : '<tr><td colspan="6" class="empty">Chưa có chiến dịch nào. Tạo link UTM bên trên rồi bấm Lưu chiến dịch.</td></tr>';
+    }
+
+    document.getElementById('campaignForm').addEventListener('submit', async e => {
+      e.preventDefault();
+      try {
+        await apiFetch('/api/campaigns', {
+          method: 'POST',
+          body: {
+            title: document.getElementById('cmpTitle').value,
+            type: document.getElementById('cmpType').value,
+            channel: document.getElementById('cmpChannel').value,
+            target_path: document.getElementById('cmpPath').value,
+            utm_url: buildUtmUrl(),
+            status: document.getElementById('cmpStatus').value,
+            notes: document.getElementById('cmpNotes').value,
+          },
+        });
+        document.getElementById('cmpTitle').value = '';
+        document.getElementById('cmpNotes').value = '';
+        showToast('Đã lưu chiến dịch Marketing');
+        await loadCampaigns();
+        await loadOverview();
+      } catch (err) {
+        showToast('Lỗi lưu chiến dịch: ' + err.message);
+      }
+    });
+
+    async function toggleCampaign(id, status) {
+      try {
+        await apiFetch(`/api/campaigns/${encodeURIComponent(id)}`, { method: 'PATCH', body: { status } });
+        await loadCampaigns();
+        await loadOverview();
+      } catch (err) { showToast('Lỗi cập nhật chiến dịch: ' + err.message); }
+    }
+
+    async function deleteCampaign(id) {
+      if (!confirm('Xóa chiến dịch này?')) return;
+      try {
+        await apiFetch(`/api/campaigns/${encodeURIComponent(id)}`, { method: 'DELETE' });
+        await loadCampaigns();
+        await loadOverview();
+      } catch (err) { showToast('Lỗi xóa chiến dịch: ' + err.message); }
+    }
+
+    // ── TAB 6: WORKLOG & GIT ────────────────────────────────────────────────
+    async function loadWorklog() {
+      try {
+        state.worklog = await apiFetch('/api/worklog');
+        renderWorklog();
+      } catch (err) {
+        showToast('Lỗi tải WORKLOG: ' + err.message);
+      }
+    }
+
+    function renderWorklog() {
+      const d = state.worklog;
+      if (!d) return;
+      const g = d.git || {};
+      document.getElementById('wlDevSha').textContent = g.dev_sha || '--';
+      document.getElementById('wlProdSha').textContent = g.prod_sha || '--';
+      const fmtCommits = (list) => (list || []).map(c =>
+        `<div style="padding:5px 0;border-bottom:1px solid var(--border);font-size:12px;">
+          <span class="mono" style="color:var(--accent);">${esc(c.sha)}</span>
+          <span class="muted mono" style="margin:0 6px;">${esc(c.date)}</span>
+          <span>${esc(c.subject)}</span>
+        </div>`
+      ).join('') || '<div class="empty">Không có dữ liệu git.</div>';
+      document.getElementById('gitDevCommits').innerHTML = fmtCommits(g.recent_dev);
+      document.getElementById('gitProdCommits').innerHTML = fmtCommits(g.recent_prod);
+
+      const q = document.getElementById('wlSearch').value.trim().toLowerCase();
+      const entries = (d.worklog?.entries || []).filter(e => !q || `${e.time} ${e.agent} ${e.work} ${e.impact}`.toLowerCase().includes(q));
+      document.getElementById('worklogTableBody').innerHTML = entries.map(e => `
+        <tr>
+          <td class="mono">${esc(e.time)}</td>
+          <td><span class="pill ${e.agent.includes('mac') ? 'pill-info' : 'pill-warn'}">${esc(e.agent)}</span></td>
+          <td>${esc(e.work)}</td>
+          <td class="muted" style="font-size:12px;">${esc(e.impact)}</td>
+        </tr>
+      `).join('');
+
+      const tfiles = d.worklog?.task_files || [];
+      document.getElementById('agentTasksList').innerHTML = tfiles.length ? tfiles.map(f => `
+        <div style="padding:6px 0;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;gap:10px;">
+          <strong>${esc(f.title)}</strong>
+          <span class="mono muted">.agents/tasks/${esc(f.filename)}</span>
+        </div>
+      `).join('') : '<div class="empty">Không có file task nào trong .agents/tasks/.</div>';
+    }
+    document.getElementById('wlSearch').addEventListener('input', renderWorklog);
+
+    // ── EXPORT / IMPORT ─────────────────────────────────────────────────────
+    document.getElementById('btnExportMd').addEventListener('click', async () => {
+      try {
+        const res = await apiFetch('/api/export/markdown');
+        document.getElementById('mdModalContent').value = res.markdown || '';
+        document.getElementById('mdModal').classList.add('open');
+      } catch (err) {
+        showToast('Lỗi xuất báo cáo: ' + err.message);
+      }
+    });
+    document.getElementById('btnCloseMd').addEventListener('click', () => {
+      document.getElementById('mdModal').classList.remove('open');
+    });
+    document.getElementById('btnCopyMd').addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(document.getElementById('mdModalContent').value);
+        showToast('Đã copy báo cáo Markdown!');
+      } catch {
+        showToast('Hãy bôi đen và copy trực tiếp.');
+      }
+    });
+
+    document.getElementById('btnBackupState').addEventListener('click', async () => {
+      try {
+        const data = await apiFetch('/api/export/state');
+        const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = `hacdao-progress-backup-${new Date().toISOString().slice(0, 10)}.json`;
+        a.click();
+        URL.revokeObjectURL(a.href);
+        showToast('Đã tải file backup JSON');
+      } catch (err) {
+        showToast('Lỗi backup: ' + err.message);
+      }
+    });
+
+    document.getElementById('fileImportState').addEventListener('change', async e => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      try {
+        const parsed = JSON.parse(await file.text());
+        await apiFetch('/api/import/state', { method: 'POST', body: parsed });
+        showToast('Đã khôi phục dữ liệu tiến trình thành công!');
+        state.roadmap = null;
+        state.campaigns = null;
+        state.gscSample = null;
+        await loadOverview();
+      } catch (err) {
+        showToast('Lỗi khôi phục JSON: ' + err.message);
+      } finally {
+        e.target.value = '';
+      }
+    });
+
+    // Boot
+    renderMktTemplates();
+    buildUtmUrl();
+    loadOverview();
+  </script>
+</body>
+</html>

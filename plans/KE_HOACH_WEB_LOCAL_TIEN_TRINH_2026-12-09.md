@@ -104,13 +104,18 @@ tools/progress_hub/
 
 ---
 
-## 4. Lộ trình xây dựng (3 Giai đoạn gọn nhẹ)
+## 4. Lộ trình xây dựng (3 Giai đoạn — Đã hoàn thành 2026-12-09)
 
-| Giai đoạn | Phạm vi bàn giao | Kiểm chứng |
+| Giai đoạn | Phạm vi bàn giao | Trạng thái |
 |---|---|---|
-| **GĐ 1 — Core MVP (chạy được ngay)** | `server.py` (bảo mật localhost), `store.py`, `roadmap_seed.json`, `collectors.py` (Git + Live SEO Probe + Metadata Audit + WORKLOG), giao diện `index.html` với 3 tab: **Tổng quan**, **Roadmap 12 tuần**, **Nhật ký WORKLOG**. | `pytest` / `unittest` cho `store`, `collectors`, `server` (Host/Token guard); mở thật trên trình duyệt `http://127.0.0.1:8777`. |
-| **GĐ 2 — SEO Workspace** | Thêm Tab **GSC Striking Hub** (upload CSV gọi thẳng `tools/seo_gsc_striking.py` + biểu đồ lịch sử SVG) và Tab **Metadata & Google SERP Preview** (chỉnh `genre`/`tags`/`synopsis` có kiểm tra hợp lệ). | Test upload CSV mẫu EN/VI, test validation chặn `title` CJK và kiểm tra atomic write `novel.json`. |
-| **GĐ 3 — Marketing Hub & Tiện ích** | Thêm Tab **Lịch Marketing & UTM Builder** (đếm KPI tuần, lưu lịch sử link UTM, thư viện template review/video) + nút **Xuất báo cáo tiến độ Markdown** (1 bấm ra báo cáo tuần/tháng). | Test tạo/xóa campaign, kiểm tra xuất báo cáo + script khởi chạy 1 lệnh cho cả macOS & Windows. |
+| **GĐ 1 — Core MVP** | `server.py` (bảo mật localhost `Host` + `X-Hub-Token`), `store.py`, `roadmap_seed.json` (24 hạng mục 12 tuần), `collectors.py` (Git + Live SEO Probe + Metadata Audit + WORKLOG), giao diện `static/index.html` 3 tab nền tảng (**Tổng quan**, **Roadmap 12 tuần**, **Nhật ký & Git**). | **Hoàn thành** |
+| **GĐ 2 — SEO Workspace** | Tab **GSC & Từ khóa** (nạp CSV gọi thẳng `tools/seo_gsc_striking.py` + biểu đồ xu hướng SVG + dữ liệu mẫu thử ngay) và Tab **Metadata & SERP Preview** (chỉnh `genre`/`tags`/`synopsis` có khung xem trước Google 140–160 ký tự, cấm `title` CJK, giữ nguyên `glossary`). | **Hoàn thành** |
+| **GĐ 3 — Marketing Hub & Tiện ích** | Tab **Marketing & UTM** (bộ đếm KPI tuần, UTM Builder 1 chạm, thư viện 5 mẫu bài review/kịch bản video/vote `/cho-dich`), **Xuất báo cáo Markdown**, **Backup/Khôi phục JSON** và bộ test `tests/test_progress_hub.py`. | **Hoàn thành** |
+
+### Cách khởi chạy (macOS & Windows)
+- **macOS:** `python3 -m tools.progress_hub`
+- **Windows:** `python -m tools.progress_hub`
+- Mặc định mở `http://127.0.0.1:8777/` (thêm `--port 8780` hoặc `--no-open` nếu cần).
 
 ---
 
