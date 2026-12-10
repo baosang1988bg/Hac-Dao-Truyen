@@ -1,5 +1,5 @@
 {
-  "revision": 617,
+  "revision": 623,
   "conflicts": [
     {
       "term": "坤鼎",
@@ -98,6 +98,27 @@
       "suggested_value": "Mặc Quy Hư",
       "revision_seen": 617,
       "ts": "2026-12-09T02:32:19"
+    },
+    {
+      "term": "幽冥军团",
+      "current_value": "U Minh Quân Đoàn",
+      "suggested_value": "U Minh quân đoàn",
+      "revision_seen": 622,
+      "ts": "2026-12-10T06:47:55"
+    },
+    {
+      "term": "幽焰军团",
+      "current_value": "U Diễm Quân Đoàn",
+      "suggested_value": "U Diễm quân đoàn",
+      "revision_seen": 622,
+      "ts": "2026-12-10T06:47:55"
+    },
+    {
+      "term": "骸骨军",
+      "current_value": "Hài Cốt Quân",
+      "suggested_value": "Cốt Quân",
+      "revision_seen": 622,
+      "ts": "2026-12-10T06:47:55"
     }
   ]
 }
