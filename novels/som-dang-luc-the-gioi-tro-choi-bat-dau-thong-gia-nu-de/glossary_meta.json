@@ -1,5 +1,5 @@
 {
-  "revision": 634,
+  "revision": 641,
   "conflicts": [
     {
       "term": "坤鼎",
@@ -133,6 +133,20 @@
       "suggested_value": "U Minh quân đoàn",
       "revision_seen": 634,
       "ts": "2026-12-10T20:24:56"
+    },
+    {
+      "term": "幽冥军团",
+      "current_value": "U Minh Quân Đoàn",
+      "suggested_value": "U Minh quân đoàn",
+      "revision_seen": 639,
+      "ts": "2026-12-12T08:43:39"
+    },
+    {
+      "term": "幽焰军团",
+      "current_value": "U Diễm Quân Đoàn",
+      "suggested_value": "U Diễm quân đoàn",
+      "revision_seen": 639,
+      "ts": "2026-12-12T08:43:39"
     }
   ]
 }
