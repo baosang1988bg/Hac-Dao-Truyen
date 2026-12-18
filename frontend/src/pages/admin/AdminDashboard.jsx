@@ -1,14 +1,20 @@
 import PropTypes from 'prop-types'
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom'
 import {
   BookOpen, Layers, Book, Activity, Square, ScrollText, ChevronRight, GitCommitHorizontal,
+  Users, RefreshCw,
 } from 'lucide-react'
 import api from '../../api'
 import { fetchNovelsBySlugsBatch } from '../../utils/novelsApi'
 import usePolling from '../../hooks/usePolling'
 import { fmtNumber, fmtDuration, fmtDate, fmtTokens } from '../../utils/format'
 import { QUICK_TIMEOUT_MS, fetchWithTimeout } from '../../utils/requestTimeout'
+import {
+  buildUserStatsRows,
+  formatCultivationStatus,
+  formatLoginMethod,
+} from '../../utils/adminUserStats'
 
 /**
  * Tổng quan quản trị:
@@ -22,16 +28,35 @@ import { QUICK_TIMEOUT_MS, fetchWithTimeout } from '../../utils/requestTimeout'
  */
 export default function AdminDashboard() {
   const [stats, setStats] = useState(null)
+  const [userStats, setUserStats] = useState(null)
+  const [userStatsLoading, setUserStatsLoading] = useState(false)
+  const [userStatsError, setUserStatsError] = useState('')
   const [titles, setTitles] = useState({}) // slug -> tên truyện của các phiên đang dịch
   const [active, setActive] = useState({})
   const [sessions, setSessions] = useState(null)
   const [versionInfo, setVersionInfo] = useState(null)
+
+  const loadUserStats = useCallback(async () => {
+    setUserStatsLoading(true)
+    setUserStatsError('')
+    try {
+      const res = await api.get('/admin/user-stats')
+      setUserStats(res.data || null)
+    } catch {
+      setUserStatsError('Không tải được thống kê đăng nhập.')
+    } finally {
+      setUserStatsLoading(false)
+    }
+  }, [])
 
   useEffect(() => {
     let alive = true
     api.get('/stats')
       .then(res => { if (alive) setStats(res.data || {}) })
       .catch(() => { if (alive) setStats({}) })
+    api.get('/admin/user-stats')
+      .then(res => { if (alive) setUserStats(res.data || null) })
+      .catch(() => { if (alive) setUserStatsError('Không tải được thống kê đăng nhập.') })
     api.get('/logs?limit=8')
       .then(res => { if (alive) setSessions(res.data || []) })
       .catch(() => { if (alive) setSessions([]) })
@@ -101,6 +126,14 @@ export default function AdminDashboard() {
         <StatCard icon={<Layers size={18} />} label="Chương đã dịch" value={fmtNumber(totalChapters)} color="#6ee7b7" />
         <StatCard icon={<Book size={18} />} label="Thuật ngữ" value={fmtNumber(totalGlossary)} color="#a78bfa" />
       </div>
+
+      {/* ── Thống kê đạo hữu đăng nhập (Tu hành / Bế quan) ── */}
+      <UserCultivationSection
+        data={userStats}
+        loading={userStatsLoading}
+        error={userStatsError}
+        onRefresh={loadUserStats}
+      />
 
       {/* ── Đang dịch (live) ── */}
       <section style={{ marginBottom: '1.75rem' }}>
@@ -334,4 +367,162 @@ VersionStatusSection.propTypes = {
     worker: PropTypes.object,
     assets: PropTypes.object,
   }),
+};
+
+function UserCultivationSection({ data, loading, error, onRefresh }) {
+  const summary = data?.summary || null
+  const rows = useMemo(() => buildUserStatsRows(summary), [summary])
+  const recentUsers = Array.isArray(data?.recent_users) ? data.recent_users : []
+  const totalUsers = summary?.total_users ?? 0
+
+  return (
+    <section style={{ marginBottom: '1.75rem' }}>
+      <div style={{
+        display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+        marginBottom: '0.85rem', gap: '0.5rem', flexWrap: 'wrap',
+      }}>
+        <h2 style={{
+          fontSize: '1rem', fontWeight: 700,
+          display: 'flex', alignItems: 'center', gap: '8px', margin: 0,
+        }}>
+          <Users size={17} style={{ color: 'var(--accent)' }} /> Đạo hữu đăng nhập (Tu hành &amp; Bế quan)
+        </h2>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap' }}>
+          {data?.date_vn && (
+            <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>
+              Giờ VN: {data.date_vn}
+            </span>
+          )}
+          <button
+            type="button"
+            onClick={onRefresh}
+            disabled={loading}
+            className="btn"
+            style={{
+              padding: '4px 10px', fontSize: '0.75rem', minHeight: '30px',
+              display: 'inline-flex', alignItems: 'center', gap: '5px',
+              background: 'rgba(255,255,255,0.06)', border: '1px solid var(--border-panel)',
+              color: 'var(--text-main)',
+            }}
+          >
+            <RefreshCw size={12} /> {loading ? 'Đang tải...' : 'Làm mới'}
+          </button>
+        </div>
+      </div>
+
+      {error ? (
+        <div className="glass-panel" style={{ padding: '1rem 1.25rem', color: '#fca5a5', fontSize: '0.85rem' }}>
+          {error}
+        </div>
+      ) : !summary ? (
+        <div className="glass-panel" style={{ padding: '1rem 1.25rem', color: 'var(--text-muted)', fontSize: '0.85rem' }}>
+          Đang tải thống kê đạo hữu...
+        </div>
+      ) : (
+        <div className="glass-panel" style={{ padding: '1rem 1.15rem' }}>
+          <div style={{ overflowX: 'auto' }}>
+            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.84rem' }}>
+              <thead>
+                <tr style={{ borderBottom: '1px solid var(--border-panel)', color: 'var(--text-muted)', fontSize: '0.74rem', textTransform: 'uppercase', letterSpacing: '0.03em' }}>
+                  <th style={{ textAlign: 'left', padding: '0.5rem 0.6rem' }}>Trạng thái</th>
+                  <th style={{ textAlign: 'right', padding: '0.5rem 0.6rem', whiteSpace: 'nowrap' }}>Hôm nay</th>
+                  <th style={{ textAlign: 'right', padding: '0.5rem 0.6rem', whiteSpace: 'nowrap' }}>Trong tháng</th>
+                  <th style={{ textAlign: 'right', padding: '0.5rem 0.6rem', whiteSpace: 'nowrap' }}>Tổng (Total)</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map(row => (
+                  <tr key={row.key} style={{ borderBottom: '1px solid rgba(255,255,255,0.05)' }}>
+                    <td style={{ padding: '0.6rem' }}>
+                      <div style={{ fontWeight: 700, color: row.color }}>{row.label}</div>
+                      <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>{row.hint}</div>
+                    </td>
+                    <td style={{ textAlign: 'right', padding: '0.6rem', fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>
+                      {fmtNumber(row.today)}
+                    </td>
+                    <td style={{ textAlign: 'right', padding: '0.6rem', fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>
+                      {fmtNumber(row.month)}
+                    </td>
+                    <td style={{ textAlign: 'right', padding: '0.6rem', fontWeight: 800, color: row.color, fontVariantNumeric: 'tabular-nums' }}>
+                      {fmtNumber(row.total)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+              <tfoot>
+                <tr>
+                  <td style={{ padding: '0.65rem 0.6rem 0.35rem', fontWeight: 700 }}>
+                    Tổng đạo hữu
+                    <span style={{ fontWeight: 400, fontSize: '0.73rem', color: 'var(--text-muted)', marginLeft: '0.5rem' }}>
+                      ({fmtNumber(summary.active_sessions)} phiên mở · {fmtNumber(summary.google_users)} Google · {fmtNumber(summary.password_users)} mật khẩu)
+                    </span>
+                  </td>
+                  <td colSpan={3} style={{ textAlign: 'right', padding: '0.65rem 0.6rem 0.35rem', fontWeight: 800, fontSize: '0.95rem', color: 'var(--accent)', fontVariantNumeric: 'tabular-nums' }}>
+                    {fmtNumber(totalUsers)}
+                  </td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+
+          {recentUsers.length > 0 && (
+            <div style={{ marginTop: '1rem', paddingTop: '0.85rem', borderTop: '1px solid var(--border-panel)' }}>
+              <div style={{ fontSize: '0.76rem', fontWeight: 700, color: 'var(--text-muted)', marginBottom: '0.5rem', textTransform: 'uppercase', letterSpacing: '0.03em' }}>
+                Đạo hữu gần đây ({recentUsers.length})
+              </div>
+              <div style={{ overflowX: 'auto' }}>
+                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.78rem' }}>
+                  <thead>
+                    <tr style={{ borderBottom: '1px solid rgba(255,255,255,0.06)', color: 'var(--text-muted)', fontSize: '0.71rem' }}>
+                      <th style={{ textAlign: 'left', padding: '0.4rem 0.5rem' }}>Đạo hữu</th>
+                      <th style={{ textAlign: 'left', padding: '0.4rem 0.5rem' }}>Phương thức</th>
+                      <th style={{ textAlign: 'left', padding: '0.4rem 0.5rem' }}>Trạng thái</th>
+                      <th style={{ textAlign: 'right', padding: '0.4rem 0.5rem' }}>Đăng nhập cuối</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {recentUsers.map(u => {
+                      const pill = formatCultivationStatus(u.status)
+                      return (
+                        <tr key={u.id} style={{ borderBottom: '1px solid rgba(255,255,255,0.04)' }}>
+                          <td style={{ padding: '0.45rem 0.5rem' }}>
+                            <div style={{ fontWeight: 600, color: 'var(--text-main)' }}>{u.name || '(Chưa đặt tên)'}</div>
+                            <div style={{ fontSize: '0.71rem', color: 'var(--text-muted)' }}>{u.email}</div>
+                          </td>
+                          <td style={{ padding: '0.45rem 0.5rem', color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>
+                            {formatLoginMethod(u.method)}
+                          </td>
+                          <td style={{ padding: '0.45rem 0.5rem', whiteSpace: 'nowrap' }}>
+                            <span style={{
+                              fontSize: '0.68rem', fontWeight: 600, padding: '1px 8px', borderRadius: '99px',
+                              background: pill.bg, color: pill.color, border: `1px solid ${pill.border}`,
+                            }}>
+                              {pill.label}{u.active_sessions > 1 ? ` (${u.active_sessions})` : ''}
+                            </span>
+                          </td>
+                          <td style={{ padding: '0.45rem 0.5rem', textAlign: 'right', color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>
+                            {u.last_login_at ? fmtDate(u.last_login_at) : (u.created_at ? fmtDate(u.created_at) : '—')}
+                          </td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+    </section>
+  )
+}
+UserCultivationSection.propTypes = {
+  data: PropTypes.shape({
+    date_vn: PropTypes.string,
+    summary: PropTypes.object,
+    recent_users: PropTypes.arrayOf(PropTypes.object),
+  }),
+  loading: PropTypes.bool,
+  error: PropTypes.string,
+  onRefresh: PropTypes.func.isRequired,
 };
