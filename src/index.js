@@ -1171,6 +1171,10 @@ async function handleApi(request, url, env, ctx) {
   if (path === '/api/admin/editions' && method === 'GET') {
     return adminEditionsList(request, env, url);
   }
+  // GET /api/admin/user-stats — thống kê người dùng đăng nhập (chỉ đọc, không cache)
+  if (path === '/api/admin/user-stats' && method === 'GET') {
+    return adminUserStats(request, env);
+  }
   // POST /api/admin/novels/:slug/editions/:code — admin ẩn/hiện 1 bản dịch phụ
   const adminEditionMatch = path.match(/^\/api\/admin\/novels\/([^/]+)\/editions\/([^/]+)$/);
   if (adminEditionMatch && method === 'POST') {
@@ -5299,6 +5303,148 @@ async function userLogout(request, env) {
   if (!token) return jsonResponse({ error: 'Unauthorized' }, 401);
   await env.DB.prepare(`DELETE FROM user_sessions WHERE token = ?`).bind(token).run();
   return jsonResponse({ ok: true });
+}
+
+// GET /api/admin/user-stats — thống kê người dùng đăng nhập cho Admin Dashboard.
+// Chỉ đọc (SELECT), yêu cầu quyền admin, không cache (Cache-Control: no-store).
+// Quy ước trạng thái:
+//   - "Đang tu hành" (cultivating):
+//       + total: tài khoản có ít nhất 1 phiên đăng nhập còn hạn (expires_at > now)
+//       + today / month: tài khoản có hoạt động đăng nhập trong hôm nay / tháng này (giờ VN UTC+7)
+//   - "Đang bế quan" (secluded): tài khoản chưa xoá còn lại (total_users - cultivating_*)
+const ADMIN_USER_STATS_RECENT_LIMIT = 15;
+async function adminUserStats(request, env) {
+  if (!(await isAdminRequest(request, env))) {
+    return jsonResponse({ error: 'Unauthorized' }, 403, { 'Cache-Control': 'no-store' });
+  }
+  const cols = await authColumns(env);
+  const activeFilter = cols.userMeta ? 'u.deleted_at IS NULL' : '1 = 1';
+  const lastLoginExpr = cols.userMeta && cols.sessionMeta
+    ? 'COALESCE(u.last_login_at, (SELECT MAX(s.created_at) FROM user_sessions s WHERE s.user_id = u.id))'
+    : cols.userMeta
+      ? 'u.last_login_at'
+      : cols.sessionMeta
+        ? '(SELECT MAX(s.created_at) FROM user_sessions s WHERE s.user_id = u.id)'
+        : 'u.created_at';
+
+  const todayVn = vnDay(Date.now());
+  const monthVn = todayVn.slice(0, 7);
+  const emptySummary = {
+    total_users: 0,
+    cultivating_total: 0,
+    secluded_total: 0,
+    cultivating_today: 0,
+    secluded_today: 0,
+    cultivating_month: 0,
+    secluded_month: 0,
+    new_today: 0,
+    new_month: 0,
+    active_sessions: 0,
+    google_users: 0,
+    password_users: 0,
+  };
+
+  try {
+    const summaryRow = await env.DB.prepare(`
+      WITH scoped AS (
+        SELECT
+          u.id,
+          u.google_id,
+          u.password_hash,
+          u.created_at,
+          ${lastLoginExpr} AS activity_at,
+          EXISTS (
+            SELECT 1 FROM user_sessions s
+            WHERE s.user_id = u.id AND s.expires_at > datetime('now')
+          ) AS has_active_session
+        FROM users u
+        WHERE ${activeFilter}
+      )
+      SELECT
+        COUNT(*) AS total_users,
+        COALESCE(SUM(CASE WHEN has_active_session = 1 THEN 1 ELSE 0 END), 0) AS cultivating_total,
+        COALESCE(SUM(CASE WHEN activity_at IS NOT NULL AND date(activity_at, '+7 hours') = ? THEN 1 ELSE 0 END), 0) AS cultivating_today,
+        COALESCE(SUM(CASE WHEN activity_at IS NOT NULL AND strftime('%Y-%m', activity_at, '+7 hours') = ? THEN 1 ELSE 0 END), 0) AS cultivating_month,
+        COALESCE(SUM(CASE WHEN created_at IS NOT NULL AND date(created_at, '+7 hours') = ? THEN 1 ELSE 0 END), 0) AS new_today,
+        COALESCE(SUM(CASE WHEN created_at IS NOT NULL AND strftime('%Y-%m', created_at, '+7 hours') = ? THEN 1 ELSE 0 END), 0) AS new_month,
+        COALESCE(SUM(CASE WHEN google_id IS NOT NULL AND google_id != '' THEN 1 ELSE 0 END), 0) AS google_users,
+        COALESCE(SUM(CASE WHEN password_hash IS NOT NULL AND password_hash != '' THEN 1 ELSE 0 END), 0) AS password_users,
+        (SELECT COUNT(*) FROM user_sessions s
+         JOIN users u2 ON u2.id = s.user_id
+         WHERE s.expires_at > datetime('now') AND ${cols.userMeta ? 'u2.deleted_at IS NULL' : '1 = 1'}) AS active_sessions
+      FROM scoped
+    `).bind(todayVn, monthVn, todayVn, monthVn).first();
+
+    const { results: recentRows } = await env.DB.prepare(`
+      SELECT
+        u.id,
+        u.email,
+        u.name,
+        CASE WHEN u.google_id IS NOT NULL AND u.google_id != '' THEN 1 ELSE 0 END AS has_google,
+        CASE WHEN u.password_hash IS NOT NULL AND u.password_hash != '' THEN 1 ELSE 0 END AS has_password,
+        u.created_at,
+        ${lastLoginExpr} AS last_login_at,
+        (SELECT COUNT(*) FROM user_sessions s
+         WHERE s.user_id = u.id AND s.expires_at > datetime('now')) AS active_sessions
+      FROM users u
+      WHERE ${activeFilter}
+      ORDER BY COALESCE(${lastLoginExpr}, u.created_at) DESC, u.id DESC
+      LIMIT ${ADMIN_USER_STATS_RECENT_LIMIT}
+    `).all();
+
+    const totalUsers = Number(summaryRow?.total_users) || 0;
+    const cultivatingTotal = Number(summaryRow?.cultivating_total) || 0;
+    const cultivatingToday = Number(summaryRow?.cultivating_today) || 0;
+    const cultivatingMonth = Number(summaryRow?.cultivating_month) || 0;
+
+    return jsonResponse({
+      generated_at: new Date().toISOString(),
+      timezone: 'Asia/Ho_Chi_Minh',
+      date_vn: todayVn,
+      month_vn: monthVn,
+      summary: {
+        total_users: totalUsers,
+        cultivating_total: cultivatingTotal,
+        secluded_total: Math.max(0, totalUsers - cultivatingTotal),
+        cultivating_today: cultivatingToday,
+        secluded_today: Math.max(0, totalUsers - cultivatingToday),
+        cultivating_month: cultivatingMonth,
+        secluded_month: Math.max(0, totalUsers - cultivatingMonth),
+        new_today: Number(summaryRow?.new_today) || 0,
+        new_month: Number(summaryRow?.new_month) || 0,
+        active_sessions: Number(summaryRow?.active_sessions) || 0,
+        google_users: Number(summaryRow?.google_users) || 0,
+        password_users: Number(summaryRow?.password_users) || 0,
+      },
+      recent_users: (recentRows || []).map(r => {
+        const hasGoogle = Boolean(r.has_google);
+        const hasPassword = Boolean(r.has_password);
+        const activeSessions = Number(r.active_sessions) || 0;
+        return {
+          id: r.id,
+          email: r.email || '',
+          name: r.name || '',
+          method: hasGoogle && hasPassword ? 'both' : hasGoogle ? 'google' : 'password',
+          status: activeSessions > 0 ? 'cultivating' : 'secluded',
+          active_sessions: activeSessions,
+          created_at: r.created_at || null,
+          last_login_at: r.last_login_at || null,
+        };
+      }),
+    }, 200, { 'Cache-Control': 'no-store' });
+  } catch (err) {
+    if (isMissingTableError(err)) {
+      return jsonResponse({
+        generated_at: new Date().toISOString(),
+        timezone: 'Asia/Ho_Chi_Minh',
+        date_vn: todayVn,
+        month_vn: monthVn,
+        summary: emptySummary,
+        recent_users: [],
+      }, 200, { 'Cache-Control': 'no-store' });
+    }
+    throw err;
+  }
 }
 
 // ── Bookmarks ─────────────────────────────────────────────────────────────────
