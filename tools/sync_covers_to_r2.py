@@ -156,9 +156,8 @@ def main() -> int:
             max_ops_per_run=int(os.getenv("HACDAO_MAX_OPS_PER_RUN", "3000")),
             real_usage=real_usage_from_env(),
         )
-        ok, reason = budget.try_reserve(r2_ops=len(novels), d1_ops=0)
-        if not ok:
-            print(f"CHẶN ngân sách: {reason}", file=sys.stderr)
+        if not budget.try_reserve(r2_ops=len(novels), d1_ops=0):
+            print(f"CHẶN ngân sách: {budget.stopped_reason}", file=sys.stderr)
             return 2
 
     synced = []
