@@ -107,3 +107,4 @@ jobs:
         run: |
           sleep 5
           node tools/check_live_version.mjs --expected "$APP_COMMIT_SHA"
+          curl -fsS "https://hacdaotruyen.com/api/config?t=$(date +%s)" | grep -q "contact_email"

@@ -12,7 +12,7 @@ import NovelCover from '../components/NovelCover'
 import {
   getLastReadForSlug, fmtChapterLabel, getReadChapters, getStoredEdition, setStoredEdition,
 } from '../utils/readingHistory'
-import { fmtTimeAgo, fmtNumber, fmtChapterDate, isRecentChapter, fmtNovelTitle, cleanAuthor } from '../utils/format'
+import { fmtTimeAgo, fmtNumber, fmtChapterDate, isRecentChapter, fmtNovelTitle, cleanAuthor, fmtChapterTitle } from '../utils/format'
 import { splitGenres, splitTags } from '../utils/genreLabels'
 import SynopsisPanel from '../components/SynopsisPanel'
 import NovelRating from '../components/NovelRating'
@@ -44,8 +44,10 @@ import '../styles/novel-reader.css'
 
 const PAGE_SIZE = 100
 
-const cleanTitle = (title) =>
-  title.replace(/第\d+章\s*/, '').replace(/Chapter\s*\d+[\s:.]*/i, '').trim() || title
+const cleanTitle = (title) => {
+  const cleaned = fmtChapterTitle(title)
+  return cleaned.replace(/第\d+章\s*/, '').replace(/Chapter\s*\d+[\s:.]*/i, '').trim() || cleaned
+}
 
 /** Tên truyện hiển thị: title_is_slug (Worker chưa có tên thật) → làm đẹp slug. */
 function displayNovelTitle(novel, slug) {

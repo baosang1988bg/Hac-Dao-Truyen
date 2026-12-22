@@ -124,6 +124,7 @@ function robotsTxt(url, env) {
     'User-agent: *',
     'Allow: /',
     'Allow: /api/proxy-cover',
+    'Allow: /api/covers/',
     'Disallow: /admin',
     'Disallow: /login',
     'Disallow: /account',
@@ -450,7 +451,9 @@ function escapeHtmlAttr(value) {
 // Ảnh bìa cho og:image: phải là URL tuyệt đối; host chặn hotlink
 // (audiotruyenfull) đi qua /api/proxy-cover giống NovelCover.jsx ở frontend.
 function publicCoverUrl(coverUrl, origin) {
-  if (!coverUrl || !/^https?:\/\//i.test(coverUrl)) return '';
+  if (!coverUrl) return '';
+  if (coverUrl.startsWith('/api/covers/')) return `${origin}${coverUrl}`;
+  if (!/^https?:\/\//i.test(coverUrl)) return '';
   if (coverUrl.includes('audiotruyenfull.org')) {
     return `${origin}/api/proxy-cover?url=${encodeURIComponent(coverUrl)}`;
   }
@@ -943,6 +946,11 @@ async function handleApi(request, url, env, ctx) {
   // từ host nguồn) proxyCover mới tự kiểm tra rate limit lớp 'public'.
   if (path === '/api/proxy-cover' && method === 'GET') {
     return proxyCover(request, url, env, ctx);
+  }
+  // GET /api/covers/:slug — ảnh bìa lưu trực tiếp trên R2 (độc lập host ngoài, edge cache 30 ngày)
+  const r2CoverMatch = path.match(/^\/api\/covers\/([^/]+)$/);
+  if (r2CoverMatch && (method === 'GET' || method === 'HEAD')) {
+    return serveR2Cover(request, url, env, ctx, r2CoverMatch[1]);
   }
 
   // GET /api/catalog/manifest + /api/catalog/index/:version — catalog snapshot
@@ -1555,6 +1563,59 @@ function sniffImageMime(bytes) {
 // response chỉ có header s-maxage nhưng KHÔNG ghi vào Cache API, nên edge không
 // hề cache: mỗi lượt xem bìa là 1 lần Worker tải lại ảnh từ host nguồn.
 const COVER_TTL_S = 30 * 24 * 3600;
+
+async function serveR2Cover(request, url, env, ctx, rawSlug) {
+  const slug = String(rawSlug || '').replace(/\.(?:webp|jpe?g|png)$/i, '');
+  if (!SLUG_RE.test(slug)) return new Response('Slug không hợp lệ', { status: 400 });
+  const isHead = request.method === 'HEAD';
+  const finish = (res, cacheStatus) => {
+    const out = new Response(isHead ? null : res.body, res);
+    if (cacheStatus) out.headers.set('X-Worker-Cache', cacheStatus);
+    return out;
+  };
+  const cache = globalThis.caches?.default;
+  const cacheKey = new Request(`${url.origin}/api/covers/${slug}`, { method: 'GET' });
+  if (cache) {
+    try {
+      const hit = await cache.match(cacheKey);
+      if (hit) return finish(hit, 'HIT');
+    } catch { /* bỏ qua lỗi cache */ }
+  }
+  if (!(await allowPublicRequest(request, env))) {
+    return new Response('Too many requests', {
+      status: 429,
+      headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Retry-After': '60', 'Cache-Control': 'no-store' },
+    });
+  }
+  if (!env.CHAPTERS) return new Response('Cover not found', { status: 404 });
+  const candidates = [
+    [`covers/${slug}.webp`, 'image/webp'],
+    [`covers/${slug}.jpg`, 'image/jpeg'],
+    [`covers/${slug}.png`, 'image/png'],
+  ];
+  for (const [key, fallbackMime] of candidates) {
+    const obj = await env.CHAPTERS.get(key);
+    if (!obj) continue;
+    const contentType = obj.httpMetadata?.contentType || fallbackMime;
+    const headers = new Headers();
+    headers.set('Content-Type', contentType);
+    if (obj.size) headers.set('Content-Length', String(obj.size));
+    headers.set('Access-Control-Allow-Origin', '*');
+    headers.set('Cache-Control', `public, max-age=${COVER_TTL_S}, s-maxage=${COVER_TTL_S}`);
+    headers.set('X-Content-Type-Options', 'nosniff');
+    headers.set('Content-Disposition', 'inline');
+    const response = new Response(obj.body, { status: 200, headers });
+    if (cache) {
+      const put = cache.put(cacheKey, response.clone()).catch(() => {});
+      if (ctx?.waitUntil) ctx.waitUntil(put);
+    }
+    return finish(response, 'MISS');
+  }
+  return new Response('Cover not found', {
+    status: 404,
+    headers: { 'Cache-Control': 'public, max-age=300' },
+  });
+}
 
 async function proxyCover(request, url, env, ctx) {
   const targetUrl = url.searchParams.get('url');

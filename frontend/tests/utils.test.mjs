@@ -60,3 +60,10 @@ test('splitTags: tách, bỏ trùng không phân biệt hoa thường, bỏ rỗ
   assert.deepEqual(splitTags('Hệ Thống, hệ thống ,  Vô  Sỉ,,'), ['Hệ Thống', 'Vô Sỉ'])
   assert.deepEqual(splitTags(null), [])
 })
+
+test('fmtChapterTitle chuẩn hoá tiêu đề không dấu dạng tên file và gỡ hậu tố (1/2)', async () => {
+  const { fmtChapterTitle } = await import('../src/utils/format.js')
+  assert.equal(fmtChapterTitle('0001_chuong 1 xuyen viet thanh van', 1), 'Chương 1: Xuyen viet thanh van')
+  assert.equal(fmtChapterTitle('Chương 1566: Hỏa Phượng Lượng Nguyên (1/2)', 1566), 'Chương 1566: Hỏa Phượng Lượng Nguyên')
+  assert.equal(fmtChapterTitle('', 5), 'Chương 5')
+})

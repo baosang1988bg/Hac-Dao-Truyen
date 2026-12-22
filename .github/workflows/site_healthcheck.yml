@@ -1,0 +1,31 @@
+name: Site Healthcheck (Daily)
+
+on:
+  schedule:
+    - cron: '30 0 * * *'  # 07:30 sáng giờ Việt Nam (UTC+7)
+  workflow_dispatch:
+    inputs:
+      alert_feedback:
+        description: 'Gửi email cảnh báo về lienhe@hacdaotruyen.com nếu phát hiện lỗi'
+        type: boolean
+        required: false
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  healthcheck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.11'
+      - name: Run read-only production healthcheck
+        run: |
+          if [ "${{ github.event_name }}" = "schedule" ] || [ "${{ inputs.alert_feedback }}" = "true" ]; then
+            python3 tools/site_healthcheck.py --base-url https://hacdaotruyen.com --alert-feedback
+          else
+            python3 tools/site_healthcheck.py --base-url https://hacdaotruyen.com
+          fi

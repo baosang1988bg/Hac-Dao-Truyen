@@ -215,6 +215,26 @@ export function fmtStatLabel(label) {
   return `${vi}: ${fmtNumber(num.value)}${tail}`
 }
 
+/**
+ * Chuẩn hoá tiêu đề chương hiển thị trên mục lục / trang đọc:
+ *   "0001_chuong 1 xuyen viet thanh van" → "Chương 1: Xuyen viet thanh van"
+ *   "Chương 1566: Hỏa Phượng Lượng Nguyên (1/2)" → "Chương 1566: Hỏa Phượng Lượng Nguyên"
+ */
+export function fmtChapterTitle(title, chapterNumber) {
+  const raw = str(title).replace(/\s*[(\uFF08]\s*\d+\s*\/\s*\d+\s*[)\uFF09]\s*$/, '').trim()
+  if (!raw) {
+    return chapterNumber != null ? `Chương ${chapterNumber}` : 'Chương'
+  }
+  const m = /^(?:\d{1,5}[_\-\s]+)?chuong[\s_-]+(\d+)(?:[\s:_-]+(.*))?$/i.exec(raw)
+  if (m) {
+    const num = m[1]
+    const rest = (m[2] || '').replace(/[_-]+/g, ' ').replace(/\s+/g, ' ').trim()
+    if (!rest) return `Chương ${num}`
+    return `Chương ${num}: ${rest.charAt(0).toUpperCase() + rest.slice(1)}`
+  }
+  return raw
+}
+
 function str(val) {
   return val == null ? '' : String(val)
 }

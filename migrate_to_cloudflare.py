@@ -597,13 +597,9 @@ def is_source_catalog(path: Path) -> bool:
 
 def get_title(fp: Path) -> str:
     try:
-        with open(fp, encoding='utf-8') as f:
-            for line in f:
-                line = line.strip()
-                if line.startswith('# '):
-                    return line[2:].strip()
-                if re.match(r'^chương\s', line, re.I):
-                    return line
+        text = fp.read_text(encoding='utf-8')
+        from tools.publish_qa_gate import extract_clean_chapter_title
+        return extract_clean_chapter_title(text, fallback_title=fp.stem.replace('_VI', '').replace('-', ' '))
     except Exception:
         pass
     return fp.stem.replace('_VI', '').replace('-', ' ')
@@ -713,7 +709,8 @@ def get_effective_files(trans_dir: Path) -> list:
 # ── Migration ─────────────────────────────────────────────────────────────────
 
 def migrate_novel(slug: str, dry_run=False, skip_r2=False, skip_d1=False, limit=None, resume=False,
-                   from_chapter=None, extra_files=None, batch_upload=False, bundle_size=50):
+                   from_chapter=None, extra_files=None, batch_upload=False, bundle_size=50,
+                   skip_qa_gate=False):
     if not dry_run:
         require_cloud_writes()
     novel_dir = NOVELS_DIR / slug
@@ -900,10 +897,25 @@ def migrate_novel(slug: str, dry_run=False, skip_r2=False, skip_d1=False, limit=
 
         for fp in batch:
             fname  = fp.name
-            r2key = (filename_to_r2key(slug, fname) if batch_upload else
-                     f"{slug}/content/{hashlib.sha256(fp.read_bytes()).hexdigest()}.md")
             ctitle = get_title(fp)
             num    = get_chapter_number(ctitle, fname)
+            if not skip_qa_gate:
+                try:
+                    from tools.publish_qa_gate import check_chapter_vi
+                    qa = check_chapter_vi(
+                        fp.read_text(encoding='utf-8', errors='replace'),
+                        title=ctitle,
+                        chapter_number=num,
+                        min_chars=1,
+                    )
+                    if not qa["ok"]:
+                        print(f"    🚫 [QA-GATE] Bỏ qua {fname}: {'; '.join(qa['issues'])}")
+                        skip_n += 1
+                        continue
+                except Exception as qa_err:
+                    print(f"    ⚠️ [QA-GATE] Lỗi kiểm tra {fname}: {qa_err}")
+            r2key = (filename_to_r2key(slug, fname) if batch_upload else
+                     f"{slug}/content/{hashlib.sha256(fp.read_bytes()).hexdigest()}.md")
 
             # Resume mode: skip nếu R2 đã có file này
             already_uploaded = resume and not skip_r2 and r2_exists(r2key)
@@ -1199,6 +1211,8 @@ def main():
                     help='Đẩy BẢN DỊCH PHỤ novels/<slug>/editions/<CODE>/ (edition.json + translated/*_VI.md) '
                          'qua Worker POST /api/sync/edition (cần --slug, HACDAO_SYNC_KEY, '
                          'HACDAO_ALLOW_CLOUD_WRITES=true, ngân sách HACDAO_*). Dùng kèm --dry-run để xem trước.')
+    ap.add_argument('--skip-qa-gate', action='store_true', dest='skip_qa_gate',
+                    help='Bỏ qua cổng kiểm duyệt tiếng Việt trước khi upload chương (chỉ dùng cho ngoại lệ)')
     args = ap.parse_args()
 
     if args.novels_dir:
@@ -1341,7 +1355,8 @@ def main():
         result = migrate_novel(slug, dry_run=args.dry_run, skip_r2=args.skip_r2,
                       skip_d1=args.skip_d1, limit=args.limit, resume=args.resume,
                       from_chapter=from_chapter, extra_files=extra_files,
-                      batch_upload=args.batch_upload, bundle_size=args.bundle_size)
+                      batch_upload=args.batch_upload, bundle_size=args.bundle_size,
+                      skip_qa_gate=args.skip_qa_gate)
 
         if result is False:
             failed.append(slug)
