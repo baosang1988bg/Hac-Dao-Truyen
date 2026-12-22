@@ -325,6 +325,7 @@ async function sitemapXml(url, env, ctx = null) {
     { loc: `${origin}/epub`, changefreq: 'weekly' },
     { loc: `${origin}/cho-dich`, changefreq: 'daily' },
     { loc: `${origin}/chinh-sach-bao-mat`, changefreq: 'yearly' },
+    { loc: `${origin}/ban-quyen`, changefreq: 'yearly' },
     ...Object.keys(SEO_GENRES).map(slug => ({ loc: `${origin}/the-loai/${slug}`, changefreq: 'weekly' })),
   ];
   for (const row of results || []) {
@@ -386,6 +387,7 @@ async function sitemapShardResponse(request, url, env, ctx, shardName, pageStr) 
       { loc: `${origin}/epub`, changefreq: 'weekly' },
       { loc: `${origin}/cho-dich`, changefreq: 'daily' },
       { loc: `${origin}/chinh-sach-bao-mat`, changefreq: 'yearly' },
+    { loc: `${origin}/ban-quyen`, changefreq: 'yearly' },
       ...Object.keys(SEO_GENRES).map(slug => ({ loc: `${origin}/the-loai/${slug}`, changefreq: 'weekly' })),
     ]);
   } else {
@@ -602,7 +604,15 @@ const STATIC_SEO_PAGES = {
     pageTitle: 'Chính sách bảo mật – Hắc Đạo Truyện',
     description: 'Chính sách bảo mật, quyền riêng tư và cách xử lý dữ liệu người dùng tại Hắc Đạo Truyện.',
     schemaType: 'WebPage',
-    links: [{ href: '/', label: 'Về trang chủ Hắc Đạo Truyện' }],
+    links: [{ href: '/', label: 'Về trang chủ Hắc Đạo Truyện' }, { href: '/ban-quyen', label: 'Bản quyền & Yêu cầu gỡ bỏ' }],
+  },
+  '/ban-quyen': {
+    heading: 'Bản quyền & Yêu cầu gỡ bỏ (DMCA)',
+    breadcrumb: 'Bản quyền',
+    pageTitle: 'Bản quyền & Yêu cầu gỡ bỏ (DMCA) – Hắc Đạo Truyện',
+    description: 'Chính sách tôn trọng bản quyền tác giả và quy trình tiếp nhận yêu cầu gỡ bỏ nội dung (DMCA) trong 24–48 giờ tại Hắc Đạo Truyện.',
+    schemaType: 'WebPage',
+    links: [{ href: '/', label: 'Về trang chủ Hắc Đạo Truyện' }, { href: '/chinh-sach-bao-mat', label: 'Chính sách bảo mật' }],
   },
 };
 

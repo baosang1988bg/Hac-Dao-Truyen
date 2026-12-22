@@ -60,6 +60,7 @@ test('pageTypeOf gộp URL theo loại trang (gồm cả lịch sử, tác giả
   assert.equal(pageTypeOf('/tac-gia/thien-tam-tho-dau'), 'author')
   assert.equal(pageTypeOf('/cho-dich'), 'waiting_queue')
   assert.equal(pageTypeOf('/chinh-sach-bao-mat'), 'privacy')
+  assert.equal(pageTypeOf('/ban-quyen'), 'copyright')
   assert.equal(pageTypeOf('/khac'), 'other')
 })
 

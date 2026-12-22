@@ -137,6 +137,7 @@ test('SEO: trang danh mục công khai (/cap-nhat, /epub, /cho-dich, /chinh-sach
     ['/cap-nhat', 'Mới cập nhật', 'CollectionPage'],
     ['/cho-dich', 'Truyện chờ dịch', 'CollectionPage'],
     ['/chinh-sach-bao-mat', 'Chính sách bảo mật', 'WebPage'],
+    ['/ban-quyen', 'Bản quyền &amp; Yêu cầu gỡ bỏ \\(DMCA\\)', 'WebPage'],
   ]) {
     const body = await (await mf.dispatchFetch(`http://test.invalid${path}`)).text();
     assert.match(body, new RegExp(`<title>${titlePart} – Hắc Đạo Truyện</title>`), path);

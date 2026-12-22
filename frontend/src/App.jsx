@@ -36,6 +36,7 @@ const AuthorPage = lazyWithReload(() => import('./pages/AuthorPage'))
 const WaitingQueuePage = lazyWithReload(() => import('./pages/WaitingQueuePage'))
 const NotFoundPage = lazyWithReload(() => import('./pages/NotFoundPage'))
 const PrivacyPage = lazyWithReload(() => import('./pages/PrivacyPage'))
+const CopyrightPage = lazyWithReload(() => import('./pages/CopyrightPage'))
 const AdminDashboard = lazyWithReload(() => import('./pages/admin/AdminDashboard'))
 const AdminNovels = lazyWithReload(() => import('./pages/admin/AdminNovels'))
 const AdminNovelDetail = lazyWithReload(() => import('./pages/admin/AdminNovelDetail'))
@@ -194,6 +195,7 @@ function App() {
         <Route path="/tac-gia/:author" element={lazyPage(<AuthorPage />)} />
         <Route path="/cho-dich" element={lazyPage(<WaitingQueuePage />)} />
         <Route path="/chinh-sach-bao-mat" element={lazyPage(<PrivacyPage />)} />
+        <Route path="/ban-quyen" element={lazyPage(<CopyrightPage />)} />
         <Route path="*" element={lazyPage(<NotFoundPage />)} />
       </Route>
     </Routes>

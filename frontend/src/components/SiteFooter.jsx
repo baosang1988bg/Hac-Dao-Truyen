@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom'
-import { ArrowUp, BookMarked, BookOpenCheck, Compass, FileText, History, Library, ShieldCheck, Sparkles, User, WifiOff } from 'lucide-react'
+import { ArrowUp, BookMarked, BookOpenCheck, Compass, FileText, History, Library, Scale, ShieldCheck, Sparkles, User, WifiOff } from 'lucide-react'
 import BrandLogo from './BrandLogo'
 import { prefersReducedMotion } from '../utils/motion'
 import { SEO_GENRE_SLUGS } from '../utils/genreLabels'
@@ -98,6 +98,11 @@ export default function SiteFooter() {
               <li>
                 <Link to="/chinh-sach-bao-mat" className="site-footer__navlink">
                   <ShieldCheck size={14} aria-hidden="true" /> Chính sách bảo mật
+                </Link>
+              </li>
+              <li>
+                <Link to="/ban-quyen" className="site-footer__navlink">
+                  <Scale size={14} aria-hidden="true" /> Bản quyền &amp; Gỡ bỏ (DMCA)
                 </Link>
               </li>
               <li>

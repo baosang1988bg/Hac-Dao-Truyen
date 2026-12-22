@@ -318,6 +318,7 @@ export function pageTypeOf(path = '') {
   if (p.startsWith('/tac-gia/')) return 'author'
   if (p.startsWith('/cho-dich')) return 'waiting_queue'
   if (p.startsWith('/chinh-sach-bao-mat')) return 'privacy'
+  if (p.startsWith('/ban-quyen')) return 'copyright'
   if (p.startsWith('/account')) return 'account'
   return 'other'
 }
