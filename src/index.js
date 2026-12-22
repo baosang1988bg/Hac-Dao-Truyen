@@ -326,6 +326,7 @@ async function sitemapXml(url, env, ctx = null) {
     { loc: `${origin}/cho-dich`, changefreq: 'daily' },
     { loc: `${origin}/chinh-sach-bao-mat`, changefreq: 'yearly' },
     { loc: `${origin}/ban-quyen`, changefreq: 'yearly' },
+    { loc: `${origin}/phan-hoi`, changefreq: 'yearly' },
     ...Object.keys(SEO_GENRES).map(slug => ({ loc: `${origin}/the-loai/${slug}`, changefreq: 'weekly' })),
   ];
   for (const row of results || []) {
@@ -388,6 +389,7 @@ async function sitemapShardResponse(request, url, env, ctx, shardName, pageStr) 
       { loc: `${origin}/cho-dich`, changefreq: 'daily' },
       { loc: `${origin}/chinh-sach-bao-mat`, changefreq: 'yearly' },
     { loc: `${origin}/ban-quyen`, changefreq: 'yearly' },
+    { loc: `${origin}/phan-hoi`, changefreq: 'yearly' },
       ...Object.keys(SEO_GENRES).map(slug => ({ loc: `${origin}/the-loai/${slug}`, changefreq: 'weekly' })),
     ]);
   } else {
@@ -612,13 +614,22 @@ const STATIC_SEO_PAGES = {
     pageTitle: 'Bản quyền & Yêu cầu gỡ bỏ (DMCA) – Hắc Đạo Truyện',
     description: 'Chính sách tôn trọng bản quyền tác giả và quy trình tiếp nhận yêu cầu gỡ bỏ nội dung (DMCA) trong 24–48 giờ tại Hắc Đạo Truyện.',
     schemaType: 'WebPage',
-    links: [{ href: '/', label: 'Về trang chủ Hắc Đạo Truyện' }, { href: '/chinh-sach-bao-mat', label: 'Chính sách bảo mật' }],
+    links: [{ href: '/', label: 'Về trang chủ Hắc Đạo Truyện' }, { href: '/chinh-sach-bao-mat', label: 'Chính sách bảo mật' }, { href: '/phan-hoi', label: 'Gửi phản hồi' }],
+  },
+  '/phan-hoi': {
+    heading: 'Phản hồi & Góp ý',
+    breadcrumb: 'Phản hồi',
+    pageTitle: 'Phản hồi & Góp ý – Hắc Đạo Truyện',
+    description: 'Gửi phản hồi, báo lỗi chương truyện hoặc đóng góp ý kiến cải thiện Hắc Đạo Truyện trực tiếp cho ban quản trị.',
+    schemaType: 'WebPage',
+    links: [{ href: '/', label: 'Về trang chủ Hắc Đạo Truyện' }, { href: '/ban-quyen', label: 'Bản quyền & Gỡ bỏ' }],
   },
 };
 
 // Route cá nhân/quản trị/công cụ nội bộ: chèn noindex, nofollow (0 D1 reads)
 // để tránh tình trạng Google báo "Indexed, though blocked by robots.txt".
-const NOINDEX_ROUTE_RE = /^\/(?:admin(?:\/|$)|login(?:\/|$)|account(?:\/|$)|library(?:\/|$)|lich-su(?:\/|$)|logs(?:\/|$)|novel\/[^/]+\/epub-reader(?:\/|$))/;
+// Lưu ý: KHÔNG ghi /basaadmin vào robots.txt để tránh lộ đường dẫn quản trị.
+const NOINDEX_ROUTE_RE = /^\/(?:basaadmin(?:\/|$)|admin(?:\/|$)|login(?:\/|$)|account(?:\/|$)|library(?:\/|$)|lich-su(?:\/|$)|logs(?:\/|$)|novel\/[^/]+\/epub-reader(?:\/|$))/;
 
 function buildStaticPageSsrHtml({ heading, breadcrumb, description, canonical, links = [] }) {
   const linkHtml = links.length
@@ -1447,6 +1458,11 @@ async function handleApi(request, url, env, ctx) {
   // GET /api/config — cấu hình public cho frontend (vd kênh liên hệ takedown)
   if (path === '/api/config' && method === 'GET') {
     return jsonResponse({ contact_email: env.CONTACT_EMAIL || '' });
+  }
+
+  // POST /api/feedback — gửi phản hồi/góp ý của độc giả về CONTACT_EMAIL
+  if (path === '/api/feedback' && method === 'POST') {
+    return submitFeedback(request, env);
   }
 
   // ── Proxy translate jobs → Python backend (nếu có BACKEND_URL) ──────
@@ -5313,6 +5329,145 @@ async function userLogout(request, env) {
   if (!token) return jsonResponse({ error: 'Unauthorized' }, 401);
   await env.DB.prepare(`DELETE FROM user_sessions WHERE token = ?`).bind(token).run();
   return jsonResponse({ ok: true });
+}
+
+// ── POST /api/feedback — gửi phản hồi từ độc giả qua Cloudflare Email Sending ──
+const FEEDBACK_TOPICS = {
+  bug: 'Báo lỗi truyện / chương',
+  feature: 'Góp ý tính năng',
+  copyright: 'Bản quyền / Gỡ bỏ',
+  other: 'Phản hồi khác',
+};
+const FEEDBACK_EMAIL_RE = /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/;
+const _feedbackRateMap = new Map();
+const FEEDBACK_RATE_LIMIT = 3;
+const FEEDBACK_RATE_WINDOW_MS = 10 * 60 * 1000;
+
+function allowFeedbackFromIp(ip) {
+  const now = Date.now();
+  const key = ip || 'unknown';
+  const list = (_feedbackRateMap.get(key) || []).filter(ts => now - ts < FEEDBACK_RATE_WINDOW_MS);
+  if (list.length >= FEEDBACK_RATE_LIMIT) {
+    _feedbackRateMap.set(key, list);
+    return false;
+  }
+  list.push(now);
+  _feedbackRateMap.set(key, list);
+  if (_feedbackRateMap.size > 1000) {
+    for (const [k, v] of _feedbackRateMap) {
+      if (!v.some(ts => now - ts < FEEDBACK_RATE_WINDOW_MS)) _feedbackRateMap.delete(k);
+    }
+  }
+  return true;
+}
+
+async function submitFeedback(request, env) {
+  const ip = request.headers.get('CF-Connecting-IP') || '';
+  if (!allowFeedbackFromIp(ip)) {
+    return jsonResponse(
+      { error: 'Bạn gửi phản hồi quá nhanh. Vui lòng thử lại sau ít phút.' },
+      429,
+      { 'Cache-Control': 'no-store', 'Retry-After': '600' },
+    );
+  }
+
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return jsonResponse({ error: 'Dữ liệu gửi lên không hợp lệ.' }, 400, { 'Cache-Control': 'no-store' });
+  }
+
+  // Honeypot chống bot: nếu bot điền trường ẩn `website`, trả 200 giả và không gửi mail.
+  if (typeof body?.website === 'string' && body.website.trim().length > 0) {
+    return jsonResponse({ ok: true, sent: true }, 200, { 'Cache-Control': 'no-store' });
+  }
+
+  const rawTopic = typeof body?.topic === 'string' ? body.topic.trim() : 'other';
+  const topicKey = Object.prototype.hasOwnProperty.call(FEEDBACK_TOPICS, rawTopic) ? rawTopic : 'other';
+  const topicLabel = FEEDBACK_TOPICS[topicKey];
+
+  const subject = typeof body?.subject === 'string' ? body.subject.replace(/[\r\n]+/g, ' ').trim().slice(0, 120) : '';
+  const message = typeof body?.message === 'string' ? body.message.trim() : '';
+  if (message.length < 10) {
+    return jsonResponse({ error: 'Nội dung phản hồi cần tối thiểu 10 ký tự.' }, 400, { 'Cache-Control': 'no-store' });
+  }
+  if (message.length > 2000) {
+    return jsonResponse({ error: 'Nội dung phản hồi tối đa 2.000 ký tự.' }, 400, { 'Cache-Control': 'no-store' });
+  }
+
+  const senderName = typeof body?.sender_name === 'string' ? body.sender_name.replace(/[\r\n]+/g, ' ').trim().slice(0, 80) : '';
+  const senderEmail = typeof body?.sender_email === 'string' ? body.sender_email.trim().slice(0, 120) : '';
+  if (senderEmail && !FEEDBACK_EMAIL_RE.test(senderEmail)) {
+    return jsonResponse({ error: 'Địa chỉ email liên hệ không đúng định dạng.' }, 400, { 'Cache-Control': 'no-store' });
+  }
+
+  let pageUrl = typeof body?.page_url === 'string' ? body.page_url.trim().slice(0, 300) : '';
+  if (pageUrl && !/^(?:https?:\/\/|\/)/.test(pageUrl)) pageUrl = '';
+
+  const to = (env.CONTACT_EMAIL || 'lienhe@hacdaotruyen.com').trim();
+  if (!env.FEEDBACK_EMAIL || typeof env.FEEDBACK_EMAIL.send !== 'function') {
+    return jsonResponse(
+      {
+        error: 'Hệ thống gửi email tự động chưa sẵn sàng. Bạn có thể gửi trực tiếp tới email bên dưới.',
+        fallback_email: to,
+      },
+      503,
+      { 'Cache-Control': 'no-store' },
+    );
+  }
+
+  const ua = String(request.headers.get('User-Agent') || '').slice(0, 200);
+  const sentAtVn = new Date(Date.now() + VN_OFFSET_MS).toISOString().replace('T', ' ').slice(0, 19) + ' (VN)';
+  const mailSubject = `[Phản hồi · ${topicLabel}] ${subject || 'Góp ý từ độc giả'}`.slice(0, 180);
+
+  const textLines = [
+    `Chủ đề: ${topicLabel}`,
+    subject ? `Tiêu đề: ${subject}` : null,
+    `Người gửi: ${senderName || '(Ẩn danh)'}`,
+    `Email phản hồi: ${senderEmail || '(Không cung cấp)'}`,
+    pageUrl ? `Trang liên quan: ${pageUrl}` : null,
+    `Thời gian: ${sentAtVn}`,
+    ua ? `Trình duyệt: ${ua}` : null,
+    '',
+    '--- Nội dung ---',
+    message,
+  ].filter(line => line !== null);
+
+  const htmlBody = [
+    `<p><strong>Chủ đề:</strong> ${escapeHtmlAttr(topicLabel)}</p>`,
+    subject ? `<p><strong>Tiêu đề:</strong> ${escapeHtmlAttr(subject)}</p>` : '',
+    `<p><strong>Người gửi:</strong> ${escapeHtmlAttr(senderName || '(Ẩn danh)')}</p>`,
+    `<p><strong>Email phản hồi:</strong> ${escapeHtmlAttr(senderEmail || '(Không cung cấp)')}</p>`,
+    pageUrl ? `<p><strong>Trang liên quan:</strong> ${escapeHtmlAttr(pageUrl)}</p>` : '',
+    `<p><strong>Thời gian:</strong> ${escapeHtmlAttr(sentAtVn)}</p>`,
+    '<hr />',
+    `<pre style="white-space:pre-wrap;font-family:sans-serif;line-height:1.5">${escapeHtmlAttr(message)}</pre>`,
+  ].join('');
+
+  const payload = {
+    to,
+    from: 'noreply@hacdaotruyen.com',
+    subject: mailSubject,
+    text: textLines.join('\n'),
+    html: htmlBody,
+  };
+  if (senderEmail) payload.replyTo = senderEmail;
+
+  try {
+    await env.FEEDBACK_EMAIL.send(payload);
+    return jsonResponse({ ok: true, sent: true }, 200, { 'Cache-Control': 'no-store' });
+  } catch (err) {
+    console.error('Feedback email send failed:', err?.message || err);
+    return jsonResponse(
+      {
+        error: 'Không thể gửi email lúc này. Bạn có thể gửi trực tiếp tới email bên dưới.',
+        fallback_email: to,
+      },
+      503,
+      { 'Cache-Control': 'no-store' },
+    );
+  }
 }
 
 // GET /api/admin/user-stats — thống kê người dùng đăng nhập cho Admin Dashboard.

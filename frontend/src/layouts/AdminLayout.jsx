@@ -6,6 +6,7 @@ import {
 } from 'lucide-react'
 import BrandLogo from '../components/BrandLogo'
 import { QUICK_TIMEOUT_MS, fetchWithTimeout } from '../utils/requestTimeout'
+import { ADMIN_BASE, ADMIN_LOGIN, adminPath } from '../utils/adminPaths'
 
 /**
  * Layout khu vực quản trị:
@@ -33,7 +34,7 @@ export default function AdminLayout() {
         headers: { Authorization: `Bearer ${token}` },
       }, { timeoutMs: QUICK_TIMEOUT_MS }).catch(() => {})
     }
-    navigate('/login')
+    navigate(ADMIN_LOGIN)
   }
 
   const linkCls = ({ isActive }) => `admin-sidebar__link${isActive ? ' active' : ''}`
@@ -47,29 +48,29 @@ export default function AdminLayout() {
 
       {/* Sidebar / drawer */}
       <aside className={`admin-sidebar${drawerOpen ? ' is-open' : ''}`}>
-        <Link to="/admin" className="admin-sidebar__brand">
+        <Link to={ADMIN_BASE} className="admin-sidebar__brand">
           <BrandLogo size={36} priority />
         </Link>
 
-        <NavLink to="/admin" end className={linkCls}>
+        <NavLink to={ADMIN_BASE} end className={linkCls}>
           <LayoutDashboard size={17} /> Tổng quan
         </NavLink>
-        <NavLink to="/admin/novels" className={linkCls}>
+        <NavLink to={adminPath('novels')} className={linkCls}>
           <Library size={17} /> Truyện
         </NavLink>
-        <NavLink to="/admin/requests" className={linkCls}>
+        <NavLink to={adminPath('requests')} className={linkCls}>
           <Inbox size={17} /> Yêu cầu truyện
         </NavLink>
-        <NavLink to="/admin/glossary-suggestions" className={linkCls}>
+        <NavLink to={adminPath('glossary-suggestions')} className={linkCls}>
           <Languages size={17} /> Góp ý name
         </NavLink>
-        <NavLink to="/admin/editions" className={linkCls}>
+        <NavLink to={adminPath('editions')} className={linkCls}>
           <BookCopy size={17} /> Bản dịch
         </NavLink>
-        <NavLink to="/admin/logs" className={linkCls}>
+        <NavLink to={adminPath('logs')} className={linkCls}>
           <ScrollText size={17} /> Nhật ký
         </NavLink>
-        <NavLink to="/admin/usage" className={linkCls}>
+        <NavLink to={adminPath('usage')} className={linkCls}>
           <Gauge size={17} /> Ngân sách sync
         </NavLink>
 

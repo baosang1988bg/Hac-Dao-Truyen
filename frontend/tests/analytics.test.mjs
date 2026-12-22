@@ -61,6 +61,7 @@ test('pageTypeOf gộp URL theo loại trang (gồm cả lịch sử, tác giả
   assert.equal(pageTypeOf('/cho-dich'), 'waiting_queue')
   assert.equal(pageTypeOf('/chinh-sach-bao-mat'), 'privacy')
   assert.equal(pageTypeOf('/ban-quyen'), 'copyright')
+  assert.equal(pageTypeOf('/phan-hoi'), 'feedback')
   assert.equal(pageTypeOf('/khac'), 'other')
 })
 
@@ -93,6 +94,9 @@ test('parseNovelHref nhận diện truyện / chương / EPUB', () => {
 })
 
 test('isAdminPath', () => {
+  assert.equal(isAdminPath('/basaadmin'), true)
+  assert.equal(isAdminPath('/basaadmin/login'), true)
+  assert.equal(isAdminPath('/basaadmin/novels'), true)
   assert.equal(isAdminPath('/admin/novels'), true)
   assert.equal(isAdminPath('/login'), true)
   assert.equal(isAdminPath('/novel/x'), false)

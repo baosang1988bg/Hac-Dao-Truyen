@@ -1,5 +1,6 @@
 import { Suspense, useEffect } from 'react';
-import { Routes, Route, Navigate, useLocation, useParams } from 'react-router-dom'
+import { Routes, Route, useLocation, useParams } from 'react-router-dom'
+import { ADMIN_BASE, ADMIN_LOGIN } from './utils/adminPaths'
 import GuestLayout from './layouts/GuestLayout'
 import AdminLayout from './layouts/AdminLayout'
 import RequireAdmin from './components/admin/RequireAdmin'
@@ -37,6 +38,7 @@ const WaitingQueuePage = lazyWithReload(() => import('./pages/WaitingQueuePage')
 const NotFoundPage = lazyWithReload(() => import('./pages/NotFoundPage'))
 const PrivacyPage = lazyWithReload(() => import('./pages/PrivacyPage'))
 const CopyrightPage = lazyWithReload(() => import('./pages/CopyrightPage'))
+const FeedbackPage = lazyWithReload(() => import('./pages/FeedbackPage'))
 const AdminDashboard = lazyWithReload(() => import('./pages/admin/AdminDashboard'))
 const AdminNovels = lazyWithReload(() => import('./pages/admin/AdminNovels'))
 const AdminNovelDetail = lazyWithReload(() => import('./pages/admin/AdminNovelDetail'))
@@ -159,10 +161,10 @@ function App() {
     <AnalyticsTracker />
     <AppErrorBoundary resetKey={pathname}>
     <Routes>
-      <Route path="/login" element={<LoginPage />} />
+      <Route path={ADMIN_LOGIN} element={<LoginPage />} />
 
       <Route
-        path="/admin"
+        path={ADMIN_BASE}
         element={
           <RequireAdmin>
             <AdminLayout />
@@ -179,8 +181,6 @@ function App() {
         <Route path="logs" element={<Logs />} />
       </Route>
 
-      <Route path="/logs" element={<Navigate to="/admin/logs" replace />} />
-
       <Route element={<GuestLayout />}>
         <Route path="/" element={<HomePage />} />
         <Route path="/cap-nhat" element={lazyPage(<UpdatesPage />)} />
@@ -196,6 +196,7 @@ function App() {
         <Route path="/cho-dich" element={lazyPage(<WaitingQueuePage />)} />
         <Route path="/chinh-sach-bao-mat" element={lazyPage(<PrivacyPage />)} />
         <Route path="/ban-quyen" element={lazyPage(<CopyrightPage />)} />
+        <Route path="/phan-hoi" element={lazyPage(<FeedbackPage />)} />
         <Route path="*" element={lazyPage(<NotFoundPage />)} />
       </Route>
     </Routes>

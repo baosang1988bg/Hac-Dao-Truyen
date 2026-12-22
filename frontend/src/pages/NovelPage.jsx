@@ -5,7 +5,7 @@ import { flushSync } from 'react-dom'
 import { useParams, Link } from 'react-router-dom'
 import {
   ArrowLeft, Play, BookOpen, Search, ArrowUpDown,
-  ChevronDown, ChevronUp, Shield, Heart, BookMarked, RefreshCw, Flame, Users, Sparkles,
+  ChevronDown, ChevronUp, Heart, BookMarked, RefreshCw, Flame, Users, Sparkles,
 } from 'lucide-react'
 import userApi from '../userApi'
 import NovelCover from '../components/NovelCover'
@@ -175,7 +175,6 @@ function NovelPageContent({ slug }) {
     return <NovelPageSkeleton />
   }
 
-  const isAdmin = localStorage.getItem('userRole') === 'admin'
   const lastRead = getLastReadForSlug(slug)
   const firstChapter = chapters[0]
   const epubOnly = isEpubOnly(novel)
@@ -359,18 +358,6 @@ function NovelPageContent({ slug }) {
         <div className={`novel-sticky-cta${showStickyCta ? ' is-visible' : ''}`} aria-hidden={!showStickyCta} data-track-section="novel_sticky_cta">
           <Link to={mainCta.to} className="btn btn-primary hd-press" tabIndex={showStickyCta ? undefined : -1}>
             <MainIcon size={18} aria-hidden="true" /> <span>{mainCta.label}</span>
-          </Link>
-        </div>
-      )}
-
-      {/* Link nhỏ cho admin */}
-      {isAdmin && (
-        <div style={{ marginTop: '1.5rem', textAlign: 'center' }}>
-          <Link to={`/admin/novels/${slug}`} style={{
-            display: 'inline-flex', alignItems: 'center', gap: '6px',
-            fontSize: '0.8rem', color: 'var(--text-muted)', minHeight: '44px',
-          }}>
-            <Shield size={13} /> Mở trong Quản trị
           </Link>
         </div>
       )}

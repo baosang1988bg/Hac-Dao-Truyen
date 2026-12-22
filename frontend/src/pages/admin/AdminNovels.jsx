@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { Layers, Book, AlertCircle, Search, ChevronLeft, ChevronRight } from 'lucide-react'
 import api from '../../api'
 import usePolling from '../../hooks/usePolling'
+import { adminPath } from '../../utils/adminPaths'
 import NovelCover from '../../components/NovelCover'
 import { fmtTimeAgo } from '../../utils/format'
 
@@ -124,7 +125,7 @@ export default function AdminNovels() {
         {novels.map(n => {
           const running = active[n.slug]
           return (
-            <Link key={n.slug} to={`/admin/novels/${n.slug}`} className="admin-novel-row">
+            <Link key={n.slug} to={adminPath(`novels/${n.slug}`)} className="admin-novel-row">
               <div style={{ width: '44px', flexShrink: 0 }}>
                 <NovelCover novel={n} size="sm" />
               </div>

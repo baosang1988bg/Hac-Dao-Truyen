@@ -3,6 +3,7 @@ import { useNavigate, useLocation, Link } from 'react-router-dom'
 import { Key, AlertCircle, ArrowLeft } from 'lucide-react'
 import { BrandMark } from '../components/BrandLogo'
 import api from '../api'
+import { ADMIN_BASE } from '../utils/adminPaths'
 import '../styles/library-epub.css'
 
 /**
@@ -29,7 +30,7 @@ export default function LoginPage() {
       const res = await api.post('/auth/login', { password })
       localStorage.setItem('authToken', res.data.token)
       localStorage.setItem('userRole', 'admin')
-      navigate(location.state?.from?.pathname || '/admin', { replace: true })
+      navigate(location.state?.from?.pathname || ADMIN_BASE, { replace: true })
     } catch (err) {
       setError(err.response?.data?.detail || 'Sai mật khẩu quản trị')
     } finally {

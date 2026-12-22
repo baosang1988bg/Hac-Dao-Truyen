@@ -1,5 +1,6 @@
 import { useEffect, useState, useCallback } from 'react';
 import { useParams, Link } from 'react-router-dom'
+import { adminPath } from '../../utils/adminPaths'
 import {
   ArrowLeft, BookOpen, Book, Sparkles, ShieldCheck, Zap,
   FileText, Eye, ShieldAlert, RotateCcw,
@@ -115,7 +116,7 @@ export default function AdminNovelDetail() {
     <div className="animate-fade-in">
       {/* Header */}
       <div style={{ marginBottom: '1.5rem' }}>
-        <Link to="/admin/novels" style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', color: 'var(--text-muted)', fontSize: '0.875rem', marginBottom: '0.75rem', minHeight: '32px' }}>
+        <Link to={adminPath('novels')} style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', color: 'var(--text-muted)', fontSize: '0.875rem', marginBottom: '0.75rem', minHeight: '32px' }}>
           <ArrowLeft size={15} /> Danh sách truyện
         </Link>
         <h1 className="page-title" style={{ marginBottom: '0.25rem', fontSize: '1.7rem' }}>{novel.title}</h1>

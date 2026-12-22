@@ -2,6 +2,7 @@ import PropTypes from 'prop-types'
 import { useEffect, useState } from 'react';
 import { Navigate, useLocation } from 'react-router-dom'
 import api from '../../api'
+import { ADMIN_LOGIN } from '../../utils/adminPaths'
 
 /**
  * Guard cho khu vực /admin:
@@ -25,7 +26,7 @@ export default function RequireAdmin({ children }) {
   }, [hasToken, isAdmin])
 
   if (!hasToken || !isAdmin) {
-    return <Navigate to="/login" state={{ from: location }} replace />
+    return <Navigate to={ADMIN_LOGIN} state={{ from: location }} replace />
   }
 
   if (verify === 'pending') {

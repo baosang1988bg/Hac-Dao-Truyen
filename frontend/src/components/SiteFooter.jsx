@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom'
-import { ArrowUp, BookMarked, BookOpenCheck, Compass, FileText, History, Library, Scale, ShieldCheck, Sparkles, User, WifiOff } from 'lucide-react'
+import { ArrowUp, BookMarked, BookOpenCheck, Compass, FileText, History, Library, MessageSquare, Scale, ShieldCheck, Sparkles, User, WifiOff } from 'lucide-react'
 import BrandLogo from './BrandLogo'
 import { prefersReducedMotion } from '../utils/motion'
 import { SEO_GENRE_SLUGS } from '../utils/genreLabels'
@@ -103,6 +103,11 @@ export default function SiteFooter() {
               <li>
                 <Link to="/ban-quyen" className="site-footer__navlink">
                   <Scale size={14} aria-hidden="true" /> Bản quyền &amp; Gỡ bỏ (DMCA)
+                </Link>
+              </li>
+              <li>
+                <Link to="/phan-hoi" className="site-footer__navlink">
+                  <MessageSquare size={14} aria-hidden="true" /> Phản hồi &amp; Góp ý
                 </Link>
               </li>
               <li>

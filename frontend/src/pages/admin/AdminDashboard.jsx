@@ -15,6 +15,7 @@ import {
   formatCultivationStatus,
   formatLoginMethod,
 } from '../../utils/adminUserStats'
+import { adminPath } from '../../utils/adminPaths'
 
 /**
  * Tổng quan quản trị:
@@ -161,7 +162,7 @@ export default function AdminDashboard() {
                       width: '8px', height: '8px', borderRadius: '50%',
                       background: 'var(--accent)', animation: 'pulse-dot 1.5s infinite', flexShrink: 0,
                     }} />
-                    <Link to={`/admin/novels/${slug}`} style={{ fontWeight: 700, color: 'var(--text-main)', fontSize: '0.95rem' }}>
+                    <Link to={adminPath(`novels/${slug}`)} style={{ fontWeight: 700, color: 'var(--text-main)', fontSize: '0.95rem' }}>
                       {titles[slug] || slug}
                     </Link>
                     {s.current_model && (
@@ -214,7 +215,7 @@ export default function AdminDashboard() {
           }}>
             <ScrollText size={17} style={{ color: 'var(--accent)' }} /> Phiên gần nhất
           </h2>
-          <Link to="/admin/logs" style={{ fontSize: '0.8rem', display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
+          <Link to={adminPath('logs')} style={{ fontSize: '0.8rem', display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
             Xem tất cả <ChevronRight size={13} />
           </Link>
         </div>

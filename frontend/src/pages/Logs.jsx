@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom'
 import { ArrowLeft, RefreshCw, BookOpen, Zap, Clock, AlertTriangle, TrendingUp, Cpu, ChevronDown, ChevronUp, FileText, Filter, Database } from 'lucide-react';
 import api from '../api'
+import { ADMIN_BASE } from '../utils/adminPaths'
 import { fmtDuration, fmtDate, fmtTokens } from '../utils/format'
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -94,7 +95,7 @@ export default function Logs() {
     <div className="container animate-fade-in">
       {/* Header */}
       <div style={{ marginBottom: '1.75rem' }}>
-        <Link to="/admin" style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', color: 'var(--text-muted)', fontSize: '0.875rem', marginBottom: '0.75rem' }}>
+        <Link to={ADMIN_BASE} style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', color: 'var(--text-muted)', fontSize: '0.875rem', marginBottom: '0.75rem' }}>
           <ArrowLeft size={15} /> Tổng quan
         </Link>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.75rem' }}>

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Languages, Check, X, AlertCircle, ArrowRight, RefreshCw, Flag, EyeOff, FileSearch } from 'lucide-react'
 import api from '../../api'
+import { adminPath } from '../../utils/adminPaths'
 import { fetchAdminGlossarySuggestions, reviewGlossarySuggestion } from '../../engagementApi'
 import { fmtDate } from '../../utils/format'
 import {
@@ -290,7 +291,7 @@ function NameConsistencyQaPanel() {
         <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
           <div style={{ fontSize: '0.86rem', fontWeight: 600 }}>
             Phát hiện {issues.length} mục cần rà soát
-            {parsed.novel && <> · <Link to={`/admin/novels/${parsed.novel}`}>Mở Glossary {parsed.novel}</Link></>}
+            {parsed.novel && <> · <Link to={adminPath(`novels/${parsed.novel}`)}>Mở Glossary {parsed.novel}</Link></>}
           </div>
           {issues.slice(0, 60).map((it, idx) => (
             <div key={idx} style={{ padding: '0.65rem 0.85rem', borderRadius: '8px', border: '1px solid var(--border-panel)', fontSize: '0.84rem' }}>

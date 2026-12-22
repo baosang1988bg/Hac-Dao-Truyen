@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
-import { Home, Library, Shield, LogIn, BookMarked, Search, Sparkles } from 'lucide-react'
+import { Home, Library, BookMarked, Search, Sparkles } from 'lucide-react'
 import useHideOnScroll from '../hooks/useHideOnScroll'
 import { useUnseenUpdates } from '../hooks/useUpdatesFeed'
 import BrandLogo from './BrandLogo'
@@ -9,13 +9,11 @@ import UserMenu from './UserMenu'
 /**
  * Header trang guest.
  * - Desktop: BrandLogo + nav (Trang chủ / Mới cập nhật + badge / Tủ truyện / Kho EPUB)
- *   + nút Tìm kiếm nhanh (`/`) + UserMenu + Quản trị (admin) hoặc icon đăng nhập quản trị.
+ *   + nút Tìm kiếm nhanh (`/`) + UserMenu. Khu quản trị ẩn hoàn toàn ở phía người dùng.
  * - Mobile (<769px): thanh mỏng dính đỉnh (sticky), tự ẩn khi cuộn xuống và
- *   hiện lại khi cuộn lên; có nút Tìm kiếm (+ Quản trị nếu là admin). Điều hướng
- *   chính nằm ở BottomTabBar.
+ *   hiện lại khi cuộn lên; có nút Tìm kiếm. Điều hướng chính nằm ở BottomTabBar.
  */
 export default function SiteHeader() {
-  const isAdmin = localStorage.getItem('userRole') === 'admin'
   const hidden = useHideOnScroll()
   const { hasUnseen } = useUnseenUpdates()
   const [scrolled, setScrolled] = useState(false)
@@ -87,16 +85,6 @@ export default function SiteHeader() {
           >
             <Search size={20} aria-hidden="true" />
           </button>
-          {isAdmin && (
-            <Link
-              to="/admin"
-              className="site-header__icon-btn hd-press"
-              aria-label="Quản trị"
-              style={{ color: 'var(--accent)' }}
-            >
-              <Shield size={19} aria-hidden="true" />
-            </Link>
-          )}
         </div>
 
         <div className="site-header__right">
@@ -113,23 +101,6 @@ export default function SiteHeader() {
           </button>
 
           <UserMenu />
-
-          {isAdmin ? (
-            <Link to="/admin" className="site-header__navlink site-header__admin-pill">
-              <Shield size={15} aria-hidden="true" /> Quản trị
-            </Link>
-          ) : (
-            // Khách không cần lối vào quản trị nổi bật: chỉ còn icon nhỏ, mờ —
-            // vẫn truy cập được bằng chuột/bàn phím/trình đọc màn hình.
-            <Link
-              to="/login"
-              className="site-header__navlink site-header__admin-login"
-              title="Đăng nhập quản trị"
-              aria-label="Đăng nhập quản trị"
-            >
-              <LogIn size={14} aria-hidden="true" />
-            </Link>
-          )}
         </div>
       </div>
     </header>

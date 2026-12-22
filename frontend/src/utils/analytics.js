@@ -145,7 +145,8 @@ export function sanitizeParams(params = {}) {
 // Bỏ qua traffic của chính admin khi quản trị trang (/admin/* và /login) —
 // đây là hoạt động vận hành nội bộ, không phải hành vi đọc giả thật.
 export function isAdminPath(path) {
-  return path === '/login' || String(path || '').startsWith('/admin')
+  const p = String(path || '')
+  return p === '/login' || p.startsWith('/admin') || p.startsWith('/basaadmin')
 }
 
 /**
@@ -319,6 +320,7 @@ export function pageTypeOf(path = '') {
   if (p.startsWith('/cho-dich')) return 'waiting_queue'
   if (p.startsWith('/chinh-sach-bao-mat')) return 'privacy'
   if (p.startsWith('/ban-quyen')) return 'copyright'
+  if (p.startsWith('/phan-hoi')) return 'feedback'
   if (p.startsWith('/account')) return 'account'
   return 'other'
 }

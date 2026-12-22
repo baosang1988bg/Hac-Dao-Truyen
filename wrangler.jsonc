@@ -59,6 +59,14 @@
 			"bucket_name": "hacdao-chapters"
 		}
 	],
+	// Gửi email phản hồi từ độc giả (POST /api/feedback) qua Cloudflare Email Sending.
+	// Khóa cứng destination_address để Worker không bao giờ gửi thư ra địa chỉ lạ.
+	"send_email": [
+		{
+			"name": "FEEDBACK_EMAIL",
+			"destination_address": "lienhe@hacdaotruyen.com"
+		}
+	],
 	// R06: rate limit chia sẻ THẬT giữa mọi isolate (khác _rateLimitMap trong
 	// src/index.js — chỉ là fallback per-isolate khi thiếu binding này). Giới
 	// hạn khớp đúng `maximum` từng category trong handleApi() (src/index.js).

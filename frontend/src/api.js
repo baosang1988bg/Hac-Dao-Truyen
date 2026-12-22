@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { ADMIN_LOGIN } from './utils/adminPaths.js'
 import { API_TIMEOUT_MS } from './utils/requestTimeout.js';
 
 // Dùng relative URL để hoạt động ở cả local (Vite proxy) lẫn production (Cloudflare Worker)
@@ -27,8 +28,8 @@ api.interceptors.response.use(
     if (status === 401 && !url.includes('/auth/login')) {
       localStorage.removeItem('authToken');
       localStorage.removeItem('userRole');
-      if (!window.location.pathname.includes('/login')) {
-        window.location.href = '/login';
+      if (!window.location.pathname.includes(ADMIN_LOGIN)) {
+        window.location.href = ADMIN_LOGIN;
       }
     }
     return Promise.reject(err);
