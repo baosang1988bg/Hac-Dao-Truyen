@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
-import { Home, Library, BookMarked, Search, Sparkles } from 'lucide-react'
+import { Home, Library, BookMarked, Search, Sparkles, MessageSquare } from 'lucide-react'
 import useHideOnScroll from '../hooks/useHideOnScroll'
 import { useUnseenUpdates } from '../hooks/useUpdatesFeed'
 import BrandLogo from './BrandLogo'
@@ -73,10 +73,21 @@ export default function SiteHeader() {
           <NavLink to="/epub" className={navCls}>
             <BookMarked size={16} aria-hidden="true" /> Kho EPUB
           </NavLink>
+          <NavLink to="/phan-hoi" className={navCls}>
+            <MessageSquare size={16} aria-hidden="true" /> Góp ý
+          </NavLink>
         </nav>
 
         {/* Mobile: nút hành động gọn bên phải */}
         <div className="site-header__mobile-actions">
+          <Link
+            to="/phan-hoi"
+            className="site-header__icon-btn hd-press"
+            aria-label="Phản hồi và góp ý"
+            title="Phản hồi & Góp ý"
+          >
+            <MessageSquare size={19} aria-hidden="true" />
+          </Link>
           <button
             type="button"
             className="site-header__icon-btn hd-press"

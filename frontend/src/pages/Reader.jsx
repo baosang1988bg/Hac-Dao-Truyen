@@ -1,7 +1,7 @@
 import PropTypes from 'prop-types'
 import { memo, useEffect, useMemo, useState, useCallback, useRef } from 'react';
 import { useParams, useNavigate, useSearchParams, Link } from 'react-router-dom'
-import { ArrowLeft, ArrowRight, Home, ChevronUp, Settings, Download, Volume2, Pause, Play, Square, SkipBack, SkipForward, Loader2, Check, AlertTriangle, RefreshCw, List, X } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Home, ChevronUp, Settings, Download, Volume2, Pause, Play, Square, SkipBack, SkipForward, Loader2, Check, AlertTriangle, RefreshCw, List, X, MessageSquare } from 'lucide-react'
 import ReactMarkdown from 'react-markdown'
 import userApi, { isLoggedIn, getIdentityNamespace } from '../userApi'
 import ChapterComments from '../components/ChapterComments'
@@ -1683,6 +1683,24 @@ export default function Reader() {
                 )}
               </div>
             )}
+          </div>
+        )}
+
+        {/* Lối báo lỗi / góp ý nhanh cuối chương (tự điền sẵn URL chương hiện tại) */}
+        {ready && (
+          <div style={{ display: 'flex', justifyContent: 'flex-end', margin: '0.75rem 0 0.25rem' }}>
+            <Link
+              to={`/phan-hoi?topic=bug&url=${encodeURIComponent(`/novel/${slug}/read/${chapter}`)}`}
+              style={{
+                display: 'inline-flex', alignItems: 'center', gap: '6px',
+                fontSize: '0.78rem', color: 'var(--text-muted)',
+                padding: '6px 10px', borderRadius: '99px',
+                border: '1px solid var(--border-panel)',
+                background: 'rgba(255,255,255,0.03)',
+              }}
+            >
+              <MessageSquare size={13} aria-hidden="true" /> Báo lỗi chương / Góp ý
+            </Link>
           </div>
         )}
 
