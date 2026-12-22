@@ -1014,7 +1014,7 @@ async function handleApi(request, url, env, ctx) {
   };
   if (Object.hasOwn(authMethods, path)) {
     if (method !== authMethods[path]) return jsonResponse({ error: 'Method not allowed' }, 405);
-    return proxyToBackend(request, url, env);
+    return handleAdminAuth(request, url, env, path);
   }
 
   // POST /api/admin/sync-novel — high-speed batch sync endpoint
@@ -3265,15 +3265,88 @@ async function rateNovel(env, slug, request) {
  * backend), nên khi có Authorization header thì hỏi backend qua BACKEND_URL.
  * Không có BACKEND_URL (chế độ Cloudflare thuần) → mọi request là guest.
  */
+const ADMIN_TOKEN_TTL_SEC = 7 * 24 * 3600;
+const WORKER_ADMIN_TOKEN_RE = /^adm_(\d+)_([0-9a-f]{64})$/;
+
+function workerAdminSigningKey(env) {
+  const base = (typeof env?.AUTH_SECRET === 'string' && env.AUTH_SECRET.length >= 16)
+    ? env.AUTH_SECRET
+    : (typeof env?.ADMIN_PASSWORD === 'string' ? env.ADMIN_PASSWORD : '');
+  return base ? `hacdao-admin-v1:${base}` : '';
+}
+
+async function issueWorkerAdminToken(env, nowSec = Math.floor(Date.now() / 1000)) {
+  const key = workerAdminSigningKey(env);
+  if (!key) return null;
+  const exp = nowSec + ADMIN_TOKEN_TTL_SEC;
+  const sig = await hmacSha256Hex(key, `adm:v1:${exp}`);
+  return `adm_${exp}_${sig}`;
+}
+
+async function verifyWorkerAdminToken(token, env, nowSec = Math.floor(Date.now() / 1000)) {
+  if (!token || typeof env?.ADMIN_PASSWORD !== 'string' || !env.ADMIN_PASSWORD) return false;
+  const m = WORKER_ADMIN_TOKEN_RE.exec(token);
+  if (!m) return false;
+  const exp = parseInt(m[1], 10);
+  if (!Number.isFinite(exp) || exp <= nowSec) return false;
+  const key = workerAdminSigningKey(env);
+  if (!key) return false;
+  const expected = await hmacSha256Hex(key, `adm:v1:${exp}`);
+  return timingSafeEqualStr(m[2], expected);
+}
+
+async function handleAdminAuth(request, url, env, path) {
+  const hasWorkerAdmin = typeof env?.ADMIN_PASSWORD === 'string' && env.ADMIN_PASSWORD.length > 0;
+
+  if (path === '/api/auth/login') {
+    if (!hasWorkerAdmin) return proxyToBackend(request, url, env);
+    let body;
+    try { body = await request.json(); }
+    catch { return jsonResponse({ detail: 'Dữ liệu đăng nhập không hợp lệ' }, 400, { 'Cache-Control': 'no-store' }); }
+    const password = typeof body?.password === 'string' ? body.password : '';
+    if (!password) {
+      return jsonResponse({ detail: 'Vui lòng nhập mật khẩu quản trị' }, 400, { 'Cache-Control': 'no-store' });
+    }
+    if (!timingSafeEqualStr(password, env.ADMIN_PASSWORD)) {
+      return jsonResponse({ detail: 'Sai mật khẩu quản trị' }, 401, { 'Cache-Control': 'no-store' });
+    }
+    const token = await issueWorkerAdminToken(env);
+    return jsonResponse({ status: 'success', token }, 200, { 'Cache-Control': 'no-store' });
+  }
+
+  if (path === '/api/auth/verify') {
+    const auth = request.headers.get('Authorization') || '';
+    const token = auth.startsWith('Bearer ') ? auth.slice('Bearer '.length) : '';
+    if (token && !USER_TOKEN_RE.test(token) && await verifyWorkerAdminToken(token, env)) {
+      return jsonResponse({ status: 'valid', mode: 'worker' }, 200, { 'Cache-Control': 'no-store' });
+    }
+    if (env?.BACKEND_URL && !WORKER_ADMIN_TOKEN_RE.test(token)) {
+      return proxyToBackend(request, url, env);
+    }
+    return jsonResponse({ detail: 'Phiên quản trị không hợp lệ hoặc đã hết hạn' }, 401, { 'Cache-Control': 'no-store' });
+  }
+
+  // POST /api/auth/logout
+  const auth = request.headers.get('Authorization') || '';
+  const token = auth.startsWith('Bearer ') ? auth.slice('Bearer '.length) : '';
+  if (hasWorkerAdmin && (!env?.BACKEND_URL || WORKER_ADMIN_TOKEN_RE.test(token))) {
+    return jsonResponse({ status: 'logged_out' }, 200, { 'Cache-Control': 'no-store' });
+  }
+  return proxyToBackend(request, url, env);
+}
+
 async function isAdminRequest(request, env) {
   const auth = request.headers.get('Authorization') || '';
-  if (!auth.startsWith('Bearer ') || !env.BACKEND_URL) return false;
+  if (!auth.startsWith('Bearer ')) return false;
+  const token = auth.slice('Bearer '.length);
   // Token độc giả (sinh bởi createUserSession: 'u_' + 64 ký tự hex thường)
   // KHÔNG bao giờ là admin — không forward sang backend (tránh lộ session
   // người dùng cho bên thứ ba và tốn 1 round-trip vô ích). So ĐÚNG định dạng
   // thay vì chỉ prefix 'u_': token admin secrets.token_urlsafe(32) cũng có thể
   // tình cờ bắt đầu bằng 'u_' và vẫn phải được hỏi backend.
-  if (USER_TOKEN_RE.test(auth.slice('Bearer '.length))) return false;
+  if (USER_TOKEN_RE.test(token)) return false;
+  if (await verifyWorkerAdminToken(token, env)) return true;
+  if (!env.BACKEND_URL) return false;
   try {
     const res = await fetch(`${env.BACKEND_URL}/api/auth/verify`, {
       headers: { Authorization: auth },
