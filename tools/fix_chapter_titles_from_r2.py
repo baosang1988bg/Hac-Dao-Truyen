@@ -2,18 +2,28 @@
 """
 Quét các chương có tiêu đề không dấu kiểu tên file (`0001_chuong 1 xuyen viet...`)
 qua API công khai của site, rút dòng H1 `# Chương ...` tiếng Việt có dấu từ nội
-dung chương và sinh file SQL `UPDATE chapters` + `rollback.sql` (chỉ đọc, an toàn).
+dung chương và sinh các file SQL chia lô an toàn (`batch_0001.sql`, `rollback_0001.sql`)
+kèm `refresh_chapter_counts.sql` đồng bộ lại cột `novels.chapter_count` bị lệch.
+
+Chỉ đọc production (0 ghi D1/R2); áp lên D1 thủ công từng lô bằng wrangler.
 
 Cách dùng:
-  python3 tools/fix_chapter_titles_from_r2.py --slug cuop-cai-co-duyen-the-nao-con-mang-van-lan-tra-ve --limit 50
+  # Quét 1 bộ truyện cụ thể
+  python3 tools/fix_chapter_titles_from_r2.py --slug cung-cao-lanh-nu-yeu-ton-vay-o-cung-mot-cho-ta-tot-hoang-nha --batch-size 500
+
+  # Quét tất cả truyện đọc online đang có tiêu đề không dấu
+  python3 tools/fix_chapter_titles_from_r2.py --all-online --batch-size 500 --workers 4
 """
 from __future__ import annotations
 
 import argparse
 import json
 import sys
+import time
+import urllib.error
 import urllib.parse
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -23,90 +33,224 @@ if str(ROOT) not in sys.path:
 from tools.publish_qa_gate import extract_clean_chapter_title, is_ugly_chapter_title  # noqa: E402
 
 DEFAULT_API_BASE = "https://hacdaotruyen.com"
-UA = "HacDaoTitleFixer/1.0"
+UA = "HacDaoTitleFixer/1.1 (+https://hacdaotruyen.com)"
 
 
 def sql_quote(val: str) -> str:
     return "'" + str(val).replace("'", "''") + "'"
 
 
-def fetch_json(url: str, timeout: int = 15):
-    req = urllib.request.Request(url, headers={"Accept": "application/json", "User-Agent": UA})
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
-        return json.loads(resp.read().decode("utf-8"))
+def fetch_json(url: str, timeout: int = 15, retries: int = 2):
+    last_err = None
+    for attempt in range(retries + 1):
+        req = urllib.request.Request(url, headers={"Accept": "application/json", "User-Agent": UA})
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                return json.loads(resp.read().decode("utf-8"))
+        except urllib.error.HTTPError as e:
+            last_err = e
+            if e.code == 429 and attempt < retries:
+                time.sleep(2.0 * (attempt + 1))
+                continue
+            raise
+        except Exception as e:
+            last_err = e
+            if attempt < retries:
+                time.sleep(0.5 * (attempt + 1))
+                continue
+            raise
+    raise last_err  # pragma: no cover
 
 
-def scan_novel(api_base: str, slug: str, limit: int = 100) -> list[dict]:
+def discover_online_slugs(api_base: str, limit: int = 100, get_json=fetch_json) -> list[str]:
+    """Trả về danh sách slug của các bộ truyện có chương đọc online (chapter_count > 0)."""
     base = api_base.rstrip("/")
-    chapters = fetch_json(f"{base}/api/novels/{urllib.parse.quote(slug)}/chapters")
+    data = get_json(f"{base}/api/novels?sort=chapter_count&limit={limit}")
+    items = data if isinstance(data, list) else (data.get("novels") or data.get("items") or [])
+    return [
+        str(n.get("slug") or "").strip()
+        for n in items
+        if int(n.get("chapter_count") or 0) > 0 and str(n.get("slug") or "").strip()
+    ]
+
+
+def scan_novel(
+    api_base: str,
+    slug: str,
+    limit: int = 0,
+    workers: int = 4,
+    get_json=fetch_json,
+) -> dict:
+    """
+    Quét 1 bộ truyện, trả về dict:
+      {slug, total_chapters, ugly_found, updates: [...], errors: int}
+    """
+    base = api_base.rstrip("/")
+    chapters = get_json(f"{base}/api/novels/{urllib.parse.quote(slug)}/chapters")
     if not isinstance(chapters, list):
-        return []
+        return {"slug": slug, "total_chapters": 0, "ugly_found": 0, "updates": [], "errors": 0}
+
     ugly = [c for c in chapters if is_ugly_chapter_title(c.get("title") or "")]
-    ugly = ugly[: max(1, limit)]
-    updates = []
-    for ch in ugly:
+    if limit > 0:
+        ugly = ugly[:limit]
+
+    updates: list[dict] = []
+    errors = 0
+
+    def _fetch_one(ch: dict) -> dict | None:
         num = ch.get("chapter_number")
         fname = ch.get("filename") or ""
         old_title = ch.get("title") or ""
-        try:
-            detail = fetch_json(f"{base}/api/novels/{urllib.parse.quote(slug)}/chapters/{num}")
-            content = detail.get("content") or ""
-        except Exception as exc:
-            print(f"  [WARN] Không đọc được ch.{num} ({slug}): {exc}")
-            continue
+        detail = get_json(f"{base}/api/novels/{urllib.parse.quote(slug)}/chapters/{num}")
+        content = detail.get("content") or ""
         new_title = extract_clean_chapter_title(content, fallback_title=old_title, chapter_num=num)
         if new_title and new_title != old_title:
-            updates.append({
+            return {
                 "slug": slug,
                 "filename": fname,
                 "chapter_number": num,
                 "old_title": old_title,
                 "new_title": new_title[:200],
-            })
-    return updates
+            }
+        return None
+
+    max_workers = max(1, min(workers, 8))
+    if max_workers == 1 or len(ugly) <= 1:
+        for ch in ugly:
+            try:
+                item = _fetch_one(ch)
+                if item:
+                    updates.append(item)
+            except Exception as exc:
+                errors += 1
+                print(f"  [WARN] Không đọc được ch.{ch.get('chapter_number')} ({slug}): {exc}")
+    else:
+        with ThreadPoolExecutor(max_workers=max_workers) as pool:
+            futs = {pool.submit(_fetch_one, ch): ch for ch in ugly}
+            for fut in as_completed(futs):
+                ch = futs[fut]
+                try:
+                    item = fut.result()
+                    if item:
+                        updates.append(item)
+                except Exception as exc:
+                    errors += 1
+                    print(f"  [WARN] Không đọc được ch.{ch.get('chapter_number')} ({slug}): {exc}")
+
+    updates.sort(key=lambda u: (u["chapter_number"] if u["chapter_number"] is not None else 0, u["filename"]))
+    return {
+        "slug": slug,
+        "total_chapters": len(chapters),
+        "ugly_found": len(ugly),
+        "updates": updates,
+        "errors": errors,
+    }
 
 
-def write_sql(updates: list[dict], out_dir: Path, slug: str) -> tuple[Path, Path]:
+def write_batched_sql(
+    updates: list[dict],
+    touched_slugs: list[str],
+    out_dir: Path,
+    batch_size: int = 500,
+    prefix: str = "batch",
+) -> dict:
+    """
+    Chia danh sách UPDATE thành các lô nhỏ `batch_0001.sql` + `rollback_0001.sql`,
+    và sinh thêm `refresh_chapter_counts.sql` đồng bộ `novels.chapter_count`.
+    """
     out_dir.mkdir(parents=True, exist_ok=True)
-    up_path = out_dir / f"update_titles_{slug}.sql"
-    rb_path = out_dir / f"rollback_titles_{slug}.sql"
-    up_lines = [f"-- Chuẩn hoá tiêu đề chương cho {slug} ({len(updates)} chương)"]
-    rb_lines = [f"-- Rollback tiêu đề chương cho {slug}"]
-    for u in updates:
-        up_lines.append(
-            f"UPDATE chapters SET title = {sql_quote(u['new_title'])} "
-            f"WHERE novel_slug = {sql_quote(u['slug'])} AND filename = {sql_quote(u['filename'])} "
-            f"AND title = {sql_quote(u['old_title'])};"
+    size = max(1, int(batch_size))
+    update_files: list[Path] = []
+    rollback_files: list[Path] = []
+
+    for idx in range(0, len(updates), size):
+        chunk = updates[idx : idx + size]
+        batch_no = idx // size + 1
+        up_path = out_dir / f"{prefix}_{batch_no:04d}.sql"
+        rb_path = out_dir / f"rollback_{batch_no:04d}.sql"
+        up_lines = [f"-- Chuẩn hoá tiêu đề chương lô #{batch_no} ({len(chunk)} chương)"]
+        rb_lines = [f"-- Rollback tiêu đề chương lô #{batch_no} ({len(chunk)} chương)"]
+        for u in chunk:
+            up_lines.append(
+                f"UPDATE chapters SET title = {sql_quote(u['new_title'])} "
+                f"WHERE novel_slug = {sql_quote(u['slug'])} AND filename = {sql_quote(u['filename'])} "
+                f"AND title = {sql_quote(u['old_title'])};"
+            )
+            rb_lines.append(
+                f"UPDATE chapters SET title = {sql_quote(u['old_title'])} "
+                f"WHERE novel_slug = {sql_quote(u['slug'])} AND filename = {sql_quote(u['filename'])};"
+            )
+        up_path.write_text("\n".join(up_lines) + "\n", encoding="utf-8")
+        rb_path.write_text("\n".join(rb_lines) + "\n", encoding="utf-8")
+        update_files.append(up_path)
+        rollback_files.append(rb_path)
+
+    refresh_path = out_dir / "refresh_chapter_counts.sql"
+    unique_slugs = sorted({s for s in touched_slugs if s})
+    ref_lines = [f"-- Đồng bộ lại novels.chapter_count cho {len(unique_slugs)} truyện"]
+    for s in unique_slugs:
+        ref_lines.append(
+            "UPDATE novels SET "
+            "chapter_count = (SELECT COUNT(*) FROM chapters WHERE chapters.novel_slug = novels.slug AND chapters.chapter_number > 0), "
+            "updated_at = datetime('now') "
+            f"WHERE slug = {sql_quote(s)};"
         )
-        rb_lines.append(
-            f"UPDATE chapters SET title = {sql_quote(u['old_title'])} "
-            f"WHERE novel_slug = {sql_quote(u['slug'])} AND filename = {sql_quote(u['filename'])};"
-        )
-    up_path.write_text("\n".join(up_lines) + "\n", encoding="utf-8")
-    rb_path.write_text("\n".join(rb_lines) + "\n", encoding="utf-8")
-    return up_path, rb_path
+    refresh_path.write_text("\n".join(ref_lines) + "\n", encoding="utf-8")
+
+    return {
+        "update_files": update_files,
+        "rollback_files": rollback_files,
+        "refresh_file": refresh_path,
+    }
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Sinh SQL chuẩn hoá tiêu đề chương không dấu từ H1 tiếng Việt")
-    parser.add_argument("--slug", required=True, help="Slug bộ truyện cần quét")
+    parser = argparse.ArgumentParser(description="Sinh SQL chia lô chuẩn hoá tiêu đề chương không dấu từ H1 tiếng Việt")
+    group = parser.add_mutually_exclusive_group(required=True)
+    group.add_argument("--slug", help="Slug 1 bộ truyện cần quét")
+    group.add_argument("--all-online", action="store_true", help="Tự quét tất cả truyện có chương đọc online")
     parser.add_argument("--api-base", default=DEFAULT_API_BASE)
-    parser.add_argument("--limit", type=int, default=100, help="Số chương tối đa xử lý mỗi lượt")
+    parser.add_argument("--limit", type=int, default=0, help="Giới hạn số chương mỗi bộ (0 = tất cả)")
+    parser.add_argument("--batch-size", type=int, default=500, help="Số câu UPDATE mỗi file SQL (mặc định 500)")
+    parser.add_argument("--workers", type=int, default=4, help="Số luồng tải song song (1–8, mặc định 4)")
     parser.add_argument("--out-dir", default="out/fix_titles")
     args = parser.parse_args()
 
-    updates = scan_novel(args.api_base, args.slug, limit=args.limit)
-    print(f"Tìm thấy {len(updates)} chương cần chuẩn hoá tiêu đề cho '{args.slug}'.")
-    for u in updates[:10]:
-        print(f"  • #{u['chapter_number']}: {u['old_title']!r} -> {u['new_title']!r}")
-    if len(updates) > 10:
-        print(f"  ... và {len(updates) - 10} chương khác")
+    slugs = [args.slug] if args.slug else discover_online_slugs(args.api_base)
+    all_updates: list[dict] = []
+    touched_slugs: list[str] = []
+    total_errors = 0
 
-    if updates:
-        up, rb = write_sql(updates, Path(args.out_dir), args.slug)
-        print(f"\nĐã xuất SQL: {up}\nRollback:    {rb}")
-        print(f"Áp lên D1 khi sẵn sàng:\n  npx wrangler d1 execute hacdao-db --file={up} --remote")
-    return 0
+    for slug in slugs:
+        res = scan_novel(args.api_base, slug, limit=args.limit, workers=args.workers)
+        total_errors += res["errors"]
+        if res["ugly_found"] > 0:
+            touched_slugs.append(slug)
+            all_updates.extend(res["updates"])
+            print(
+                f"  • {slug}: {len(res['updates'])}/{res['ugly_found']} chương chuẩn hoá được "
+                f"(tổng {res['total_chapters']} chương, lỗi={res['errors']})"
+            )
+
+    print(f"\nTổng kết: {len(all_updates)} chương cần sửa trên {len(touched_slugs)} bộ (ước tính ~{len(all_updates):,} D1 writes / 100.000 ngày).")
+    for u in all_updates[:8]:
+        print(f"    #{u['chapter_number']} [{u['slug']}]: {u['old_title']!r} -> {u['new_title']!r}")
+    if len(all_updates) > 8:
+        print(f"    ... và {len(all_updates) - 8} chương khác")
+
+    if all_updates or touched_slugs:
+        out = write_batched_sql(
+            all_updates,
+            touched_slugs,
+            Path(args.out_dir),
+            batch_size=args.batch_size,
+            prefix=f"update_{args.slug}" if args.slug else "batch",
+        )
+        print(f"\nĐã sinh {len(out['update_files'])} file SQL cập nhật + rollback trong {args.out_dir}/")
+        print(f"File đồng bộ chapter_count: {out['refresh_file']}")
+        if out["update_files"]:
+            print(f"Áp lô đầu tiên lên D1:\n  npx wrangler d1 execute hacdao-db --file={out['update_files'][0]} --remote")
+    return 0 if total_errors == 0 else 1
 
 
 if __name__ == "__main__":

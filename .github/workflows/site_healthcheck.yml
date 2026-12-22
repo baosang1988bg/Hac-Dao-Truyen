@@ -23,6 +23,9 @@ jobs:
         with:
           python-version: '3.11'
       - name: Run read-only production healthcheck
+        env:
+          HACDAO_CF_ANALYTICS_TOKEN: ${{ secrets.HACDAO_CF_ANALYTICS_TOKEN }}
+          HACDAO_CF_ACCOUNT_ID: ${{ vars.HACDAO_CF_ACCOUNT_ID }}
         run: |
           if [ "${{ github.event_name }}" = "schedule" ] || [ "${{ inputs.alert_feedback }}" = "true" ]; then
             python3 tools/site_healthcheck.py --base-url https://hacdaotruyen.com --alert-feedback

@@ -55,7 +55,7 @@ jobs:
           IN_LIMIT: ${{ inputs.batch_limit }}
           IN_OFFSET: ${{ inputs.batch_offset }}
           IN_WITH_EN: ${{ inputs.with_en_edition }}
-          HACDAO_ALLOW_CLOUD_WRITES: 'false'
+          HACDAO_ALLOW_CLOUD_WRITES: ${{ vars.ALLOW_CLOUD_WRITES || 'false' }}
           HACDAO_R2_WRITE_BUDGET: ${{ vars.HACDAO_R2_WRITE_BUDGET || '0' }}
           HACDAO_D1_WRITE_BUDGET: ${{ vars.HACDAO_D1_WRITE_BUDGET || '0' }}
           HACDAO_MAX_OPS_PER_RUN: ${{ vars.HACDAO_MAX_OPS_PER_RUN || '0' }}

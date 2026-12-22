@@ -92,6 +92,7 @@ def run_healthcheck(
     max_chapters: int = 3,
     get_json=http_get_json,
     check_image=http_check_image,
+    get_cf_usage=None,
 ) -> dict:
     base = base_url.rstrip("/")
     errors: list[str] = []
@@ -177,6 +178,32 @@ def run_healthcheck(
 
     if checked_chapters == 0:
         warnings.append("Không có chương mới trong /api/updates để lấy mẫu kiểm duyệt.")
+
+    # 4. Cloudflare D1 rows_read guard (tuỳ chọn khi có HACDAO_CF_ANALYTICS_TOKEN)
+    cf_usage = None
+    if callable(get_cf_usage):
+        cf_usage = get_cf_usage()
+    elif os.getenv("HACDAO_CF_ANALYTICS_TOKEN") and os.getenv("HACDAO_CF_ACCOUNT_ID"):
+        try:
+            from tools.sync_budget import real_usage_from_env
+            cf_usage = real_usage_from_env()
+        except Exception as exc:
+            warnings.append(f"Không đọc được Cloudflare Analytics: {exc}")
+
+    if isinstance(cf_usage, dict) and "d1_rows_read_day" in cf_usage:
+        reads = int(cf_usage.get("d1_rows_read_day") or 0)
+        limit = 5_000_000
+        pct = reads / limit * 100.0
+        ok_read = pct < 90.0
+        checks.append({
+            "name": "Cloudflare D1 rows_read (ngày)",
+            "ok": ok_read,
+            "detail": f"{reads:,} / {limit:,} ({pct:.1f}%)",
+        })
+        if pct >= 90.0:
+            errors.append(f"D1 rows_read chạm ngưỡng nguy hiểm {pct:.1f}% ({reads:,}/{limit:,}) — nguy cơ khoá đọc 500!")
+        elif pct >= 75.0:
+            warnings.append(f"D1 rows_read hôm nay đã đạt {pct:.1f}% ({reads:,}/{limit:,}) — tránh chạy quét D1 nặng trước 07:00 VN.")
 
     vn_now = datetime.now(timezone(timedelta(hours=7))).strftime("%Y-%m-%d %H:%M:%S VN")
     return {

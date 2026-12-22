@@ -11,6 +11,7 @@ on:
   workflow_run:
     workflows:
       - 'Auto Check & Translate Novels (2x/ngày)'
+      - 'Publish Public Domain Books (0đ — chạy tay)'
       - 'Publish Range (chạy tay)'
       - 'Translate Range (chạy tay)'
       - 'Cloud-to-Cloud Sync (Google Drive to Cloudflare R2)'

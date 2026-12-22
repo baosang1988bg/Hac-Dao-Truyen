@@ -60,3 +60,35 @@ def test_healthcheck_fails_on_broken_cover_and_chinese_chapter():
     assert report["ok"] is False
     assert any("Ảnh bìa" in e for e in report["errors"])
     assert any("tiếng Việt" in e for e in report["errors"])
+
+
+def test_healthcheck_warns_and_errors_on_high_d1_rows_read():
+    vi_chapter = (
+        "# Chương 1: Mở đầu\n\n"
+        "Trời sáng, nắng sớm chiếu rọi khắp sân viện cổ kính của Thanh Vân Tông. "
+        "Các đệ tử ngoại môn lần lượt tập trung trước quảng trường lớn để nghe trưởng lão giảng giải "
+        "về phương pháp hấp thụ linh khí thiên địa trong kỳ khảo hạch mùa thu sắp tới."
+    )
+
+    def ok_get_json(url):
+        if "/api/novels?" in url:
+            return 200, [], ""
+        if "/api/updates" in url:
+            return 200, {"items": [{"slug": "demo", "to_chapter": 1}]}, ""
+        if "/chapters/1" in url:
+            return 200, {"title": "Chương 1: Mở đầu", "content": vi_chapter}, ""
+        return 200, {}, ""
+
+    r_warn = run_healthcheck(
+        get_json=ok_get_json,
+        get_cf_usage=lambda: {"d1_rows_read_day": 4_000_000},
+    )
+    assert r_warn["ok"] is True
+    assert any("80.0%" in w for w in r_warn["warnings"])
+
+    r_err = run_healthcheck(
+        get_json=ok_get_json,
+        get_cf_usage=lambda: {"d1_rows_read_day": 4_600_000},
+    )
+    assert r_err["ok"] is False
+    assert any("92.0%" in e for e in r_err["errors"])
