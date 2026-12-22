@@ -17,15 +17,17 @@ const INTRINSIC = {
   lg: [240, 360],
 }
 
-function coverSource(url) {
-  if (!url) return ''
+function coverCandidates(url) {
+  if (!url) return []
   try {
     const host = new URL(url, 'https://placeholder.invalid').hostname
     if (PROXY_COVER_HOSTS.some(h => host === h || host.endsWith(`.${h}`))) {
-      return `/api/proxy-cover?url=${encodeURIComponent(url)}`
+      // Ưu tiên tải trực tiếp bằng trình duyệt (referrerPolicy="no-referrer") để vượt
+      // Cloudflare Managed Challenge trên host ảnh; nếu bị chặn hotlink mới rơi về proxy.
+      return [url, `/api/proxy-cover?url=${encodeURIComponent(url)}`]
     }
   } catch { /* URL hỏng → dùng nguyên văn, onError sẽ lo fallback */ }
-  return url
+  return [url]
 }
 
 /**
@@ -43,18 +45,25 @@ function coverSource(url) {
  * nơi gọi tự phủ `components/ui/Badge.jsx` trong span `.badge-overlay` lên trên.
  */
 export default function NovelCover({ novel, size = 'md', priority = false, alt = '', style, className = '' }) {
-  const coverSrc = coverSource(novel?.cover_url || '')
-  // Lưu theo src (không phải boolean) để đổi truyện là tự reset, không cần effect.
-  const [failedSrc, setFailedSrc] = useState('')
+  const rawUrl = novel?.cover_url || ''
+  const candidates = coverCandidates(rawUrl)
+  // Lưu theo rawUrl để đổi truyện là tự reset, không cần effect.
+  const [fallbackState, setFallbackState] = useState({ url: '', idx: 0 })
   const [loadedSrc, setLoadedSrc] = useState('')
+  const idx = fallbackState.url === rawUrl ? fallbackState.idx : 0
+  const coverSrc = candidates[idx] || ''
   const gradient = coverGradient(novel?.slug || '')
   const title = novelDisplayTitle(novel) || '?'
-  const showImg = Boolean(coverSrc) && failedSrc !== coverSrc
+  const showImg = Boolean(coverSrc)
   const loaded = showImg && loadedSrc === coverSrc
   const [w, h] = INTRINSIC[size] || INTRINSIC.md
   const genre = size === 'lg' ? primaryGenre(novel?.genre) : ''
   // fetchpriority viết thường: React 18 chưa biết prop camelCase `fetchPriority`.
   const priorityAttrs = { fetchpriority: priority ? 'high' : 'low' }
+
+  const handleImgError = () => {
+    setFallbackState({ url: rawUrl, idx: idx + 1 })
+  }
 
   return (
     <div className={`novel-cover novel-cover--${size}${className ? ` ${className}` : ''}`} style={style}>
@@ -83,7 +92,7 @@ export default function NovelCover({ novel, size = 'md', priority = false, alt =
           {...priorityAttrs}
           referrerPolicy="no-referrer"
           onLoad={() => setLoadedSrc(coverSrc)}
-          onError={() => setFailedSrc(coverSrc)}
+          onError={handleImgError}
         />
       )}
 

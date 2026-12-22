@@ -1582,13 +1582,21 @@ async function proxyCover(request, url, env, ctx) {
     });
   }
   try {
-    const imgRes = await fetch(targetUrl, {
-      headers: {
-        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-        'Referer': 'https://audiotruyenfull.org/',
-      },
+    // Tránh giả lập User-Agent Chrome cũ vì dễ dính Cloudflare Managed Challenge (403)
+    // trên host ảnh nguồn (vd vip.audiotruyenfull.org). Chỉ gửi kèm Referer khi gặp 403.
+    let imgRes = await fetch(targetUrl, {
+      headers: { 'Accept': 'image/avif,image/webp,image/apng,image/*,*/*;q=0.8' },
       signal: AbortSignal.timeout(UPSTREAM_COVER_TIMEOUT_MS),
     });
+    if (imgRes.status === 403) {
+      imgRes = await fetch(targetUrl, {
+        headers: {
+          'Accept': 'image/avif,image/webp,image/apng,image/*,*/*;q=0.8',
+          'Referer': 'https://audiotruyenfull.org/',
+        },
+        signal: AbortSignal.timeout(UPSTREAM_COVER_TIMEOUT_MS),
+      });
+    }
     if (!imgRes.ok || !imgRes.body) {
       return new Response('Cover fetch failed', { status: 502 });
     }
