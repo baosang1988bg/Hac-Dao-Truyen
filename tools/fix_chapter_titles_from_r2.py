@@ -153,26 +153,42 @@ def scan_novel(
     max_workers = max(1, min(workers, 8))
     total_to_scan = len(ugly)
     started_at = time.monotonic()
+    last_print_at = 0.0
     scanned = 0
-    progress_step = 20 if total_to_scan >= 50 else 5
+    is_tty = sys.stdout.isatty()
+
+    def _render_bar(pct: float, width: int = 24) -> str:
+        filled = int(round((pct / 100.0) * width))
+        return "█" * filled + "░" * max(0, width - filled)
 
     def _log_progress(item: dict | None) -> None:
-        nonlocal scanned
+        nonlocal scanned, last_print_at
         scanned += 1
-        if scanned == 1 or scanned == total_to_scan or scanned % progress_step == 0:
-            elapsed = max(0.1, time.monotonic() - started_at)
-            rate = scanned / elapsed
-            eta_s = int((total_to_scan - scanned) / rate) if rate > 0 else 0
-            eta_str = f"{eta_s // 60}m{eta_s % 60:02d}s" if eta_s >= 60 else f"{eta_s}s"
-            sample = f" — {item['new_title'][:48]}" if item else ""
-            pct = (scanned / total_to_scan) * 100.0 if total_to_scan else 100.0
-            print(
-                f"  [{scanned}/{total_to_scan} | {pct:5.1f}% | ETA {eta_str}] {slug}{sample}",
-                flush=True,
-            )
+        now = time.monotonic()
+        should_print = (
+            scanned == 1
+            or scanned == total_to_scan
+            or (now - last_print_at) >= 1.2
+        )
+        if not should_print:
+            return
+        last_print_at = now
+        elapsed = max(0.1, now - started_at)
+        rate = scanned / elapsed
+        eta_s = int((total_to_scan - scanned) / rate) if rate > 0 else 0
+        eta_str = f"{eta_s // 60}m{eta_s % 60:02d}s" if eta_s >= 60 else f"{eta_s}s"
+        sample = f" | {item['new_title'][:42]}" if item else ""
+        pct = (scanned / total_to_scan) * 100.0 if total_to_scan else 100.0
+        bar = _render_bar(pct)
+        line = f"\r  [{bar}] {pct:5.1f}% ({scanned}/{total_to_scan}) ETA {eta_str}{sample}"
+        if is_tty:
+            end = "\n" if scanned == total_to_scan else ""
+            print(f"{line:<115}", end=end, flush=True)
+        else:
+            print(line.lstrip("\r"), flush=True)
 
     if total_to_scan > 0:
-        print(f"▶ Bắt đầu quét {slug}: {total_to_scan} chương cần chuẩn hoá...", flush=True)
+        print(f"▶ Đang quét {slug}: {total_to_scan} chương cần chuẩn hoá...", flush=True)
 
     if max_workers == 1 or len(ugly) <= 1:
         for ch in ugly:
@@ -289,10 +305,12 @@ def main() -> int:
     pacer = _RatePacer(args.rpm)
     paced_get = lambda url: fetch_json(url, pacer=pacer)  # noqa: E731
 
+    print("🔍 Đang tải danh sách truyện online từ API công khai (chỉ đọc)...", flush=True)
     slugs = [args.slug] if args.slug else discover_online_slugs(args.api_base, get_json=paced_get)
-    for extra in [s.strip() for s in args.extra_slugs.split(",") if s.strip()]:
-        if extra not in slugs:
-            slugs.append(extra)
+    # Ưu tiên quét các slug truyền thêm (--extra-slugs) trước
+    extras = [s.strip() for s in args.extra_slugs.split(",") if s.strip()]
+    slugs = extras + [s for s in slugs if s not in extras]
+    print(f"📚 Tìm thấy {len(slugs)} bộ truyện cần kiểm tra (tốc độ {args.rpm:.0f} req/phút, resume={'ON' if args.resume else 'OFF'}).", flush=True)
 
     out_dir = Path(args.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
