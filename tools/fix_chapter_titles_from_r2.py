@@ -155,6 +155,8 @@ def scan_novel(
     started_at = time.monotonic()
     last_print_at = 0.0
     scanned = 0
+    consecutive_503 = 0
+    circuit_tripped = False
     is_tty = sys.stdout.isatty()
 
     def _render_bar(pct: float, width: int = 24) -> str:
@@ -190,10 +192,14 @@ def scan_novel(
     if total_to_scan > 0:
         print(f"▶ Đang quét {slug}: {total_to_scan} chương cần chuẩn hoá...", flush=True)
 
+    def _is_503(exc: Exception) -> bool:
+        return isinstance(exc, urllib.error.HTTPError) and exc.code == 503
+
     if max_workers == 1 or len(ugly) <= 1:
         for ch in ugly:
             try:
                 item = _fetch_one(ch)
+                consecutive_503 = 0
                 if item:
                     updates.append(item)
                     if on_update:
@@ -202,23 +208,46 @@ def scan_novel(
             except Exception as exc:
                 errors += 1
                 _log_progress(None)
-                print(f"  [WARN] Không đọc được ch.{ch.get('chapter_number')} ({slug}): {exc}", flush=True)
+                if _is_503(exc):
+                    consecutive_503 += 1
+                    if consecutive_503 >= 8:
+                        circuit_tripped = True
+                        print(f"\n  ⏭️ Bỏ qua phần còn lại của {slug} (8 lỗi 503 liên tiếp — chương chưa có trên R2).", flush=True)
+                        break
+                else:
+                    consecutive_503 = 0
+                print(f"\n  [WARN] Không đọc được ch.{ch.get('chapter_number')} ({slug}): {exc}", flush=True)
     else:
+        # Gửi từng đợt nhỏ 16 chương thay vì nộp cả nghìn chương 1 lúc để cầu chì 503 dừng ngay lập tức
+        chunk_sz = max(max_workers * 4, 16)
         with ThreadPoolExecutor(max_workers=max_workers) as pool:
-            futs = {pool.submit(_fetch_one, ch): ch for ch in ugly}
-            for fut in as_completed(futs):
-                ch = futs[fut]
-                try:
-                    item = fut.result()
-                    if item:
-                        updates.append(item)
-                        if on_update:
-                            on_update(item)
-                    _log_progress(item)
-                except Exception as exc:
-                    errors += 1
-                    _log_progress(None)
-                    print(f"  [WARN] Không đọc được ch.{ch.get('chapter_number')} ({slug}): {exc}", flush=True)
+            for start_idx in range(0, len(ugly), chunk_sz):
+                if circuit_tripped:
+                    break
+                batch = ugly[start_idx : start_idx + chunk_sz]
+                futs = {pool.submit(_fetch_one, ch): ch for ch in batch}
+                for fut in as_completed(futs):
+                    ch = futs[fut]
+                    try:
+                        item = fut.result()
+                        consecutive_503 = 0
+                        if item:
+                            updates.append(item)
+                            if on_update:
+                                on_update(item)
+                        _log_progress(item)
+                    except Exception as exc:
+                        errors += 1
+                        _log_progress(None)
+                        if _is_503(exc):
+                            consecutive_503 += 1
+                            if consecutive_503 >= 8 and not circuit_tripped:
+                                circuit_tripped = True
+                                print(f"\n  ⏭️ Bỏ qua phần còn lại của {slug} (8 lỗi 503 liên tiếp — chương chưa có trên R2).", flush=True)
+                        else:
+                            consecutive_503 = 0
+                        if not circuit_tripped:
+                            print(f"\n  [WARN] Không đọc được ch.{ch.get('chapter_number')} ({slug}): {exc}", flush=True)
 
     updates.sort(key=lambda u: (u["chapter_number"] if u["chapter_number"] is not None else 0, u["filename"]))
     return {
@@ -381,7 +410,8 @@ def main() -> int:
         print(f"File đồng bộ chapter_count: {out['refresh_file']}")
         if out["update_files"]:
             print(f"Áp lô đầu tiên lên D1:\n  npx wrangler d1 execute hacdao-db --file={out['update_files'][0]} --remote")
-    return 0 if total_errors == 0 else 1
+    # Chỉ coi là lỗi exit 1 nếu KHÔNG xuất được chương nào (còn các chương 503 chưa có R2 chỉ bỏ qua an toàn)
+    return 0 if (all_updates or total_errors == 0) else 1
 
 
 if __name__ == "__main__":
