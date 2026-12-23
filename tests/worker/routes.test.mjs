@@ -62,16 +62,24 @@ test('admin sync-usage returns 503 without BACKEND_URL', async () => {
   assert.equal(res.status, 503);
 });
 
-test('health reads catalog and metadata, missing novel is 404', async () => {
+test('health: admin-only (401 for guests), reads catalog and metadata, missing novel is 404', async t => {
   const worker = await loadWorker();
+  const ADMIN = 'A'.repeat(43); // đúng định dạng secrets.token_urlsafe(32)
+  t.mock.method(globalThis, 'fetch', async (req, init) => {
+    const auth = init?.headers?.Authorization ?? (typeof req !== 'string' ? req?.headers?.get?.('Authorization') : null);
+    return auth === `Bearer ${ADMIN}`
+      ? Response.json({status: 'valid'}) : Response.json({detail: 'Unauthorized'}, {status: 401});
+  });
   const env = {
+    BACKEND_URL: 'https://backend.invalid',
     DB: {prepare: () => ({bind: slug => ({first: async () => slug === 'demo' ? {total_chapters: 7} : null, all: async () => ({results:[{filename:'one'},{filename:'two'}]})})})},
     CHAPTERS: {get: async () => ({json: async () => [{filename:'two'},{filename:'three'}]})},
   };
-  const res = await worker.fetch(request('novels/demo/health'),env,{});
+  assert.equal((await worker.fetch(request('novels/demo/health'),env,{})).status,401);
+  const res = await worker.fetch(request('novels/demo/health','GET',ADMIN),env,{});
   assert.equal(res.status,200);
   assert.deepEqual(await res.json(),{summary:{total_translated:3,total_raw:7},issues:[]});
-  assert.equal((await worker.fetch(request('novels/missing/health'),env,{})).status,404);
+  assert.equal((await worker.fetch(request('novels/missing/health','GET',ADMIN),env,{})).status,404);
 });
 
 test('version endpoint returns commit metadata with no-store and X-App-Version header', async () => {

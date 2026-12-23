@@ -172,6 +172,8 @@ CREATE TABLE IF NOT EXISTS comment_reports (
 CREATE INDEX IF NOT EXISTS idx_comments_slug_chapter ON comments(slug, chapter);
 CREATE INDEX IF NOT EXISTS idx_comments_slug_parent ON comments(slug, chapter, parent_id, id DESC);
 CREATE INDEX IF NOT EXISTS idx_comment_reports_status ON comment_reports(status, id DESC);
+-- Migration 023: cooldown bình luận theo user (commentCreate).
+CREATE INDEX IF NOT EXISTS idx_comments_user_created ON comments(user_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_sessions_expires ON user_sessions(expires_at);
 
 -- HacDaoTruyen — Migration 003: Request Novel (độc giả gợi ý truyện muốn dịch)
@@ -246,6 +248,8 @@ CREATE TABLE IF NOT EXISTS novel_views_daily (
 ) WITHOUT ROWID;
 
 CREATE INDEX IF NOT EXISTS idx_novel_views_daily_day ON novel_views_daily(day, slug);
+-- Migration 023: index phủ cho BXH lượt đọc theo kỳ (getViewRankings).
+CREATE INDEX IF NOT EXISTS idx_novel_views_daily_cov ON novel_views_daily(day, slug, views);
 
 CREATE TABLE IF NOT EXISTS glossary_suggestions (
   id          INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -310,3 +314,23 @@ CREATE TABLE IF NOT EXISTS user_read_chapters (
   client_updated_at INTEGER,
   PRIMARY KEY (user_id, slug)
 ) WITHOUT ROWID;
+
+-- HacDaoTruyen — Migration 008: BXH truyện nguồn Trung (Qidian, 69shuba, Fanqie...).
+CREATE TABLE IF NOT EXISTS external_rankings (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  source        TEXT NOT NULL,
+  category      TEXT NOT NULL,
+  window        TEXT NOT NULL,
+  rank          INTEGER NOT NULL,
+  title         TEXT NOT NULL,
+  author        TEXT DEFAULT '',
+  cover_url     TEXT DEFAULT '',
+  stat_label    TEXT DEFAULT '',
+  source_url    TEXT NOT NULL,
+  snapshot_date TEXT NOT NULL,
+  updated_at    TEXT DEFAULT (datetime('now'))
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_rankings_slot
+  ON external_rankings(source, category, window, rank);
+CREATE INDEX IF NOT EXISTS idx_rankings_lookup
+  ON external_rankings(source, category, window, snapshot_date);

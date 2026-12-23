@@ -79,6 +79,8 @@
 		// Tìm kiếm/lọc thể loại MISS cache (quét toàn bảng novels) — xem allowExpensiveQuery().
 		{ "name": "SEARCH_RATE_LIMITER", "namespace_id": "1004", "simple": { "limit": 20, "period": 60 } },
 		// Tải EPUB nguyên cuốn (chống script kéo hàng loạt 28k file) — xem allowEpubRequest().
-		{ "name": "EPUB_RATE_LIMITER", "namespace_id": "1005", "simple": { "limit": 5, "period": 60 } }
+		{ "name": "EPUB_RATE_LIMITER", "namespace_id": "1005", "simple": { "limit": 5, "period": 60 } },
+		// Đọc chương (chống script cào hàng trăm chương/phút) — xem allowChapterReadRequest().
+		{ "name": "CHAPTER_RATE_LIMITER", "namespace_id": "1006", "simple": { "limit": 120, "period": 60 } }
 	]
 }

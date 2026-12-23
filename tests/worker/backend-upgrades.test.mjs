@@ -265,9 +265,11 @@ test('novel detail: title_is_slug + synopsis bỏ dòng ghi công; /synopsis cũ
   const readerToken = `u_${'ef'.repeat(32)}`;
   await db.prepare(`INSERT INTO users (id, email, password_hash) VALUES (7, 'r@test.invalid', 'x')`).run();
   await db.prepare(`INSERT INTO user_sessions (token, user_id, expires_at) VALUES (?, 7, '2999-01-01 00:00:00')`).bind(readerToken).run();
+  // 2026-12-22: token độc giả (đăng ký tự do) KHÔNG còn bypass edge cache ở GET công khai
+  // (chống đốt D1 quota) → vẫn nhận bản cache như khách.
   const fresh = await call('novels/tu-a/synopsis', { headers: { Authorization: `Bearer ${readerToken}` } });
-  assert.equal(fresh.headers.get('X-Worker-Cache'), 'BYPASS');
-  assert.equal((await fresh.json()).synopsis, 'Tác giả của bộ truyện này viết rất hay.\nNội dung thật');
+  assert.equal(fresh.headers.get('X-Worker-Cache'), 'HIT');
+  assert.equal((await fresh.json()).synopsis, 'Nội dung thật');
 });
 
 test('stats: giữ khoá cũ + translated_chapters đếm chương thật (chapter_number > 0)', async t => {
@@ -366,7 +368,7 @@ test('robots.txt + sitemap.xml', async t => {
   assert.ok(xml.indexOf('/novel/tien-b') < xml.indexOf('/novel/tu-a'));
 });
 
-test('SEO /novel/:slug: chèn title/meta/og/canonical đã escape; /read/<tên file> và truyện ẩn giữ index gốc', async t => {
+test('SEO /novel/:slug: chèn title/meta/og/canonical đã escape; /read/<tên file> noindex, truyện ẩn 404', async t => {
   const { db, raw } = await setupMf(t);
   await db.prepare(`INSERT INTO novels (slug, title, synopsis, cover_url) VALUES (?, ?, ?, ?)`)
     .bind('xss', 'Tên "<script>alert(1)</script>"', 'Epub tạo bởi audiotruyenfull\nGiới thiệu & "trích dẫn" <b>', 'https://audiotruyenfull.org/c.jpg').run();
@@ -394,11 +396,18 @@ test('SEO /novel/:slug: chèn title/meta/og/canonical đã escape; /read/<tên f
   const reader = await (await raw('/novel/xss/read/1')).text();
   assert.match(reader, /<title>Chương 1 – Tên/);
   assert.match(reader, /<link rel="canonical" href="http:\/\/test\.invalid\/novel\/xss\/read\/1" \/>/);
+  // Tham số không phải số → SPA vẫn render nhưng gắn noindex (không sinh canonical tự do).
   const readerFile = await (await raw('/novel/xss/read/0001_chuong-1_VI')).text();
-  assert.equal(readerFile, INDEX_HTML);
+  assert.match(readerFile, /<meta name="robots" content="noindex, nofollow" \/>/);
+  assert.doesNotMatch(readerFile, /Chương 1 – Tên/);
 
-  const hidden = await (await raw('/novel/an')).text();
-  assert.equal(hidden, INDEX_HTML);
+  // Truyện ẩn (takedown) → HTTP 404 + noindex, gỡ canonical (chống Soft-404).
+  const hiddenRes = await raw('/novel/an');
+  assert.equal(hiddenRes.status, 404);
+  const hidden = await hiddenRes.text();
+  assert.match(hidden, /noindex, nofollow/);
+  assert.doesNotMatch(hidden, /rel="canonical"/);
+  assert.equal((await raw('/novel/khong-ton-tai')).status, 404);
 });
 
 test('SEO: lỗi D1 → trả index.html gốc', async t => {

@@ -283,8 +283,10 @@ test('SEO: trang truyện có JSON-LD Book + Breadcrumb (escape </script>), tran
   const chBlocks = [...chapterHtml.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map(m => JSON.parse(m[1]));
   assert.equal(chBlocks.find(b => b['@type'] === 'BreadcrumbList').itemListElement.length, 3);
   assert.ok(!chBlocks.find(b => b['@type'] === 'Book'));
-  // Tham số chương không phải số → giữ index gốc (không sinh canonical tự do).
-  assert.equal(await (await mf2.dispatchFetch('http://test.invalid/novel/demo/read/abc%C3%A1')).text(), html);
+  // Tham số chương không phải số → noindex, không sinh canonical/title tự do.
+  const odd = await (await mf2.dispatchFetch('http://test.invalid/novel/demo/read/abc%C3%A1')).text();
+  assert.match(odd, /noindex, nofollow/);
+  assert.doesNotMatch(odd, /rel="canonical"/);
 });
 
 test('names: đảo glossary vi → zh, gộp trùng vi, bỏ mục hỏng, sắp cụm dài trước; PUBLIC_NAMES=off tắt', async t => {

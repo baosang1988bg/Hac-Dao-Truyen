@@ -201,7 +201,7 @@ function extractSitemapAuthors(data, minNovels = SITEMAP_MIN_AUTHOR_NOVELS) {
   for (const row of rows) {
     const raw = String(row?.[authorCol] || '').replace(/\s+/g, ' ').trim();
     if (raw.length < 2 || raw.length > 120) continue;
-    const key = raw.toLocaleLowerCase('vi');
+    const key = raw.toLowerCase();
     if (SITEMAP_JUNK_AUTHORS.has(key)) continue;
     const epoch = updatedCol >= 0 ? Number(row?.[updatedCol]) : 0;
     const cleanEpoch = Number.isFinite(epoch) && epoch > 0 ? epoch : 0;
@@ -499,7 +499,7 @@ function buildNovelSsrHtml({ novel, slug, name, description, canonical, novelUrl
     ? `${Math.round((novel.rating_sum / novel.rating_count) * 10) / 10}/5 (${novel.rating_count} đánh giá)`
     : '';
   const authorHtml = author
-    ? (SITEMAP_JUNK_AUTHORS.has(author.toLocaleLowerCase('vi'))
+    ? (SITEMAP_JUNK_AUTHORS.has(author.toLowerCase())
       ? `Tác giả: ${escapeHtmlAttr(author)}`
       : `<a href="/tac-gia/${escapeHtmlAttr(encodeURIComponent(author))}">Tác giả: ${escapeHtmlAttr(author)}</a>`)
     : '';
@@ -671,6 +671,9 @@ function injectNotFoundSeo(indexRes) {
     .on('title', { element(el) { el.setInnerContent(pageTitle); } })
     .on('meta[name="description"]', drop)
     .on('meta[name="robots"]', drop)
+    .on('meta[property^="og:"]', drop)
+    .on('meta[name^="twitter:"]', drop)
+    .on('script[type="application/ld+json"]', drop)
     .on('link[rel="canonical"]', drop)
     .on('head', { element(el) { el.append(metas, { html: true }); } })
     .transform(indexRes);
@@ -769,7 +772,10 @@ function injectAuthorSeo(indexRes, rawAuthor, origin) {
   let authorName = rawAuthor;
   try { authorName = decodeURIComponent(rawAuthor); } catch { /* giữ nguyên */ }
   authorName = String(authorName || '').replace(/\s+/g, ' ').trim().slice(0, 120);
-  if (!authorName) return indexRes;
+  if (!authorName) return injectNotFoundSeo(indexRes);
+  // Tác giả nhiễu ("Không rõ", "Unknown", "Sưu tầm"…) không bao giờ có trong
+  // sitemap → không để Google index hàng loạt trang mỏng trùng nội dung.
+  if (SITEMAP_JUNK_AUTHORS.has(authorName.toLowerCase())) return injectNotFoundSeo(indexRes);
   const canonical = `${origin}/tac-gia/${encodeURIComponent(authorName)}`;
   const heading = `Tác giả ${authorName}`;
   const pageTitle = `${heading} – Hắc Đạo Truyện`;
@@ -841,17 +847,19 @@ async function injectNovelSeo(indexRes, url, env) {
   if (!m || !env.DB) return indexRes;
   const slug = m[1];
   const chapterParam = m[2] || null;
-  if (!SLUG_RE.test(slug)) return indexRes;
+  if (!SLUG_RE.test(slug)) return injectNotFoundSeo(indexRes);
   // Chỉ URL chương dạng số mới có title/canonical riêng: tham số tự do (tên file,
-  // chuỗi rác) giữ index gốc để crawler không sinh vô hạn trang trùng canonical.
-  if (chapterParam !== null && !/^\d{1,7}$/.test(chapterParam)) return indexRes;
+  // chuỗi rác) vẫn render SPA nhưng gắn noindex để crawler không sinh vô hạn trang trùng.
+  if (chapterParam !== null && !/^\d{1,7}$/.test(chapterParam)) return injectNoindexSeo(indexRes);
+  if (chapterParam !== null && Number(chapterParam) < 1) return injectNotFoundSeo(indexRes);
   try {
     const novel = await env.DB.prepare(
       `SELECT slug, title, original_title, author, genre, status, synopsis, cover_url, published,
               rating_sum, rating_count, has_epub, total_chapters, updated_at
        FROM novels WHERE slug = ?`
     ).bind(slug).first();
-    if (!novel || !novel.published) return indexRes;
+    // Không tồn tại hoặc đã gỡ (F03 takedown/DMCA) → HTTP 404 + noindex (chống Soft-404).
+    if (!novel || !novel.published) return injectNotFoundSeo(indexRes);
     const origin = siteOrigin(url, env);
     const name = displayNovelTitle(novel);
     const novelUrl = `${origin}/novel/${slug}`;
@@ -1002,9 +1010,16 @@ async function handleApi(request, url, env, ctx) {
   // (hàng nghìn dòng), /api/stats, /api/novels/genres… quét D1 mỗi lượt. Giờ
   // GET công khai chỉ được bỏ qua cache khi token là session độc giả còn hạn
   // hoặc token admin thật; token sai → gỡ header, xử lý như khách (dùng cache).
-  if (method === 'GET' && request.headers.has('Authorization') && !isPrivateGetPath(path)
-      && !(await isTrustedAuthorization(request, env))) {
-    request = withoutAuthorization(request);
+  // 2026-12-22: token độc giả (u_…) đăng ký tự do không cần xác minh email →
+  // trước đây giữ header cho MỌI GET công khai = bypass toàn bộ edge cache,
+  // catalog 409 guard, trần OFFSET và SEARCH_RATE_LIMITER. Giờ token độc giả
+  // chỉ được giữ ở số ít route thật sự cá nhân hoá theo user; chỉ admin thật
+  // mới đọc thẳng D1 ở các GET công khai còn lại.
+  if (method === 'GET' && request.headers.has('Authorization') && !isPrivateGetPath(path)) {
+    const kind = await trustedAuthorizationKind(request, env);
+    if (!kind || (kind === 'user' && !isUserPersonalizedGetPath(path))) {
+      request = withoutAuthorization(request);
+    }
   }
 
   const authMethods = {
@@ -1249,6 +1264,13 @@ async function handleApi(request, url, env, ctx) {
   // đó (colo hiện tại) và xoá memo. Nội dung: trình duyệt 5 phút, edge 1 giờ.
   const editionChapterMatch = path.match(/^\/api\/novels\/([^/]+)\/editions\/([^/]+)\/chapters\/(.+)$/);
   if (editionChapterMatch && method === 'GET') {
+    if (!(await allowChapterReadRequest(request, env))) {
+      return jsonResponse(
+        { error: 'Quá nhiều lượt đọc chương trong thời gian ngắn, vui lòng thử lại sau.' },
+        429,
+        { 'Retry-After': '60', 'Cache-Control': 'no-store' },
+      );
+    }
     const [, edSlug, edCode, rawId] = editionChapterMatch;
     let identifier;
     try { identifier = decodeURIComponent(rawId); }
@@ -1313,8 +1335,14 @@ async function handleApi(request, url, env, ctx) {
 
 
   // GET /api/novels/:slug/health
+  // Chỉ admin (HealthPanel trong /basaadmin): quét mọi dòng chương + 1 R2 GET
+  // mỗi lượt, không cache → không để công khai (D1 quota + lộ truyện đã gỡ).
   const healthMatch = path.match(/^\/api\/novels\/([^/]+)\/health$/);
-  if (healthMatch && method === 'GET') return getHealth(env, healthMatch[1]);
+  if (healthMatch && method === 'GET') {
+    if (!(await isAdminRequest(request, env))) return jsonResponse({ error: 'Unauthorized' }, 401, { 'Cache-Control': 'no-store' });
+    if (!SLUG_RE.test(healthMatch[1])) return jsonResponse({ error: 'Novel not found' }, 404);
+    return getHealth(env, healthMatch[1]);
+  }
 
   // ── User account routes (roadmap 3.1–3.4) ───────────────────────────
   // Đặt TRƯỚC block proxy. Lưu ý: /api/user/* vốn không match proxy
@@ -1956,24 +1984,35 @@ function withoutAuthorization(request) {
 // thể biến Worker thành máy khuếch đại request sang backend.
 const ADMIN_TOKEN_SHAPE_RE = /^[A-Za-z0-9_-]{32,128}$/;
 const TRUSTED_AUTH_MEMO_MS = 60_000;
-const _trustedAuthMemo = new Map(); // header -> { ok, expiresAt }
+const _trustedAuthMemo = new Map(); // header -> { kind, expiresAt }
 
-async function isTrustedAuthorization(request, env) {
+// GET công khai nhưng response phụ thuộc người xem (trạng thái like/vote, "của tôi").
+function isUserPersonalizedGetPath(path) {
+  return /^\/api\/novels\/[^/]+\/comments$/.test(path)
+    || path === '/api/novel-requests/public'
+    || path === '/api/novel-requests/mine';
+}
+
+// 'admin' | 'user' | null
+async function trustedAuthorizationKind(request, env) {
   const auth = request.headers.get('Authorization') || '';
-  if (!auth.startsWith('Bearer ')) return false;
+  if (!auth.startsWith('Bearer ')) return null;
   const token = auth.slice('Bearer '.length);
   const now = Date.now();
   const memo = _trustedAuthMemo.get(auth);
-  if (memo && memo.expiresAt > now) return memo.ok;
-  let ok = false;
+  if (memo && memo.expiresAt > now) return memo.kind;
+  let kind = null;
   try {
     // Cùng tiêu chí với getUserFromRequest (prefix u_): tra 1 dòng theo khoá chính.
-    if (token.startsWith('u_')) ok = token.length <= 200 && Boolean(await getUserFromRequest(request, env));
-    else if (ADMIN_TOKEN_SHAPE_RE.test(token)) ok = await isAdminRequest(request, env);
-  } catch { ok = false; }
+    if (token.startsWith('u_')) {
+      if (token.length <= 200 && await getUserFromRequest(request, env)) kind = 'user';
+    } else if (ADMIN_TOKEN_SHAPE_RE.test(token) && await isAdminRequest(request, env)) {
+      kind = 'admin';
+    }
+  } catch { kind = null; }
   if (_trustedAuthMemo.size >= 1000) _trustedAuthMemo.clear();
-  _trustedAuthMemo.set(auth, { ok, expiresAt: now + TRUSTED_AUTH_MEMO_MS });
-  return ok;
+  _trustedAuthMemo.set(auth, { kind, expiresAt: now + TRUSTED_AUTH_MEMO_MS });
+  return kind;
 }
 
 function novelsCacheTtl(params) {
@@ -2526,13 +2565,21 @@ async function syncRankings(env, request) {
 
 async function getRankings(env) {
   // Filter old tail slots if a later snapshot contains fewer items.
-  const { results } = await env.DB.prepare(`
-    SELECT r.* FROM external_rankings r
-    JOIN (SELECT source, category, window, MAX(snapshot_date) AS snapshot_date
-          FROM external_rankings GROUP BY source, category, window) latest
-      USING (source, category, window, snapshot_date)
-    ORDER BY r.source, r.category, r.window, r.rank
-  `).all();
+  let results = [];
+  try {
+    ({ results } = await env.DB.prepare(`
+      SELECT r.* FROM external_rankings r
+      JOIN (SELECT source, category, window, MAX(snapshot_date) AS snapshot_date
+            FROM external_rankings GROUP BY source, category, window) latest
+        USING (source, category, window, snapshot_date)
+      ORDER BY r.source, r.category, r.window, r.rank
+    `).all());
+  } catch (err) {
+    if (isMissingTableError(err)) {
+      return jsonResponse({ groups: [] }, 200, { 'Cache-Control': 'public, max-age=300, s-maxage=300' });
+    }
+    throw err;
+  }
   const groups = new Map();
   for (const row of results) {
     const key = JSON.stringify([row.source, row.category, row.window]);
@@ -2643,9 +2690,11 @@ async function getUpdatesFeed(env) {
              MAX(c.created_at) AS last_at
       FROM chapters c
       WHERE c.created_at >= datetime('now', ?)
-      GROUP BY c.novel_slug, day
+      -- "+" chặn SQLite chọn idx_chapters_novel (quét toàn bảng chapters) khi
+      -- D1 chưa ANALYZE → luôn dùng idx_chapters_created (created_at > ?).
+      GROUP BY +c.novel_slug, day
     ) g
-    JOIN novels n ON n.slug = g.novel_slug AND n.published = 1
+    CROSS JOIN novels n ON n.slug = g.novel_slug AND n.published = 1
     ORDER BY g.last_at DESC
     LIMIT ?
   `).bind(`-${UPDATES_WINDOW_DAYS} days`, UPDATES_MAX_GROUPS).all();
@@ -2867,8 +2916,8 @@ async function getViewRankings(env, url) {
              n.views, n.rating_sum, n.rating_count, n.updated_at, t.period_views
       FROM (
         SELECT slug, SUM(views) AS period_views FROM novel_views_daily
-        WHERE day >= ? GROUP BY slug
-      ) t JOIN novels n ON n.slug = t.slug
+        WHERE day >= ? GROUP BY +slug
+      ) t CROSS JOIN novels n ON n.slug = t.slug
       WHERE n.published = 1
       ORDER BY t.period_views DESC, n.views DESC
       LIMIT ?
@@ -6159,17 +6208,7 @@ async function commentsList(env, slug, url, request = null) {
   if (!SLUG_RE.test(slug)) return jsonResponse({ error: 'Slug không hợp lệ' }, 400);
   // F03: truyện bị gỡ/không tồn tại → 404, không lộ bình luận cũ.
   if (!(await isPublishedNovel(env, slug))) return jsonResponse({ error: 'Novel not found' }, 404);
-  const chapterParam = url.searchParams.get('chapter');
-
-  let chapNum = null;
-  if (chapterParam !== null) {
-    if (/^\d+$/.test(chapterParam)) {
-      chapNum = parseInt(chapterParam, 10);
-    } else {
-      const m = chapterParam.match(/(?:Chương|第)\s*(\d+)/i) || chapterParam.match(/(\d+)/);
-      if (m) chapNum = parseInt(m[1], 10);
-    }
-  }
+  const chapNum = parseCommentChapterParam(url.searchParams.get('chapter'));
 
   const viewer = request ? await getUserFromRequest(request, env) : null;
 
@@ -6570,7 +6609,8 @@ async function novelRequestsPublic(request, env, url) {
   const sort = url.searchParams.get('sort') === 'recent' ? 'recent' : 'votes';
   const viewer = await getUserFromRequest(request, env);
   try {
-    const orderSql = sort === 'recent' ? 'id DESC' : 'COALESCE(vote_count, 1) DESC, id DESC';
+    // vote_count DEFAULT 1 (migration 022) → ORDER BY cột trần để dùng được idx_novel_requests_votes.
+    const orderSql = sort === 'recent' ? 'id DESC' : 'vote_count DESC, id DESC';
     const { results } = await env.DB.prepare(`
       SELECT id, url, COALESCE(title, '') AS title, COALESCE(source_site, '') AS source_site,
              note, status, COALESCE(vote_count, 1) AS vote_count, created_at
@@ -6789,6 +6829,34 @@ async function proxyToBackend(request, url, env) {
 }
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
+// ?chapter= của bình luận: "12", "Chương 12", "第12"… → 12; không có số → null.
+// Dùng CHUNG cho commentsList và cache key để 2 bên không bao giờ lệch nhau.
+function parseCommentChapterParam(raw) {
+  if (raw === null || raw === undefined) return null;
+  const s = String(raw);
+  if (/^\d+$/.test(s)) return parseInt(s, 10);
+  const m = s.match(/(?:Chương|第)\s*(\d+)/i) || s.match(/(\d+)/);
+  return m ? parseInt(m[1], 10) : null;
+}
+
+// Chuẩn hoá giá trị query đưa vào cache key — khớp đúng cách handler đọc tham số.
+function normalizeCacheParamValue(name, raw) {
+  const value = String(raw ?? '').trim();
+  if (name === 'chapter') {
+    const n = parseCommentChapterParam(raw);
+    return n === null ? null : String(n);
+  }
+  if (name === 'limit') {
+    // Handler: Math.min(max, Math.max(1, parseInt(..) || default)) → NaN/0 dùng default.
+    const n = parseInt(value, 10);
+    if (!Number.isFinite(n) || n === 0) return null;
+    return String(Math.min(200, Math.max(1, n)));
+  }
+  if (name === 'sort') return value === 'recent' ? 'recent' : 'votes';
+  if (name === 'period') return value.slice(0, 16);
+  return value.slice(0, 64);
+}
+
 // options.sMaxAge: TTL riêng cho edge/shared cache (mặc định = ttlSeconds).
 async function cachedJsonResponse(request, ctx, ttlSeconds, loadResponse, options = {}) {
   const withCacheHeaders = (response, status, cacheControl) => {
@@ -6835,9 +6903,13 @@ async function cachedJsonResponse(request, ctx, ttlSeconds, loadResponse, option
   } else if (Array.isArray(options.cacheParams) && options.cacheParams.length) {
     // Route khác có query ảnh hưởng response phải khai báo rõ tham số nào được
     // đưa vào cache key (vd ?chapter= của bình luận); tham số lạ vẫn bị bỏ.
+    // Giá trị cũng được chuẩn hoá (limit=20a → 20, chapter=1_x → 1) để không
+    // thể sinh vô hạn cache key mà handler vẫn trả cùng một nội dung.
     const normalized = new URLSearchParams();
     for (const name of [...options.cacheParams].sort()) {
-      if (cacheUrl.searchParams.has(name)) normalized.set(name, cacheUrl.searchParams.get(name));
+      if (!cacheUrl.searchParams.has(name)) continue;
+      const value = normalizeCacheParamValue(name, cacheUrl.searchParams.get(name));
+      if (value !== null) normalized.set(name, value);
     }
     cacheUrl.search = normalized.toString();
   } else {
