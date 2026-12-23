@@ -14,6 +14,8 @@ on:
       - 'Publish Public Domain Books (0đ — chạy tay)'
       - 'Publish Range (chạy tay)'
       - 'Translate Range (chạy tay)'
+      - 'Extract & Publish EPUB Chapters (chạy tay)'
+      - 'Translate Gutenberg Free (0đ — chạy tay)'
       - 'Cloud-to-Cloud Sync (Google Drive to Cloudflare R2)'
     types: [completed]
   schedule:
@@ -35,7 +37,11 @@ permissions:
 
 jobs:
   build:
-    if: vars.ALLOW_CLOUD_WRITES == 'true'
+    if: >-
+      vars.ALLOW_CLOUD_WRITES == 'true' &&
+      (github.event_name != 'workflow_run' ||
+        (github.event.workflow_run.conclusion == 'success' &&
+         github.event.workflow_run.head_branch == 'prod'))
     runs-on: ubuntu-latest
     steps:
       - name: Kiểm tra secret Cloudflare trước khi chạy (tránh fail & spam mail khi chưa cấu hình)

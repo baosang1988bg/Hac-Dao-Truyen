@@ -1,10 +1,130 @@
 [
   {
     "number": 1,
-    "title": "Chương 1: Chapter 1",
-    "original_title": "Chapter 1",
+    "title": "Chương 1: I. Introduction",
+    "original_title": "I. Introduction",
     "filename": "0001_EN.md",
     "url": "https://www.gutenberg.org/cache/epub/35/pg35.txt",
     "original_chapter_number": 1
+  },
+  {
+    "number": 2,
+    "title": "Chương 2: II. The Machine",
+    "original_title": "II. The Machine",
+    "filename": "0002_EN.md",
+    "url": "https://www.gutenberg.org/cache/epub/35/pg35.txt",
+    "original_chapter_number": 2
+  },
+  {
+    "number": 3,
+    "title": "Chương 3: III. The Time Traveller Returns",
+    "original_title": "III. The Time Traveller Returns",
+    "filename": "0003_EN.md",
+    "url": "https://www.gutenberg.org/cache/epub/35/pg35.txt",
+    "original_chapter_number": 3
+  },
+  {
+    "number": 4,
+    "title": "Chương 4: IV. Time Travelling",
+    "original_title": "IV. Time Travelling",
+    "filename": "0004_EN.md",
+    "url": "https://www.gutenberg.org/cache/epub/35/pg35.txt",
+    "original_chapter_number": 4
+  },
+  {
+    "number": 5,
+    "title": "Chương 5: V. In the Golden Age",
+    "original_title": "V. In the Golden Age",
+    "filename": "0005_EN.md",
+    "url": "https://www.gutenberg.org/cache/epub/35/pg35.txt",
+    "original_chapter_number": 5
+  },
+  {
+    "number": 6,
+    "title": "Chương 6: VI. The Sunset of Mankind",
+    "original_title": "VI. The Sunset of Mankind",
+    "filename": "0006_EN.md",
+    "url": "https://www.gutenberg.org/cache/epub/35/pg35.txt",
+    "original_chapter_number": 6
+  },
+  {
+    "number": 7,
+    "title": "Chương 7: VII. A Sudden Shock",
+    "original_title": "VII. A Sudden Shock",
+    "filename": "0007_EN.md",
+    "url": "https://www.gutenberg.org/cache/epub/35/pg35.txt",
+    "original_chapter_number": 7
+  },
+  {
+    "number": 8,
+    "title": "Chương 8: VIII. Explanation",
+    "original_title": "VIII. Explanation",
+    "filename": "0008_EN.md",
+    "url": "https://www.gutenberg.org/cache/epub/35/pg35.txt",
+    "original_chapter_number": 8
+  },
+  {
+    "number": 9,
+    "title": "Chương 9: IX. The Morlocks",
+    "original_title": "IX. The Morlocks",
+    "filename": "0009_EN.md",
+    "url": "https://www.gutenberg.org/cache/epub/35/pg35.txt",
+    "original_chapter_number": 9
+  },
+  {
+    "number": 10,
+    "title": "Chương 10: X. When Night Came",
+    "original_title": "X. When Night Came",
+    "filename": "0010_EN.md",
+    "url": "https://www.gutenberg.org/cache/epub/35/pg35.txt",
+    "original_chapter_number": 10
+  },
+  {
+    "number": 11,
+    "title": "Chương 11: XI. The Palace of Green Porcelain",
+    "original_title": "XI. The Palace of Green Porcelain",
+    "filename": "0011_EN.md",
+    "url": "https://www.gutenberg.org/cache/epub/35/pg35.txt",
+    "original_chapter_number": 11
+  },
+  {
+    "number": 12,
+    "title": "Chương 12: XII. In the Darkness",
+    "original_title": "XII. In the Darkness",
+    "filename": "0012_EN.md",
+    "url": "https://www.gutenberg.org/cache/epub/35/pg35.txt",
+    "original_chapter_number": 12
+  },
+  {
+    "number": 13,
+    "title": "Chương 13: XIII. The Trap of the White Sphinx",
+    "original_title": "XIII. The Trap of the White Sphinx",
+    "filename": "0013_EN.md",
+    "url": "https://www.gutenberg.org/cache/epub/35/pg35.txt",
+    "original_chapter_number": 13
+  },
+  {
+    "number": 14,
+    "title": "Chương 14: XIV. The Further Vision",
+    "original_title": "XIV. The Further Vision",
+    "filename": "0014_EN.md",
+    "url": "https://www.gutenberg.org/cache/epub/35/pg35.txt",
+    "original_chapter_number": 14
+  },
+  {
+    "number": 15,
+    "title": "Chương 15: XV. The Time Traveller’s Return",
+    "original_title": "XV. The Time Traveller’s Return",
+    "filename": "0015_EN.md",
+    "url": "https://www.gutenberg.org/cache/epub/35/pg35.txt",
+    "original_chapter_number": 15
+  },
+  {
+    "number": 16,
+    "title": "Chương 16: XVI. After the Story",
+    "original_title": "XVI. After the Story",
+    "filename": "0016_EN.md",
+    "url": "https://www.gutenberg.org/cache/epub/35/pg35.txt",
+    "original_chapter_number": 16
   }
 ]

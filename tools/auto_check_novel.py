@@ -158,36 +158,84 @@ def find_failed_chapters(trans_dir: Path) -> dict:
     return failed
 
 
+def find_failed_from_log(novel_dir: Path, catalog: list[dict], trans_dir: Path) -> dict[int, str]:
+    """Đọc failed_chapters.json để tìm các chương bị lỗi mà file .md đã không được lưu/commit.
+    Trả về {chapter_number: source_url} cho những chương CHƯA có bản dịch sạch trong translated/.
+    """
+    failed_json = novel_dir / "failed_chapters.json"
+    if not failed_json.exists():
+        return {}
+    try:
+        entries = json.loads(failed_json.read_text(encoding="utf-8"))
+    except Exception:
+        return {}
+    if not isinstance(entries, list):
+        return {}
+
+    from chapter_utils import is_failed_translation
+    from migrate_to_cloudflare import get_chapter_number, get_title
+
+    clean_nums: set[int] = set()
+    if trans_dir.exists():
+        for fp in trans_dir.glob("*.md"):
+            if not is_failed_translation(str(fp)):
+                num = get_chapter_number(get_title(fp), fp.name)
+                if num:
+                    clean_nums.add(num)
+
+    num_by_url = {item.get("url"): item.get("number") for item in catalog if item.get("url") and item.get("number")}
+    url_by_num = {item.get("number"): item.get("url") for item in catalog if item.get("url") and item.get("number")}
+    missing_failed: dict[int, str] = {}
+    for entry in entries:
+        if not isinstance(entry, dict):
+            continue
+        url = str(entry.get("url") or "").strip()
+        num = num_by_url.get(url)
+        if not num:
+            m = re.search(r"(?:第|Chương\s*)(\d+)", str(entry.get("title") or ""), re.I)
+            if m:
+                num = int(m.group(1))
+        if not num or num in clean_nums:
+            continue
+        resolved_url = url or url_by_num.get(num, "")
+        if resolved_url:
+            missing_failed[num] = resolved_url
+    return missing_failed
+
+
 def retry_failed_chapters(slug: str):
     """Dịch lại các chương lỗi của 1 truyện. Trả (đã_sửa, vẫn_lỗi) — list số chương.
 
+    - Quét cả file .md có '[Translation failed' trong translated/ VÀ các mục kẹt
+      trong failed_chapters.json (khi runner trước không lưu được file .md).
     - Bản dịch mới được pipeline lưu theo tên tiêu đề tiếng Việt; ta ghi đè nó
-      vào ĐÚNG tên file lỗi cũ để Worker upsert (theo filename) đè dòng D1 cũ,
-      không tạo chương trùng số trên site.
+      vào ĐÚNG tên file lỗi cũ (nếu có) để Worker upsert đè dòng D1 cũ.
     - `main.py translate --url` kéo last_chapter_number lùi về chương vừa dịch
       lại → khôi phục tiến độ cũ, nếu không lượt sau sẽ quét lại chương đã có.
     """
     novel_dir = NOVELS_DIR / slug
     trans_dir = novel_dir / "translated"
     novel_json_path = novel_dir / "novel.json"
-    failed = find_failed_chapters(trans_dir)
-    if not failed:
-        return [], []
-
     catalog_path = novel_dir / "catalog.json"
     catalog = json.loads(catalog_path.read_text(encoding="utf-8")) if catalog_path.exists() else []
     url_by_num = {item.get("number"): item.get("url") for item in catalog}
+
+    failed_files = find_failed_chapters(trans_dir)
+    failed_logged = find_failed_from_log(novel_dir, catalog, trans_dir)
+    all_nums = sorted(set(failed_files) | set(failed_logged))
+    if not all_nums:
+        return [], []
+
     progress = {k: json.loads(novel_json_path.read_text(encoding="utf-8")).get(k)
                 for k in ("last_translated_url", "last_chapter_number")}
 
-    print(f"🔁 [{slug}] Dịch lại {len(failed)} chương lỗi: {sorted(failed)}")
+    print(f"🔁 [{slug}] Dịch lại {len(all_nums)} chương lỗi: {all_nums}")
     fixed, still_failed = [], []
     queue = _load_republish_queue(slug)
-    for num, old_fp in sorted(failed.items()):
-        # Bản lỗi đã lên site qua Worker API → r2_key = sha256(nội dung). Worker
-        # chỉ cho thay nội dung khi gửi kèm đúng key cũ (expected_r2_key).
-        old_key = f"{slug}/content/{hashlib.sha256(old_fp.read_bytes()).hexdigest()}.md"
-        url = url_by_num.get(num)
+    for num in all_nums:
+        old_fp = failed_files.get(num)
+        old_key = f"{slug}/content/{hashlib.sha256(old_fp.read_bytes()).hexdigest()}.md" if old_fp and old_fp.exists() else ""
+        url = url_by_num.get(num) or failed_logged.get(num)
         if not url:
             print(f"⚠️ [{slug}] Chương {num} không có URL trong catalog.json, bỏ qua.")
             still_failed.append(num)
@@ -196,13 +244,22 @@ def retry_failed_chapters(slug: str):
             [sys.executable, "-u", "main.py", "translate", "--novel", slug, "--url", url, "--chapters", "1"],
             cwd=BASE_DIR, check=False,
         )
-        for fp in trans_dir.glob(f"Chương {num} *_VI.md"):
-            if fp != old_fp and "[Translation failed" not in fp.read_text(encoding="utf-8")[:400]:
-                os.replace(fp, old_fp)
+        matched_clean = None
+        for fp in sorted(trans_dir.glob(f"Chương {num} *_VI.md")):
+            if "[Translation failed" not in fp.read_text(encoding="utf-8")[:400]:
+                matched_clean = fp
                 break
-        if old_fp.exists() and "[Translation failed" not in old_fp.read_text(encoding="utf-8")[:400]:
+        if old_fp is not None:
+            if matched_clean and matched_clean != old_fp:
+                os.replace(matched_clean, old_fp)
+            if old_fp.exists() and "[Translation failed" not in old_fp.read_text(encoding="utf-8")[:400]:
+                fixed.append(num)
+                queue[str(num)] = old_key
+            else:
+                still_failed.append(num)
+        elif matched_clean is not None:
             fixed.append(num)
-            queue[str(num)] = old_key
+            queue[str(num)] = ""
         else:
             still_failed.append(num)
     _save_republish_queue(slug, queue)
@@ -623,6 +680,18 @@ def check_and_translate_novel(slug: str) -> bool:
         json.dump(novel_meta, f, ensure_ascii=False, indent=2)
 
     _append_announcement(slug, novel_meta.get("title", slug), pending[-1]["number"])
+    try:
+        from tools.chapter_notifier import notify_new_chapters
+        notif = notify_new_chapters(
+            slug,
+            novel_meta.get("title", slug),
+            pending[0]["number"],
+            pending[-1]["number"],
+        )
+        if notif:
+            print(f"📣 [{novel_display_title}] Đã gửi thông báo chương mới: {notif}")
+    except Exception as e:
+        print(f"⚠️ [{novel_display_title}] Không gửi được thông báo chương mới: {e}")
 
     print(f"\n{'='*75}")
     print(f"📊 BÁO CÁO TIẾN TRÌNH CẬP NHẬT & DEPLOY — {novel_meta.get('title', slug)}")

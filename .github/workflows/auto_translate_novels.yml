@@ -23,6 +23,7 @@ jobs:
   check_and_translate:
     if: vars.ALLOW_CLOUD_WRITES == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 180
     permissions:
       contents: write
     steps:
@@ -66,12 +67,29 @@ jobs:
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
         run: |
           python tools/auto_check_novel.py
 
       - name: Commit và push kết quả
         if: always()
         run: |
+          # .gitignore bỏ qua novels/**/translated/ (chỉ whitelist 1 truyện) → cần git add -f
+          # cho mọi truyện auto_check.enabled để không mất file .md sau khi runner tắt.
+          python - <<'PY'
+          import json, pathlib, subprocess
+          for nj in sorted(pathlib.Path("novels").glob("*/novel.json")):
+              try:
+                  data = json.loads(nj.read_text(encoding="utf-8"))
+              except Exception:
+                  continue
+              if (data.get("auto_check") or {}).get("enabled"):
+                  tdir = nj.parent / "translated"
+                  if tdir.is_dir():
+                      subprocess.run(["git", "add", "-f", "--", str(tdir)], check=False)
+          PY
           bash tools/commit_sync_state.sh "auto(translate): cập nhật chương mới" novels/ frontend/src/content/announcements.json
 
       - name: Lưu ngân sách kể cả khi tác vụ thất bại

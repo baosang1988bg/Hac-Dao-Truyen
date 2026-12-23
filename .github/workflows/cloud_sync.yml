@@ -72,6 +72,10 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+      - name: Dọn file credentials tạm
+        if: always()
+        run: rm -f tools/credentials.json tools/token.json
+
       - name: Commit và push checkpoint
         if: always() && inputs.confirm_cloud_writes == true
         run: |

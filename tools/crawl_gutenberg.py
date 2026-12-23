@@ -27,14 +27,20 @@ START_RE = re.compile(r'^\*{3}\s*START OF (?:THIS|THE) PROJECT GUTENBERG EBOOK[^
 END_RE = re.compile(r'^\*{3}\s*END OF (?:THIS|THE) PROJECT GUTENBERG EBOOK[^\n]*\*{3}\s*$', re.I | re.M)
 
 # Nhận diện tiêu đề chương phổ biến trong sách Gutenberg:
-# - CHAPTER I / Chapter 1. / ADVENTURE I / PART II / BOOK I / STORY 1 (có thể có phụ đề dòng kế)
+# - CHAPTER I / Chapter 1. / ADVENTURE I / PART II / BOOK I / STORY 1 (có thể có phụ đề 1–4 dòng kế)
 # - I. A SCANDAL IN BOHEMIA / I. The Arrest of Arsène Lupin (dùng [ \t]+, tuyệt đối không khớp xuyên dòng)
+# - Số La Mã đứng riêng 1 dòng (vd The Time Machine: I. / II. / III. / EPILOGUE)
 CHAPTER_HEADING_RE = re.compile(
     r'^[ \t]*(?:'
     r'(?:CHAPTER|ADVENTURE|PART|BOOK|STORY)[ \t]+(?:[IVXLCDM]+|\d+)\.?(?:[ \t]+[^\n]{1,90})?'
     r'|[IVXLCDM]{1,6}\.[ \t]+[A-Z][^\n]{2,90}'
-    r')[ \t]*$',
+    r')[:.]?[ \t]*$',
     re.M | re.I,
+)
+
+ROMAN_ONLY_HEADING_RE = re.compile(
+    r'^[ \t]*(?:[IVXLCDM]{1,6}\.?|EPILOGUE|PROLOGUE)[ \t]*$',
+    re.M,
 )
 
 # Fallback cho tuyển tập truyện ngắn không đánh số (vd: Grimms' Fairy Tales — THE GOLDEN BIRD)
@@ -69,29 +75,35 @@ def strip_gutenberg_boilerplate(text: str) -> str:
 
 
 def _is_isolated_heading(body: str, match: re.Match) -> bool:
-    """Kiểm tra tiêu đề chương nằm tách biệt khỏi đoạn văn xuôi (trước là đầu file hoặc dòng trống)."""
+    """Kiểm tra tiêu đề chương nằm tách biệt khỏi đoạn văn xuôi (trước là đầu file hoặc dòng trống).
+    Cho phép tối đa 4 dòng phụ đề ngắn (≤ 90 ký tự, ví dụ tiêu đề dài ngắt dòng 72 cột của Gutenberg)
+    trước khi tới dòng trống ngăn cách thân chương.
+    """
     start = match.start()
     before = body[:start]
     if before.strip() and not re.search(r'\n[ \t]*\n[ \t]*$', before):
         return False
 
-    # Sau tiêu đề phải là dòng trống, hoặc tối đa 1 dòng phụ đề ngắn rồi đến dòng trống
     after = body[match.end():]
     if not after.strip():
         return False
-    m_next = re.match(r'^[ \t]*\n(?:[ \t]*\n|([^\n]{1,90})\n[ \t]*\n)', after)
+    m_next = re.match(r'^[ \t]*\n(?:[ \t]*\n|(?:[^\n]{1,95}\n){1,4}[ \t]*\n)', after)
     return bool(m_next)
 
 
 def _extract_heading_and_body_start(body: str, match: re.Match) -> tuple[str, int]:
-    """Lấy tiêu đề chương, gộp phụ đề ở dòng kế nếu có (vd: 'Chapter 1.\\nMr. Sherlock Holmes')."""
+    """Lấy tiêu đề chương, gộp phụ đề 1–4 dòng kế nếu có (vd: 'CHAPTER XV.\\nCONCERNING...\\nPRAISED OR BLAMED')."""
     heading = re.sub(r'\s+', ' ', match.group(0)).strip()
     body_start = match.end()
 
-    # Nếu dòng tiêu đề chỉ là 'Chapter 1.' / 'CHAPTER I' và dòng kế là phụ đề ngắn trước dòng trống
-    if re.fullmatch(r'(?:CHAPTER|ADVENTURE|PART|BOOK|STORY)\s+(?:[IVXLCDM]+|\d+)\.?', heading, re.I):
+    # Nếu dòng tiêu đề là 'Chapter 1.' / 'CHAPTER I' / số La Mã đứng riêng và 1–4 dòng kế là phụ đề trước dòng trống
+    if re.fullmatch(
+        r'(?:(?:CHAPTER|ADVENTURE|PART|BOOK|STORY)\s+(?:[IVXLCDM]+|\d+)|[IVXLCDM]{1,6})\.?[:.]?',
+        heading,
+        re.I,
+    ):
         after = body[match.end():]
-        m_sub = re.match(r'^[ \t]*\n[ \t]*([^\n]{2,90})[ \t]*(?=\n[ \t]*\n)', after)
+        m_sub = re.match(r'^[ \t]*\n((?:[ \t]*[^\n]{2,95}[ \t]*\n){1,4})(?=[ \t]*\n)', after)
         if m_sub:
             sub = re.sub(r'\s+', ' ', m_sub.group(1)).strip()
             heading = f'{heading} {sub}'
@@ -107,18 +119,41 @@ def _filter_real_matches(body: str, matches: list[re.Match], min_gap: int = 350)
         raw_head = re.sub(r'\s+', ' ', m.group(0)).strip()
         if raw_head.rstrip(':').upper() in NON_CHAPTER_TITLES:
             continue
-        # Loại trừ câu văn thường kết thúc bằng dấu chấm hỏi/chấm than/dấu phẩy nếu là dòng La Mã
-        if re.match(r'^[IVXLCDM]{1,6}\.', raw_head) and not _is_isolated_heading(body, m):
-            continue
         if not _is_isolated_heading(body, m):
             continue
         candidates.append(m)
 
-    real_starts = []
+    # Phát hiện cụm Mục lục (TOC) ở đầu sách: nhiều heading xếp san sát (gap < min_gap).
+    # Lưu ý: mục CUỐI của cụm TOC thường cách phần thân > min_gap — trước đây nó bị
+    # nhận nhầm làm Chương 1 (vd PART VI ở Crime and Punishment)! Do đó nếu có một cụm
+    # >= 3 heading sát nhau ở đầu sách, ta bỏ cả mục cuối của cụm TOC đó khi tiêu đề
+    # đầu tiên sau nó xuất hiện lại ở thân sách.
+    def _head_key(match: re.Match) -> str:
+        return re.sub(r'\s+', ' ', match.group(0)).strip().rstrip('.:').upper()
+
+    last_index_by_key: dict[str, int] = {}
+    for idx, m in enumerate(candidates):
+        last_index_by_key[_head_key(m)] = idx
+
+    real_starts: list[re.Match] = []
+    in_toc_cluster = False
+    toc_cluster_len = 0
     for i, m in enumerate(candidates):
         next_pos = candidates[i + 1].start() if i + 1 < len(candidates) else len(body)
-        if next_pos - m.end() >= min_gap:
-            real_starts.append(m)
+        gap = next_pos - m.end()
+        if gap < min_gap:
+            in_toc_cluster = True
+            toc_cluster_len += 1
+            continue
+        is_duplicate_of_later = last_index_by_key.get(_head_key(m), i) > i
+        if in_toc_cluster and toc_cluster_len >= 2 and m.start() < len(body) * 0.15 and is_duplicate_of_later:
+            # Dòng kết thúc của cụm Mục lục đầu sách (xuất hiện lại ở thân sách) → bỏ qua
+            in_toc_cluster = False
+            toc_cluster_len = 0
+            continue
+        in_toc_cluster = False
+        toc_cluster_len = 0
+        real_starts.append(m)
     return real_starts
 
 
@@ -133,7 +168,14 @@ def split_gutenberg_chapters(body: str) -> list[dict[str, str]]:
     ]
     real_starts = _filter_real_matches(body, primary_matches, min_gap=350)
 
-    # Fallback cho tuyển tập truyện ngắn có tiêu đề IN HOA (vd: Grimms' Fairy Tales)
+    # Fallback 1: Số La Mã đứng riêng dòng (vd The Time Machine: I. / II. / III. ... EPILOGUE)
+    if len(real_starts) < 2:
+        roman_matches = list(ROMAN_ONLY_HEADING_RE.finditer(body))
+        roman_starts = _filter_real_matches(body, roman_matches, min_gap=500)
+        if len(roman_starts) >= 3:
+            real_starts = roman_starts
+
+    # Fallback 2: Tuyển tập truyện ngắn có tiêu đề IN HOA (vd: Grimms' Fairy Tales)
     if len(real_starts) < 2:
         allcaps_matches = [
             m for m in ALLCAPS_HEADING_RE.finditer(body)
@@ -204,6 +246,9 @@ def crawl_gutenberg_work(
     novel_dir = out_root / slug
     raw_dir = novel_dir / 'raw_en'
     raw_dir.mkdir(parents=True, exist_ok=True)
+    # Xoá các file *_EN.md cũ khi tách lại chương để tránh sót file thừa từ lần crawl trước
+    for old_fp in raw_dir.glob('*_EN.md'):
+        old_fp.unlink(missing_ok=True)
 
     catalog_entries = []
     for idx, ch in enumerate(chapters, 1):
@@ -219,23 +264,32 @@ def crawl_gutenberg_work(
             'original_chapter_number': idx,
         })
 
+    existing_meta = {}
+    novel_json_path = novel_dir / 'novel.json'
+    if novel_json_path.exists():
+        try:
+            existing_meta = json.loads(novel_json_path.read_text(encoding='utf-8'))
+        except Exception:
+            existing_meta = {}
+
     now_str = datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S')
     novel_meta = {
         'slug': slug,
         'title': spec['title'],
         'original_title': spec.get('original_title', ''),
         'author': spec.get('author', ''),
-        'genre': spec.get('genre', 'Cổ Điển'),
-        'tags': spec.get('tags', ''),
+        'genre': spec.get('genre', existing_meta.get('genre', 'Cổ Điển')),
+        'tags': spec.get('tags', existing_meta.get('tags', '')),
+        'synopsis': existing_meta.get('synopsis', ''),
         'status': 'completed',
         'notes': spec.get('rights', f'Phạm vi công cộng — Project Gutenberg #{gid}.'),
         'source_url': source_url,
         'total_chapters': len(catalog_entries),
-        'last_chapter_number': 0,
+        'last_chapter_number': int(existing_meta.get('last_chapter_number') or 0),
         'last_updated_at': now_str,
-        'glossary': {},
+        'glossary': existing_meta.get('glossary') or {},
     }
-    (novel_dir / 'novel.json').write_text(json.dumps(novel_meta, ensure_ascii=False, indent=2), encoding='utf-8')
+    novel_json_path.write_text(json.dumps(novel_meta, ensure_ascii=False, indent=2), encoding='utf-8')
     (novel_dir / 'catalog.json').write_text(json.dumps(catalog_entries, ensure_ascii=False, indent=2), encoding='utf-8')
     print(f"  [OK] Đã ghi {len(catalog_entries)} chương tiếng Anh vào {raw_dir}")
     return {'slug': slug, 'chapters': len(catalog_entries), 'written': len(catalog_entries)}

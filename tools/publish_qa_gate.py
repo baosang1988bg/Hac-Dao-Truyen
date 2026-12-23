@@ -106,12 +106,19 @@ def check_chapter_vi(
     han_chars = len(HAN_RE.findall(body))
     non_space = max(1, len(re.sub(r"\s+", "", body)))
     han_ratio = round(han_chars / non_space, 4)
-    if han_chars > MAX_HAN_CHARS or (length >= 50 and han_ratio > MAX_HAN_RATIO):
-        issues.append(f"han_chars={han_chars} ({han_ratio * 100:.1f}% ký tự Hán còn sót)")
 
     letters = len(LETTER_RE.findall(body))
     vi_accents = len(VI_ACCENT_RE.findall(body))
     vi_ratio = round(vi_accents / max(1, letters), 4)
+
+    # Sách sử liệu / văn học cổ Việt Nam (Việt Nam Sử Lược, Đại Việt Sử Ký Toàn Thư,
+    # Truyền Kỳ Mạn Lục...) có trích chú hoặc thơ Hán văn song hành hợp lệ (≤ 8%
+    # tổng ký tự trên văn bản tiếng Việt dài có mật độ dấu >= 10%). Văn bản dịch sót
+    # tiếng Trung hoặc mật độ dấu thấp vẫn bị chặn cứng.
+    classical_vi_citations = length >= 1000 and vi_ratio >= 0.10 and han_ratio <= 0.08
+    if (length >= 50 and han_ratio > MAX_HAN_RATIO and not classical_vi_citations) or (han_chars > MAX_HAN_CHARS and not classical_vi_citations):
+        issues.append(f"han_chars={han_chars} ({han_ratio * 100:.1f}% ký tự Hán còn sót)")
+
     if length >= 200 and letters >= 100 and vi_ratio < MIN_VI_DIACRITIC_RATIO:
         issues.append(
             f"not_vietnamese: tỉ lệ chữ có dấu tiếng Việt quá thấp ({vi_ratio * 100:.1f}% < {MIN_VI_DIACRITIC_RATIO * 100:.0f}%)"
