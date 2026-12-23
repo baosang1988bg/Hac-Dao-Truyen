@@ -20,6 +20,7 @@
 		// thẳng từ Static Assets kèm header immutable của _headers → trình duyệt
 		// nhớ 404 suốt 1 năm. Cache-Control cho file tĩnh: frontend/public/_headers.
 		"run_worker_first": [
+			"/",
 			"/api/*",
 			"/sitemap.xml",
 			"/sitemaps/*",

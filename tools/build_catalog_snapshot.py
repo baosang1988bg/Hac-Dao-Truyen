@@ -72,6 +72,114 @@ JUNK_AUTHORS = frozenset({
     "truyện dịch", "truyen dich", "truyện convert", "truyen convert",
 })
 MIN_SITEMAP_AUTHOR_NOVELS = 2
+SEO_TOP_PER_BUCKET = 12
+
+# 16 thể loại cốt lõi có trang đích SEO riêng (/the-loai/:slug) — đồng bộ src/index.js.
+SEO_GENRES: dict[str, str] = {
+    "tien-hiep": "Tiên Hiệp",
+    "huyen-huyen": "Huyền Huyễn",
+    "do-thi": "Đô Thị",
+    "kiem-hiep": "Kiếm Hiệp",
+    "vo-hiep": "Võ Hiệp",
+    "ngon-tinh": "Ngôn Tình",
+    "khoa-huyen": "Khoa Huyễn",
+    "vong-du": "Võng Du",
+    "lich-su": "Lịch Sử",
+    "quan-su": "Quân Sự",
+    "huyen-nghi": "Huyền Nghi",
+    "linh-di": "Linh Dị",
+    "ky-huyen": "Kỳ Huyễn",
+    "tu-tien": "Tu Tiên",
+    "trinh-tham": "Trinh Thám",
+    "van-hoc": "Văn Học",
+}
+_SEO_GENRE_BY_LOWER = {label.lower(): slug for slug, label in SEO_GENRES.items()}
+
+
+def _novel_rank_key(n: dict) -> tuple[int, int, int, str]:
+    cc = _int(n.get("chapter_count"))
+    return (1 if cc > 0 else 0, _int(n.get("views")), cc, str(n.get("slug") or ""))
+
+
+def build_genre_seo(novels: list[dict], top_k: int = SEO_TOP_PER_BUCKET) -> dict[str, dict]:
+    """Tính sẵn số lượng & top truyện cho 16 trang /the-loai/:slug (nhúng gọn trong manifest.json, <1ms CPU Worker)."""
+    buckets: dict[str, list[dict]] = {slug: [] for slug in SEO_GENRES}
+    for n in novels:
+        raw_genre = str(n.get("genre") or "")
+        if not raw_genre:
+            continue
+        seen: set[str] = set()
+        for part in re.split(r"[,;/|]+", raw_genre):
+            slug = _SEO_GENRE_BY_LOWER.get(part.strip().lower())
+            if slug and slug not in seen:
+                seen.add(slug)
+                buckets[slug].append(n)
+    out: dict[str, dict] = {}
+    for slug, items in buckets.items():
+        if not items:
+            continue
+        items.sort(key=_novel_rank_key, reverse=True)
+        out[slug] = {
+            "c": len(items),
+            "t": [
+                [
+                    str(n["slug"]),
+                    _str(n.get("title"), 160),
+                    _str(n.get("author"), 80),
+                    _int(n.get("chapter_count")),
+                ]
+                for n in items[:top_k]
+            ],
+        }
+    return out
+
+
+def build_authors_index(
+    novels: list[dict],
+    version: str,
+    generated_at: str,
+    top_k: int = SEO_TOP_PER_BUCKET,
+) -> dict:
+    """Xuất file catalog/authors-<version>.json nhẹ cho /tac-gia/:author và /sitemaps/authors-*.xml."""
+    grouped: dict[str, dict] = {}
+    for n in novels:
+        slug = str(n.get("slug") or "")
+        if not SLUG_RE.match(slug):
+            continue
+        raw = re.sub(r"\s+", " ", str(n.get("author") or "")).strip()
+        if len(raw) < 2 or len(raw) > 120:
+            continue
+        key = raw.lower()
+        if key in JUNK_AUTHORS:
+            continue
+        epoch = to_epoch(n.get("updated_at"))
+        entry = grouped.get(key)
+        if entry is None:
+            grouped[key] = {"n": raw, "e": epoch, "items": [n]}
+        else:
+            if epoch > entry["e"]:
+                entry["e"] = epoch
+            entry["items"].append(n)
+    authors: dict[str, dict] = {}
+    for key in sorted(grouped):
+        g = grouped[key]
+        items = g["items"]
+        items.sort(key=_novel_rank_key, reverse=True)
+        authors[key] = {
+            "n": g["n"],
+            "c": len(items),
+            "e": g["e"],
+            "t": [
+                [str(n["slug"]), _str(n.get("title"), 160), _int(n.get("chapter_count"))]
+                for n in items[:top_k]
+            ],
+        }
+    return {
+        "v": FORMAT_VERSION,
+        "version": version,
+        "generated_at": generated_at,
+        "authors": authors,
+    }
 
 
 def count_sitemap_authors(novels: list[dict], min_novels: int = MIN_SITEMAP_AUTHOR_NOVELS) -> int:
@@ -262,6 +370,7 @@ def build_snapshot(novels: list[dict], translated: dict, now: datetime | None = 
         "version": version,
         "generated_at": generated_at,
         "index_key": f"catalog/index-{version}.json",
+        "authors_key": f"catalog/authors-{version}.json",
         "total_novels": len(rows),
         "total_authors": count_sitemap_authors(clean),
         "counts": counts,
@@ -273,6 +382,7 @@ def build_snapshot(novels: list[dict], translated: dict, now: datetime | None = 
             "translated_novels": int(translated.get("novels") or 0),
         },
         "genres_raw": sorted(genres_raw),
+        "genre_seo": build_genre_seo(clean),
     }
     return index, manifest
 
@@ -298,16 +408,23 @@ def main(argv=None) -> int:
         translated = fetch_translated_counts()
 
     index, manifest = build_snapshot(novels, translated)
+    authors_index = build_authors_index(novels, manifest["version"], manifest["generated_at"])
     args.out_dir.mkdir(parents=True, exist_ok=True)
     index_path = args.out_dir / f"index-{manifest['version']}.json"
+    authors_path = args.out_dir / f"authors-{manifest['version']}.json"
     manifest_path = args.out_dir / "manifest.json"
     index_path.write_text(dumps(index), encoding="utf-8")
+    authors_path.write_text(dumps(authors_index), encoding="utf-8")
     manifest_path.write_text(dumps(manifest), encoding="utf-8")
     size_kb = index_path.stat().st_size / 1024
-    print(f"[catalog] {manifest['total_novels']} truyện, version {manifest['version']}, index {size_kb:.0f} KB")
+    authors_kb = authors_path.stat().st_size / 1024
+    print(
+        f"[catalog] {manifest['total_novels']} truyện, {len(authors_index['authors'])} tác giả, "
+        f"version {manifest['version']}, index {size_kb:.0f} KB, authors {authors_kb:.0f} KB"
+    )
 
     if args.dry_run:
-        print(f"[catalog] dry-run: đã ghi {index_path} và {manifest_path}, KHÔNG đẩy R2")
+        print(f"[catalog] dry-run: đã ghi {index_path}, {authors_path} và {manifest_path}, KHÔNG đẩy R2")
         return 0
 
     if os.getenv("HACDAO_ALLOW_CLOUD_WRITES", "").lower() != "true":
@@ -324,10 +441,11 @@ def main(argv=None) -> int:
             except json.JSONDecodeError:
                 pass
 
-    # Index TRƯỚC, manifest SAU: người đọc chỉ thấy phiên bản mới khi file đã có.
+    # Index & Authors TRƯỚC, manifest SAU: người đọc chỉ thấy phiên bản mới khi file đã có.
     r2_put_file(index_path, manifest["index_key"])
+    r2_put_file(authors_path, manifest["authors_key"])
     r2_put_file(manifest_path, MANIFEST_KEY)
-    print(f"[catalog] Đã đẩy {manifest['index_key']} + {MANIFEST_KEY}")
+    print(f"[catalog] Đã đẩy {manifest['index_key']} + {manifest['authors_key']} + {MANIFEST_KEY}")
     return 0
 
 

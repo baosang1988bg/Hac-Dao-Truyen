@@ -156,3 +156,27 @@ def test_manifest_counts_clean_sitemap_authors():
     ]
     _, manifest = cat.build_snapshot(novels, {}, NOW)
     assert manifest["total_authors"] == 2
+
+
+def test_snapshot_includes_genre_seo_and_authors_index(tmp_path):
+    novels = [
+        {"slug": "tien-1", "title": "Tiên Nghịch", "author": "Nhĩ Căn", "genre": "Tiên Hiệp, Huyền Huyễn", "chapter_count": 120, "views": 5000, "updated_at": "2026-12-20 00:00:00"},
+        {"slug": "tien-2", "title": "Cầu Ma", "author": "nhĩ căn", "genre": "Tiên Hiệp", "chapter_count": 0, "views": 9000, "updated_at": "2026-12-21 00:00:00"},
+        {"slug": "junk-1", "title": "Vô Danh", "author": "Unknown", "genre": "Đô Thị", "chapter_count": 10, "views": 100},
+    ]
+    _, manifest = cat.build_snapshot(novels, {}, NOW)
+    assert manifest["authors_key"] == f"catalog/authors-{manifest['version']}.json"
+    assert manifest["genre_seo"]["tien-hiep"]["c"] == 2
+    # Truyện có chương online (chapter_count > 0) được xếp trước truyện chỉ EPUB
+    assert manifest["genre_seo"]["tien-hiep"]["t"][0][0] == "tien-1"
+    authors_idx = cat.build_authors_index(novels, manifest["version"], manifest["generated_at"])
+    assert "nhĩ căn" in authors_idx["authors"]
+    assert "unknown" not in authors_idx["authors"]
+    assert authors_idx["authors"]["nhĩ căn"]["c"] == 2
+    assert authors_idx["authors"]["nhĩ căn"]["t"][0][0] == "tien-1"
+
+    src = tmp_path / "src.json"
+    src.write_text(json.dumps(novels), encoding="utf-8")
+    out = tmp_path / "out"
+    assert cat.main(["--from-json", str(src), "--dry-run", "--out-dir", str(out)]) == 0
+    assert (out / f"authors-{manifest['version']}.json").exists()

@@ -145,3 +145,69 @@ test('audit P0-3 & P0-4: /health chặn khách/user thường; trang takedown v�
   assert.equal(junkAuthor.status, 404);
   assert.match(await junkAuthor.text(), /noindex, nofollow/);
 });
+
+test('audit P1-4 & P1-6: SSR giàu dữ liệu từ R2 Catalog cho /, /the-loai/:slug, /tac-gia/:author và /sitemaps/authors-0.xml', async t => {
+  const { r2, raw } = await setup(t);
+  const version = 'cafebabe12345678';
+  await r2.put('catalog/manifest.json', JSON.stringify({
+    v: 1,
+    version,
+    index_key: `catalog/index-${version}.json`,
+    authors_key: `catalog/authors-${version}.json`,
+    total_novels: 28500,
+    total_authors: 1,
+    counts: { 'all|0': 28500 },
+    stats: { total_novels: 28500, total_chapters: 100000, total_glossary: 500, translated_chapters: 6000, translated_novels: 20 },
+    genres_raw: ['Tiên Hiệp'],
+    genre_seo: {
+      'tien-hiep': {
+        c: 420,
+        t: [['truyen-a', 'Truyện A', 'Nhĩ Căn', 150]],
+      },
+    },
+  }));
+  await r2.put(`catalog/authors-${version}.json`, JSON.stringify({
+    v: 1,
+    version,
+    authors: {
+      'nhĩ căn': {
+        n: 'Nhĩ Căn',
+        c: 5,
+        e: 1766000000,
+        t: [['truyen-a', 'Truyện A', 150]],
+      },
+    },
+  }));
+
+  // Trang chủ / có canonical, og:url và .hd-ssr; /?q= có noindex
+  const homeHtml = await (await raw('/')).text();
+  assert.match(homeHtml, /rel="canonical" href="https:\/\/hacdaotruyen\.com\/"/);
+  assert.match(homeHtml, /property="og:url" content="https:\/\/hacdaotruyen\.com\/"/);
+  assert.match(homeHtml, /<article class="hd-ssr">[\s\S]*\/the-loai\/tien-hiep/);
+  const homeSearchHtml = await (await raw('/?q=tien')).text();
+  assert.match(homeSearchHtml, /<meta name="robots" content="noindex, follow" \/>/);
+
+  // /the-loai/tien-hiep có số đếm, ItemList JSON-LD và link truyện thật trong .hd-ssr
+  const genreHtml = await (await raw('/the-loai/tien-hiep')).text();
+  assert.match(genreHtml, /420 truyện/);
+  assert.match(genreHtml, /href="\/novel\/truyen-a"/);
+  assert.match(genreHtml, /"@type":"ItemList"/);
+  assert.match(genreHtml, /\/the-loai\/van-hoc/);
+
+  // /tac-gia/nhĩ căn (viết thường) được chuẩn hoá canonical về Nhĩ Căn + render danh sách truyện
+  const authorRes = await raw('/tac-gia/' + encodeURIComponent('nhĩ căn'));
+  assert.equal(authorRes.status, 200);
+  const authorHtml = await authorRes.text();
+  assert.match(authorHtml, /rel="canonical" href="https:\/\/hacdaotruyen\.com\/tac-gia\/Nh%C4%A9%20C%C4%83n"/);
+  assert.match(authorHtml, /5 tác phẩm/);
+  assert.match(authorHtml, /href="\/novel\/truyen-a"/);
+
+  // Tác giả không có truyện nào trong authors index → 404 + noindex (chống Soft-404)
+  const ghostAuthor = await raw('/tac-gia/TacGiaKhongTonTaiXYZ');
+  assert.equal(ghostAuthor.status, 404);
+
+  // /sitemaps/authors-0.xml đọc thẳng từ authors-<version>.json (không cần index-<version>.json!)
+  const smRes = await raw('/sitemaps/authors-0.xml');
+  assert.equal(smRes.status, 200);
+  assert.match(await smRes.text(), /https:\/\/hacdaotruyen\.com\/tac-gia\/Nh%C4%A9%20C%C4%83n/);
+});

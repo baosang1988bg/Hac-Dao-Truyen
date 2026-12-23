@@ -66,8 +66,14 @@ export default {
       }
       // Chỉ rewrite SEO khi chắc chắn đang cầm trang HTML 200.
       const isHtml200 = indexRes.status === 200 && (indexRes.headers.get('Content-Type') || '').includes('text/html');
-      const seoRes = isHtml200 ? await injectPageSeo(indexRes, url, env) : indexRes;
+      const seoRes = isHtml200 ? await injectPageSeo(indexRes, url, env, ctx) : indexRes;
       return withStaticCacheHeaders(seoRes, url.pathname, true);
+    }
+    if ((url.pathname === '/' || url.pathname === '/index.html')
+        && assetRes.status === 200
+        && (assetRes.headers.get('Content-Type') || '').includes('text/html')) {
+      const homeSeoRes = await injectHomeSeo(assetRes, url, env, ctx);
+      return withStaticCacheHeaders(homeSeoRes, url.pathname, false);
     }
     return withStaticCacheHeaders(assetRes, url.pathname, false);
   },
@@ -399,13 +405,23 @@ async function sitemapShardResponse(request, url, env, ctx, shardName, pageStr) 
     if (!manifest || !manifest.version || !Number.isInteger(pageIdx) || pageIdx < 0 || pageIdx > 50) {
       return new Response('Not found', { status: 404, headers: { 'Cache-Control': 'no-store' } });
     }
-    const obj = await env.CHAPTERS?.get(`catalog/index-${manifest.version}.json`);
-    if (!obj) return new Response('Not found', { status: 404, headers: { 'Cache-Control': 'no-store' } });
-    let data;
-    try { data = await obj.json(); } catch { return new Response('Not found', { status: 404 }); }
     const start = pageIdx * SITEMAP_MAX_NOVELS;
     if (shardName.startsWith('authors-')) {
-      const authors = extractSitemapAuthors(data);
+      // Ưu tiên đọc catalog/authors-<version>.json gọn (<1ms CPU) thay vì parse index 4.7 MB.
+      const authorsIdx = await loadCatalogAuthors(env, ctx, manifest);
+      let authors;
+      if (authorsIdx && authorsIdx.authors && typeof authorsIdx.authors === 'object') {
+        authors = Object.values(authorsIdx.authors)
+          .filter(a => a && Number(a.c) >= SITEMAP_MIN_AUTHOR_NOVELS && a.n)
+          .sort((a, b) => (Number(b.c) - Number(a.c)) || String(a.n).localeCompare(String(b.n), 'vi'))
+          .map(a => ({ name: String(a.n), count: Number(a.c), maxEpoch: Number(a.e) || 0 }));
+      } else {
+        const obj = await env.CHAPTERS?.get(`catalog/index-${manifest.version}.json`);
+        if (!obj) return new Response('Not found', { status: 404, headers: { 'Cache-Control': 'no-store' } });
+        let data;
+        try { data = await obj.json(); } catch { return new Response('Not found', { status: 404 }); }
+        authors = extractSitemapAuthors(data);
+      }
       if (start >= authors.length) {
         return new Response('Not found', { status: 404, headers: { 'Cache-Control': 'no-store' } });
       }
@@ -416,6 +432,10 @@ async function sitemapShardResponse(request, url, env, ctx, shardName, pageStr) 
       }));
       fresh = buildUrlsetXml(entries);
     } else {
+      const obj = await env.CHAPTERS?.get(`catalog/index-${manifest.version}.json`);
+      if (!obj) return new Response('Not found', { status: 404, headers: { 'Cache-Control': 'no-store' } });
+      let data;
+      try { data = await obj.json(); } catch { return new Response('Not found', { status: 404 }); }
       const fields = Array.isArray(data?.fields) ? data.fields : [];
       const rows = Array.isArray(data?.rows) ? data.rows : [];
       const slugCol = fields.indexOf('slug');
@@ -634,7 +654,13 @@ const STATIC_SEO_PAGES = {
 // Lưu ý: KHÔNG ghi /basaadmin vào robots.txt để tránh lộ đường dẫn quản trị.
 const NOINDEX_ROUTE_RE = /^\/(?:basaadmin(?:\/|$)|admin(?:\/|$)|login(?:\/|$)|account(?:\/|$)|library(?:\/|$)|lich-su(?:\/|$)|logs(?:\/|$)|novel\/[^/]+\/epub-reader(?:\/|$))/;
 
-function buildStaticPageSsrHtml({ heading, breadcrumb, description, canonical, links = [] }) {
+function buildStaticPageSsrHtml({ heading, breadcrumb, description, canonical, links = [], items = [] }) {
+  const listHtml = items.length
+    ? `<ul>${items.map(it => {
+      const meta = it.meta ? ` <small>(${escapeHtmlAttr(it.meta)})</small>` : '';
+      return `<li><a href="${escapeHtmlAttr(it.href)}">${escapeHtmlAttr(it.label)}</a>${meta}</li>`;
+    }).join('')}</ul>`
+    : '';
   const linkHtml = links.length
     ? `<p>${links.map(l => `<a href="${escapeHtmlAttr(l.href)}">${escapeHtmlAttr(l.label)}</a>`).join(' · ')}</p>`
     : '';
@@ -643,6 +669,7 @@ function buildStaticPageSsrHtml({ heading, breadcrumb, description, canonical, l
     `<nav aria-label="Breadcrumb"><a href="/">Trang chủ</a> › <a href="${escapeHtmlAttr(canonical)}">${escapeHtmlAttr(breadcrumb)}</a></nav>`,
     `<h1>${escapeHtmlAttr(heading)}</h1>`,
     `<p>${escapeHtmlAttr(description)}</p>`,
+    listHtml,
     linkHtml,
     '</article>',
   ].filter(Boolean).join('');
@@ -680,14 +707,26 @@ function injectNotFoundSeo(indexRes) {
   return new Response(rewritten.body, { status: 404, headers: rewritten.headers });
 }
 
-function injectGenreSeo(indexRes, rawSlug, origin) {
+async function injectGenreSeo(indexRes, rawSlug, origin, env, ctx) {
   const slug = String(rawSlug || '').trim().toLowerCase();
   const label = Object.prototype.hasOwnProperty.call(SEO_GENRES, slug) ? SEO_GENRES[slug] : '';
   if (!label) return injectNotFoundSeo(indexRes);
   const canonical = `${origin}/the-loai/${slug}`;
   const heading = `Truyện ${label}`;
   const pageTitle = `Truyện ${label} Hay Nhất – Hắc Đạo Truyện`;
-  const description = `Tuyển tập truyện ${label} Trung Quốc dịch tiếng Việt hay nhất, cập nhật liên tục và hỗ trợ tải EPUB đọc offline miễn phí trên Hắc Đạo Truyện.`;
+  const manifest = env?.CHAPTERS ? await loadCatalogManifest(env, ctx).catch(() => null) : null;
+  const genreSeo = manifest?.genre_seo && typeof manifest.genre_seo === 'object' ? manifest.genre_seo[slug] : null;
+  const count = Number(genreSeo?.c) || 0;
+  const topRows = Array.isArray(genreSeo?.t) ? genreSeo.t : [];
+  const description = count > 0
+    ? `Tuyển tập ${count.toLocaleString('en-US')} truyện ${label} dịch tiếng Việt hay nhất, cập nhật liên tục và hỗ trợ tải EPUB đọc offline miễn phí trên Hắc Đạo Truyện.`
+    : `Tuyển tập truyện ${label} Trung Quốc dịch tiếng Việt hay nhất, cập nhật liên tục và hỗ trợ tải EPUB đọc offline miễn phí trên Hắc Đạo Truyện.`;
+  const itemListElements = topRows.slice(0, 12).map((row, idx) => ({
+    '@type': 'ListItem',
+    position: idx + 1,
+    name: String(row[1] || row[0]),
+    url: `${origin}/novel/${row[0]}`,
+  }));
   const pageSchema = {
     '@context': 'https://schema.org',
     '@type': 'CollectionPage',
@@ -696,6 +735,14 @@ function injectGenreSeo(indexRes, rawSlug, origin) {
     inLanguage: 'vi',
     description,
     isPartOf: { '@type': 'WebSite', name: 'Hắc Đạo Truyện', url: `${origin}/` },
+    ...(count > 0 ? { numberOfItems: count } : {}),
+    ...(itemListElements.length ? {
+      mainEntity: {
+        '@type': 'ItemList',
+        numberOfItems: count || itemListElements.length,
+        itemListElement: itemListElements,
+      },
+    } : {}),
   };
   const breadcrumb = {
     '@context': 'https://schema.org',
@@ -708,13 +755,18 @@ function injectGenreSeo(indexRes, rawSlug, origin) {
   };
   const otherGenres = Object.entries(SEO_GENRES)
     .filter(([k]) => k !== slug)
-    .slice(0, 4)
     .map(([k, v]) => ({ href: `/the-loai/${k}`, label: `Truyện ${v}` }));
+  const ssrItems = topRows.slice(0, 12).map(row => {
+    const ch = Number(row[3]) || 0;
+    const parts = [row[2] ? String(row[2]) : '', ch > 0 ? `${ch} chương` : 'EPUB'].filter(Boolean);
+    return { href: `/novel/${row[0]}`, label: String(row[1] || row[0]), meta: parts.join(' · ') };
+  });
   const ssrHtml = buildStaticPageSsrHtml({
-    heading,
+    heading: count > 0 ? `${heading} (${count} truyện)` : heading,
     breadcrumb: heading,
     description,
     canonical,
+    items: ssrItems,
     links: [{ href: '/epub', label: 'Tất cả kho truyện' }, ...otherGenres],
   });
   return rewriteSeoHtml(indexRes, {
@@ -768,18 +820,34 @@ function injectStaticPageSeo(indexRes, pathname, origin) {
   });
 }
 
-function injectAuthorSeo(indexRes, rawAuthor, origin) {
+async function injectAuthorSeo(indexRes, rawAuthor, origin, env, ctx) {
   let authorName = rawAuthor;
   try { authorName = decodeURIComponent(rawAuthor); } catch { /* giữ nguyên */ }
   authorName = String(authorName || '').replace(/\s+/g, ' ').trim().slice(0, 120);
   if (!authorName) return injectNotFoundSeo(indexRes);
   // Tác giả nhiễu ("Không rõ", "Unknown", "Sưu tầm"…) không bao giờ có trong
   // sitemap → không để Google index hàng loạt trang mỏng trùng nội dung.
-  if (SITEMAP_JUNK_AUTHORS.has(authorName.toLowerCase())) return injectNotFoundSeo(indexRes);
+  const authorKey = authorName.toLowerCase();
+  if (SITEMAP_JUNK_AUTHORS.has(authorKey)) return injectNotFoundSeo(indexRes);
+
+  const manifest = env?.CHAPTERS ? await loadCatalogManifest(env, ctx).catch(() => null) : null;
+  const authorsIdx = manifest ? await loadCatalogAuthors(env, ctx, manifest) : null;
+  let authorCount = 0;
+  let authorTop = [];
+  if (authorsIdx && authorsIdx.authors && typeof authorsIdx.authors === 'object') {
+    const entry = authorsIdx.authors[authorKey];
+    if (!entry) return injectNotFoundSeo(indexRes);
+    if (entry.n) authorName = String(entry.n);
+    authorCount = Number(entry.c) || 0;
+    authorTop = Array.isArray(entry.t) ? entry.t : [];
+  }
+
   const canonical = `${origin}/tac-gia/${encodeURIComponent(authorName)}`;
   const heading = `Tác giả ${authorName}`;
   const pageTitle = `${heading} – Hắc Đạo Truyện`;
-  const description = `Tuyển tập truyện dịch tiếng Việt và tải EPUB của tác giả ${authorName} trên Hắc Đạo Truyện.`;
+  const description = authorCount > 0
+    ? `Tuyển tập ${authorCount} truyện dịch tiếng Việt và EPUB của tác giả ${authorName} trên Hắc Đạo Truyện.`
+    : `Tuyển tập truyện dịch tiếng Việt và tải EPUB của tác giả ${authorName} trên Hắc Đạo Truyện.`;
   const profileSchema = {
     '@context': 'https://schema.org',
     '@type': 'ProfilePage',
@@ -788,6 +856,13 @@ function injectAuthorSeo(indexRes, rawAuthor, origin) {
     inLanguage: 'vi',
     description,
     mainEntity: { '@type': 'Person', name: authorName },
+    ...(authorTop.length ? {
+      hasPart: authorTop.slice(0, 12).map(row => ({
+        '@type': 'Book',
+        name: String(row[1] || row[0]),
+        url: `${origin}/novel/${row[0]}`,
+      })),
+    } : {}),
   };
   const breadcrumb = {
     '@context': 'https://schema.org',
@@ -797,11 +872,16 @@ function injectAuthorSeo(indexRes, rawAuthor, origin) {
       { '@type': 'ListItem', position: 2, name: heading, item: canonical },
     ],
   };
+  const ssrItems = authorTop.slice(0, 12).map(row => {
+    const ch = Number(row[2]) || 0;
+    return { href: `/novel/${row[0]}`, label: String(row[1] || row[0]), meta: ch > 0 ? `${ch} chương` : 'EPUB' };
+  });
   const ssrHtml = buildStaticPageSsrHtml({
-    heading,
+    heading: authorCount > 0 ? `${heading} (${authorCount} tác phẩm)` : heading,
     breadcrumb: heading,
     description,
     canonical,
+    items: ssrItems,
     links: [{ href: '/epub', label: 'Khám phá kho truyện EPUB' }, { href: '/', label: 'Trang chủ' }],
   });
   return rewriteSeoHtml(indexRes, {
@@ -815,11 +895,41 @@ function injectAuthorSeo(indexRes, rawAuthor, origin) {
   });
 }
 
-async function injectPageSeo(indexRes, url, env) {
-  // Trang "/" do Static Assets phục vụ thẳng (không qua Worker) → JSON-LD
-  // WebSite + SearchAction nằm tĩnh trong frontend/index.html.
+async function injectHomeSeo(indexRes, url, env, ctx) {
   if (!indexRes.ok || typeof HTMLRewriter === 'undefined') return indexRes;
-  if (url.pathname === '/' || url.pathname === '/index.html') return indexRes;
+  const origin = siteOrigin(url, env);
+  const canonical = `${origin}/`;
+  const hasSearchQuery = Boolean((url.searchParams.get('q') || '').trim());
+  const manifest = env?.CHAPTERS ? await loadCatalogManifest(env, ctx).catch(() => null) : null;
+  const totalNovels = Number(manifest?.total_novels) || 0;
+  const genreLinks = Object.entries(SEO_GENRES).map(([k, v]) => `<a href="/the-loai/${k}">Truyện ${escapeHtmlAttr(v)}</a>`).join(' · ');
+  const ssrHtml = [
+    '<article class="hd-ssr">',
+    '<h1>Hắc Đạo Truyện – Đọc Truyện Dịch Tiếng Việt &amp; EPUB Miễn Phí</h1>',
+    `<p>${totalNovels > 0 ? `Thư viện ${totalNovels.toLocaleString('en-US')}+ truyện dịch tiếng Việt, sách kinh điển và EPUB đọc offline miễn phí, không quảng cáo popup.` : 'Thư viện truyện dịch tiếng Việt, sách kinh điển và EPUB đọc offline miễn phí, không quảng cáo popup.'}</p>`,
+    '<p><a href="/epub">Kho truyện &amp; EPUB</a> · <a href="/cap-nhat">Chương mới cập nhật</a> · <a href="/cho-dich">Truyện chờ dịch</a></p>',
+    `<p>${genreLinks}</p>`,
+    '</article>',
+  ].join('');
+  const headExtras = [
+    `<link rel="canonical" href="${escapeHtmlAttr(canonical)}" />`,
+    `<meta property="og:url" content="${escapeHtmlAttr(canonical)}" />`,
+    ...(hasSearchQuery ? ['<meta name="robots" content="noindex, follow" />'] : []),
+  ].join('\n    ');
+  const drop = { element(el) { el.remove(); } };
+  let rw = new HTMLRewriter()
+    .on('link[rel="canonical"]', drop)
+    .on('meta[property="og:url"]', drop);
+  if (hasSearchQuery) rw = rw.on('meta[name="robots"]', drop);
+  return rw
+    .on('head', { element(el) { el.append(headExtras, { html: true }); } })
+    .on('#root', { element(el) { el.prepend(ssrHtml, { html: true }); } })
+    .transform(indexRes);
+}
+
+async function injectPageSeo(indexRes, url, env, ctx) {
+  if (!indexRes.ok || typeof HTMLRewriter === 'undefined') return indexRes;
+  if (url.pathname === '/' || url.pathname === '/index.html') return injectHomeSeo(indexRes, url, env, ctx);
   if (NOINDEX_ROUTE_RE.test(url.pathname)) {
     return injectNoindexSeo(indexRes);
   }
@@ -828,11 +938,11 @@ async function injectPageSeo(indexRes, url, env) {
   if (staticRes) return staticRes;
   const genreMatch = url.pathname.match(/^\/the-loai\/([^/]+)\/?$/);
   if (genreMatch) {
-    return injectGenreSeo(indexRes, genreMatch[1], origin);
+    return injectGenreSeo(indexRes, genreMatch[1], origin, env, ctx);
   }
   const authorMatch = url.pathname.match(/^\/tac-gia\/([^/]+)\/?$/);
   if (authorMatch) {
-    return injectAuthorSeo(indexRes, authorMatch[1], origin);
+    return injectAuthorSeo(indexRes, authorMatch[1], origin, env, ctx);
   }
   if (/^\/novel\/[^/]+(?:\/read\/[^/]+)?\/?$/.test(url.pathname)) {
     return injectNovelSeo(indexRes, url, env);
@@ -1835,6 +1945,46 @@ const CATALOG_MISS_MEMO_MS = 60 * 1000;
 const CATALOG_STATUSES = new Set(['', 'ongoing', 'completed']);
 const CATALOG_STAT_KEYS = ['total_novels', 'total_chapters', 'total_glossary', 'translated_chapters', 'translated_novels'];
 let _catalogManifestMemo = null; // { value, expiresAt }
+let _catalogAuthorsMemo = null; // { key, value, expiresAt }
+
+async function loadCatalogAuthors(env, ctx, manifest) {
+  const key = manifest && typeof manifest.authors_key === 'string' && /^catalog\/authors-[a-f0-9]{8,64}\.json$/.test(manifest.authors_key)
+    ? manifest.authors_key
+    : null;
+  if (!key || !env?.CHAPTERS || typeof env.CHAPTERS.get !== 'function') return null;
+  const now = Date.now();
+  if (_catalogAuthorsMemo && _catalogAuthorsMemo.key === key && _catalogAuthorsMemo.expiresAt > now) {
+    return _catalogAuthorsMemo.value;
+  }
+  const remember = (value, ms) => {
+    _catalogAuthorsMemo = { key, value, expiresAt: now + ms };
+    return value;
+  };
+  const cache = globalThis.caches?.default;
+  const cacheKey = new Request(`https://stats-cache.hacdao.internal/${key}`, { method: 'GET' });
+  try {
+    if (cache) {
+      const hit = await cache.match(cacheKey);
+      if (hit) {
+        const cached = await hit.json();
+        if (cached && cached.authors && typeof cached.authors === 'object') return remember(cached, CATALOG_MEMO_MS);
+      }
+    }
+    const obj = await env.CHAPTERS.get(key);
+    if (!obj) return remember(null, CATALOG_MISS_MEMO_MS);
+    const parsed = JSON.parse(await obj.text());
+    if (!parsed || !parsed.authors || typeof parsed.authors !== 'object') return remember(null, CATALOG_MISS_MEMO_MS);
+    if (cache) {
+      const put = cache.put(cacheKey, new Response(JSON.stringify(parsed), {
+        headers: { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=86400' },
+      })).catch(() => {});
+      if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(put); else await put;
+    }
+    return remember(parsed, CATALOG_MEMO_MS);
+  } catch {
+    return remember(null, CATALOG_MISS_MEMO_MS);
+  }
+}
 
 function validCatalogManifest(m) {
   return Boolean(m && m.v === 1 && typeof m.version === 'string' && CATALOG_VERSION_RE.test(m.version)
