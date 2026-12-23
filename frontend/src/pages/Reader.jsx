@@ -1,11 +1,15 @@
 import PropTypes from 'prop-types'
-import { memo, useEffect, useMemo, useState, useCallback, useRef } from 'react';
+import { memo, Suspense, useEffect, useMemo, useState, useCallback, useRef } from 'react';
 import { useParams, useNavigate, useSearchParams, Link } from 'react-router-dom'
 import { ArrowLeft, ArrowRight, Home, ChevronUp, Settings, Download, Volume2, Pause, Play, Square, SkipBack, SkipForward, Loader2, Check, AlertTriangle, RefreshCw, List, X, MessageSquare } from 'lucide-react'
 import ReactMarkdown from 'react-markdown'
 import userApi, { isLoggedIn, getIdentityNamespace } from '../userApi'
 import ChapterComments from '../components/ChapterComments'
 import LazyMount from '../components/LazyMount'
+import PwaInstallBanner from '../components/PwaInstallBanner'
+import { lazyWithReload } from '../utils/lazyWithReload'
+
+const QuoteCardModal = lazyWithReload(() => import('../components/QuoteCardModal'))
 import Modal from '../components/ui/Modal'
 import ReaderSettingsPanel from '../components/ReaderSettingsPanel'
 import ReaderChapterDrawer from '../components/ReaderChapterDrawer'
@@ -465,6 +469,7 @@ export default function Reader() {
   const [selectedText, setSelectedText] = useState('')
   const [selectedContext, setSelectedContext] = useState(null) // { text, start, end } | null
   const [isInlineGlossaryOpen, setIsInlineGlossaryOpen] = useState(false)
+  const [isQuoteCardOpen, setIsQuoteCardOpen] = useState(false)
   const [isReplacementsManagerOpen, setIsReplacementsManagerOpen] = useState(false)
   const [publicRules, setPublicRules] = useState({ slug: null, rules: [] })
 
@@ -1458,7 +1463,7 @@ export default function Reader() {
       return
     }
     const t = sel.toString().trim()
-    if (t.length >= 1 && t.length <= 80) {
+    if (t.length >= 1 && t.length <= 420) {
       try {
         const range = sel.getRangeAt(0)
         const rect = range.getBoundingClientRect()
@@ -1466,7 +1471,7 @@ export default function Reader() {
           setSelectedText(t)
           setSelectedContext(selectionParagraphContext(range, t))
           setSelectionCoords({
-            x: Math.max(40, Math.min(window.innerWidth - 40, rect.left + rect.width / 2)),
+            x: Math.max(70, Math.min(window.innerWidth - 70, rect.left + rect.width / 2)),
             y: Math.max(60, rect.top - 12),
           })
           return
@@ -1617,7 +1622,7 @@ export default function Reader() {
             contentRef={contentRef}
             activeParagraph={tts.paragraph}
             typographyStyle={typographyStyle}
-            disabled={showSettings || showToc || isInlineGlossaryOpen || isReplacementsManagerOpen}
+            disabled={showSettings || showToc || isInlineGlossaryOpen || isReplacementsManagerOpen || isQuoteCardOpen}
           >
             {renderedContent}
           </PagedBookSpread>
@@ -1704,6 +1709,9 @@ export default function Reader() {
             </Link>
           </div>
         )}
+
+        {/* Lời mời cài PWA thông minh — chỉ hiện sau khi đã đọc >= 3 chương (0 D1 reads) */}
+        {ready && <PwaInstallBanner surface="reader" />}
 
         {/* Bình luận theo chương — chỉ mount & gọi API khi người đọc cuộn gần tới cuối chương (tiết kiệm D1 reads) */}
         {ready && (
@@ -1862,9 +1870,8 @@ export default function Reader() {
         </div>
       )}
 
-      {/* Bản dịch phụ (?ban): ẩn nút "Sửa từ" (góp ý name + tra /names dựa trên
-          glossary của bản AI mặc định, không khớp bản dịch khác). */}
-      {selectionCoords && !ban && (
+      {/* Popover khi bôi đen chữ: Sửa từ (bản AI, <= 80 ký tự) & Tạo ảnh trích dẫn (>= 10 ký tự, mọi bản dịch) */}
+      {selectionCoords && ((!ban && selectedText.length <= 80) || selectedText.length >= 10) && (
         <div
           className="reader-selection-popover"
           style={{
@@ -1872,17 +1879,32 @@ export default function Reader() {
             top: `${selectionCoords.y}px`,
           }}
         >
-          <button
-            type="button"
-            onMouseDown={(e) => {
-              e.preventDefault()
-              setIsInlineGlossaryOpen(true)
-              setSelectionCoords(null)
-            }}
-            className="reader-selection-btn"
-          >
-            <span>✏️ Sửa từ</span>
-          </button>
+          {!ban && selectedText.length <= 80 && (
+            <button
+              type="button"
+              onMouseDown={(e) => {
+                e.preventDefault()
+                setIsInlineGlossaryOpen(true)
+                setSelectionCoords(null)
+              }}
+              className="reader-selection-btn"
+            >
+              <span>✏️ Sửa từ</span>
+            </button>
+          )}
+          {selectedText.length >= 10 && (
+            <button
+              type="button"
+              onMouseDown={(e) => {
+                e.preventDefault()
+                setIsQuoteCardOpen(true)
+                setSelectionCoords(null)
+              }}
+              className="reader-selection-btn reader-selection-btn--secondary"
+            >
+              <span>🖼️ Trích dẫn</span>
+            </button>
+          )}
         </div>
       )}
 
@@ -1975,6 +1997,19 @@ export default function Reader() {
         slug={slug}
         onImport={handleImportReplacements}
       />
+
+      {isQuoteCardOpen && (
+        <Suspense fallback={null}>
+          <QuoteCardModal
+            quote={selectedText}
+            novelTitle={novelTitle}
+            author={novel?.author || ''}
+            chapterLabel={fmtChapterLabel(chapter)}
+            slug={slug}
+            onClose={() => setIsQuoteCardOpen(false)}
+          />
+        </Suspense>
+      )}
     </div>
   )
 }

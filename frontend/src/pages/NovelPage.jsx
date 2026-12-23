@@ -28,6 +28,7 @@ import { estimateReadingTimeLabel, extractSampleParagraphs } from '../utils/typo
 import { findNovelsByAuthor, findSimilarNovels, isMeaningfulAuthor } from '../utils/catalog'
 import { normalizeViewRankings } from '../utils/engagement'
 import LazyMount from '../components/LazyMount'
+import PwaInstallBanner from '../components/PwaInstallBanner'
 import SectionHeader from '../components/ui/SectionHeader'
 import NovelGrid from '../components/ui/NovelGrid'
 import { isNovelCompleted } from '../utils/novelStatus'
@@ -346,6 +347,9 @@ function NovelPageContent({ slug }) {
       ) : (
         <ChapterList slug={slug} chapters={chapters} epubOnly={epubOnly && !ban} ban={ban} />
       )}
+
+      {/* Lời mời cài PWA thông minh — chỉ hiện sau khi đã đọc >= 3 chương */}
+      <PwaInstallBanner surface="novel" />
 
       {/* ── Bình luận cấp truyện (Migration 021, học từ TruyenTrung) ── */}
       <LazyMount minHeight={160}>

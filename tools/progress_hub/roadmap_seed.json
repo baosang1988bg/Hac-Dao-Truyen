@@ -57,8 +57,9 @@
       "priority": "P0",
       "title": "Bật Sitemap Tác giả (/sitemaps/authors-*.xml) qua build_catalog.yml",
       "description": "Kiểm tra GitHub Secrets CLOUDFLARE_API_TOKEN & CLOUDFLARE_ACCOUNT_ID, chạy build_catalog.yml với force=true để manifest.json có total_authors.",
-      "status": "todo",
-      "notes": ""
+      "status": "done",
+      "notes": "Đã xác minh live ngày 2026-12-22: /sitemap.xml đã có đủ /sitemaps/authors-0.xml.",
+      "completed_at": "2026-12-22"
     },
     {
       "id": "w1-gsc-submit",
@@ -192,8 +193,9 @@
       "priority": "P2",
       "title": "Thiết lập kênh thông báo chương mới tự động (Telegram/Discord)",
       "description": "Tự gửi thông báo kèm link UTM mỗi khi auto_translate_novels.yml xuất bản chương mới.",
-      "status": "todo",
-      "notes": ""
+      "status": "done",
+      "notes": "Đã xây tools/chapter_notifier.py và nối vào auto_check_novel.py + auto_translate_novels.yml (opt-in qua secrets TELEGRAM_BOT_TOKEN/CHAT_ID hoặc DISCORD_WEBHOOK_URL).",
+      "completed_at": "2026-12-22"
     },
     {
       "id": "w5-gsc-loop-1",
@@ -247,8 +249,9 @@
       "priority": "P2",
       "title": "Xây tính năng Quote Card (chia sẻ trích đoạn ảnh có logo Hắc Đạo Truyện)",
       "description": "Làm thuần phía client (Canvas, 0 D1 reads) ngay trên menu bôi đen trong Reader để độc giả share Story/FB/TikTok.",
-      "status": "todo",
-      "notes": ""
+      "status": "done",
+      "notes": "Đã hoàn thiện QuoteCardModal.jsx + utils/quoteCard.js (3 giao diện, 2 tỷ lệ 1:1 & 9:16, lazy-load 0 KB ban đầu, 0 D1 reads) gắn vào Reader và EpubReader.",
+      "completed_at": "2026-12-22"
     },
     {
       "id": "w10-plg-pwa-prompt",
@@ -258,8 +261,9 @@
       "priority": "P2",
       "title": "Banner mời cài PWA thông minh sau khi đọc xong ≥ 3 chương",
       "description": "Chỉ hiện khi người đọc đã có chapter_complete ≥ 3 để tăng tỷ lệ display_mode=standalone mà không làm phiền khách mới.",
-      "status": "todo",
-      "notes": ""
+      "status": "done",
+      "notes": "Đã hoàn thiện utils/pwaInstall.js + PwaInstallBanner.jsx (bắt beforeinstallprompt sớm, hỗ trợ cả Android/Desktop lẫn hướng dẫn iOS Safari, cooldown 14 ngày, 0 D1 reads).",
+      "completed_at": "2026-12-22"
     },
     {
       "id": "w11-cwv-mobile-audit",

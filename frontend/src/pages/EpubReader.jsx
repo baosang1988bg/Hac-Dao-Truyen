@@ -1,5 +1,5 @@
 import PropTypes from 'prop-types'
-import { useEffect, useRef, useState, useCallback, useMemo } from 'react'
+import { Suspense, useEffect, useRef, useState, useCallback, useMemo } from 'react'
 import { useParams, Link } from 'react-router-dom'
 import {
   ArrowLeft, ChevronLeft, ChevronRight, Settings, BookOpen, List, X, RefreshCw,
@@ -11,6 +11,9 @@ import ReaderSettingsPanel from '../components/ReaderSettingsPanel'
 import PagedBookSpread from '../components/PagedBookSpread'
 import InlineGlossaryModal from '../components/InlineGlossaryModal'
 import ReplacementsManagerModal from '../components/ReplacementsManagerModal'
+import { lazyWithReload } from '../utils/lazyWithReload'
+
+const QuoteCardModal = lazyWithReload(() => import('../components/QuoteCardModal'))
 import { trackEvent } from '../utils/analytics'
 import useReaderSettings, { THEMES } from '../hooks/useReaderSettings'
 import useBackOverlay from '../hooks/useBackOverlay'
@@ -117,6 +120,7 @@ export default function EpubReader() {
   const [selectedText, setSelectedText] = useState('')
   const [showSelectionBtn, setShowSelectionBtn] = useState(false)
   const [isInlineGlossaryOpen, setIsInlineGlossaryOpen] = useState(false)
+  const [isQuoteCardOpen, setIsQuoteCardOpen] = useState(false)
   const [isReplacementsManagerOpen, setIsReplacementsManagerOpen] = useState(false)
 
   useEffect(() => { setReplacements(getReplacements(slug)) }, [slug])
@@ -675,7 +679,7 @@ export default function EpubReader() {
   const handleStreamSelection = () => {
     if (typeof window === 'undefined') return
     const t = String(window.getSelection?.() || '').trim()
-    if (t.length >= 1 && t.length <= 80) {
+    if (t.length >= 1 && t.length <= 420) {
       setSelectedText(t)
       setShowSelectionBtn(true)
     } else {
@@ -839,7 +843,7 @@ export default function EpubReader() {
                 onCopy={handleStreamCopy}
                 activeParagraph={tts.paragraph}
                 viewportHeightOffset={215}
-                disabled={showSettings || showToc || isInlineGlossaryOpen || isReplacementsManagerOpen}
+                disabled={showSettings || showToc || isInlineGlossaryOpen || isReplacementsManagerOpen || isQuoteCardOpen}
                 typographyStyle={{
                   fontSize: `${fontSize}px`,
                   fontFamily,
@@ -951,16 +955,27 @@ export default function EpubReader() {
             />
           )}
 
-          {/* Nút "✏️ Sửa từ" khi người đọc bôi đen văn bản trong EPUB */}
+          {/* Nút "✏️ Sửa từ" & "🖼️ Trích dẫn" khi người đọc bôi đen văn bản trong EPUB */}
           {showSelectionBtn && selectedText && (
-            <div style={{ position: 'absolute', bottom: '1rem', left: '50%', transform: 'translateX(-50%)', zIndex: 18 }}>
-              <button
-                type="button"
-                className="reader-selection-btn"
-                onClick={() => { setShowSelectionBtn(false); setIsInlineGlossaryOpen(true) }}
-              >
-                ✏️ Sửa “{selectedText.slice(0, 24)}{selectedText.length > 24 ? '…' : ''}”
-              </button>
+            <div style={{ position: 'absolute', bottom: '1rem', left: '50%', transform: 'translateX(-50%)', zIndex: 18, display: 'inline-flex', gap: '6px' }}>
+              {selectedText.length <= 80 && (
+                <button
+                  type="button"
+                  className="reader-selection-btn"
+                  onClick={() => { setShowSelectionBtn(false); setIsInlineGlossaryOpen(true) }}
+                >
+                  ✏️ Sửa “{selectedText.slice(0, 20)}{selectedText.length > 20 ? '…' : ''}”
+                </button>
+              )}
+              {selectedText.length >= 10 && (
+                <button
+                  type="button"
+                  className="reader-selection-btn reader-selection-btn--secondary"
+                  onClick={() => { setShowSelectionBtn(false); setIsQuoteCardOpen(true) }}
+                >
+                  🖼️ Trích dẫn
+                </button>
+              )}
             </div>
           )}
         </div>
@@ -1052,6 +1067,19 @@ export default function EpubReader() {
         slug={slug}
         onImport={handleImportReplacements}
       />
+
+      {isQuoteCardOpen && (
+        <Suspense fallback={null}>
+          <QuoteCardModal
+            quote={selectedText}
+            novelTitle={novel?.title || slug}
+            author={novel?.author || ''}
+            chapterLabel={streamChapter?.title || ''}
+            slug={slug}
+            onClose={() => setIsQuoteCardOpen(false)}
+          />
+        </Suspense>
+      )}
     </div>
   )
 }
