@@ -19,6 +19,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -40,9 +41,34 @@ def sql_quote(val: str) -> str:
     return "'" + str(val).replace("'", "''") + "'"
 
 
-def fetch_json(url: str, timeout: int = 15, retries: int = 2):
+class _RatePacer:
+    """Giới hạn tốc độ request (rpm) để không chạm ngưỡng 120 req/phút của Worker."""
+
+    def __init__(self, rpm: float = 0.0):
+        self._interval = (60.0 / rpm) if rpm and rpm > 0 else 0.0
+        self._lock = threading.Lock()
+        self._next_at = 0.0
+
+    def wait(self) -> None:
+        if self._interval <= 0:
+            return
+        with self._lock:
+            now = time.monotonic()
+            if now < self._next_at:
+                delay = self._next_at - now
+                self._next_at += self._interval
+            else:
+                delay = 0.0
+                self._next_at = now + self._interval
+        if delay > 0:
+            time.sleep(delay)
+
+
+def fetch_json(url: str, timeout: int = 15, retries: int = 5, pacer: _RatePacer | None = None):
     last_err = None
     for attempt in range(retries + 1):
+        if pacer is not None:
+            pacer.wait()
         req = urllib.request.Request(url, headers={"Accept": "application/json", "User-Agent": UA})
         try:
             with urllib.request.urlopen(req, timeout=timeout) as resp:
@@ -50,13 +76,19 @@ def fetch_json(url: str, timeout: int = 15, retries: int = 2):
         except urllib.error.HTTPError as e:
             last_err = e
             if e.code == 429 and attempt < retries:
-                time.sleep(2.0 * (attempt + 1))
+                retry_after = 0
+                try:
+                    retry_after = int(e.headers.get("Retry-After") or 0)
+                except (TypeError, ValueError):
+                    retry_after = 0
+                sleep_s = max(retry_after, 62) if retry_after >= 0 else 62
+                time.sleep(min(sleep_s, 120))
                 continue
             raise
         except Exception as e:
             last_err = e
             if attempt < retries:
-                time.sleep(0.5 * (attempt + 1))
+                time.sleep(1.0 * (attempt + 1))
                 continue
             raise
     raise last_err  # pragma: no cover
@@ -80,6 +112,8 @@ def scan_novel(
     limit: int = 0,
     workers: int = 4,
     get_json=fetch_json,
+    already_done: set[tuple[str, str]] | None = None,
+    on_update=None,
 ) -> dict:
     """
     Quét 1 bộ truyện, trả về dict:
@@ -93,6 +127,8 @@ def scan_novel(
     ugly = [c for c in chapters if is_ugly_chapter_title(c.get("title") or "")]
     if limit > 0:
         ugly = ugly[:limit]
+    if already_done:
+        ugly = [c for c in ugly if (slug, c.get("filename") or "") not in already_done]
 
     updates: list[dict] = []
     errors = 0
@@ -121,6 +157,8 @@ def scan_novel(
                 item = _fetch_one(ch)
                 if item:
                     updates.append(item)
+                    if on_update:
+                        on_update(item)
             except Exception as exc:
                 errors += 1
                 print(f"  [WARN] Không đọc được ch.{ch.get('chapter_number')} ({slug}): {exc}")
@@ -133,6 +171,8 @@ def scan_novel(
                     item = fut.result()
                     if item:
                         updates.append(item)
+                        if on_update:
+                            on_update(item)
                 except Exception as exc:
                     errors += 1
                     print(f"  [WARN] Không đọc được ch.{ch.get('chapter_number')} ({slug}): {exc}")
@@ -209,26 +249,72 @@ def main() -> int:
     group = parser.add_mutually_exclusive_group(required=True)
     group.add_argument("--slug", help="Slug 1 bộ truyện cần quét")
     group.add_argument("--all-online", action="store_true", help="Tự quét tất cả truyện có chương đọc online")
+    parser.add_argument("--extra-slugs", default="", help="Danh sách slug bổ sung cách nhau bởi dấu phẩy (vd bộ bị kẹt chapter_count=0)")
     parser.add_argument("--api-base", default=DEFAULT_API_BASE)
     parser.add_argument("--limit", type=int, default=0, help="Giới hạn số chương mỗi bộ (0 = tất cả)")
     parser.add_argument("--batch-size", type=int, default=500, help="Số câu UPDATE mỗi file SQL (mặc định 500)")
     parser.add_argument("--workers", type=int, default=4, help="Số luồng tải song song (1–8, mặc định 4)")
+    parser.add_argument("--rpm", type=float, default=100.0, help="Giới hạn request/phút để không đụng 429 (mặc định 100, 0 = không giới hạn)")
+    parser.add_argument("--resume", action="store_true", help="Tiếp tục từ checkpoint progress.jsonl trong --out-dir")
     parser.add_argument("--out-dir", default="out/fix_titles")
     args = parser.parse_args()
 
-    slugs = [args.slug] if args.slug else discover_online_slugs(args.api_base)
+    pacer = _RatePacer(args.rpm)
+    paced_get = lambda url: fetch_json(url, pacer=pacer)  # noqa: E731
+
+    slugs = [args.slug] if args.slug else discover_online_slugs(args.api_base, get_json=paced_get)
+    for extra in [s.strip() for s in args.extra_slugs.split(",") if s.strip()]:
+        if extra not in slugs:
+            slugs.append(extra)
+
+    out_dir = Path(args.out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    checkpoint_path = out_dir / "progress.jsonl"
     all_updates: list[dict] = []
+    already_done: set[tuple[str, str]] = set()
     touched_slugs: list[str] = []
+    if args.resume and checkpoint_path.exists():
+        for line in checkpoint_path.read_text(encoding="utf-8").splitlines():
+            if not line.strip():
+                continue
+            try:
+                u = json.loads(line)
+                key = (u["slug"], u["filename"])
+                if key not in already_done:
+                    already_done.add(key)
+                    all_updates.append(u)
+                    if u["slug"] not in touched_slugs:
+                        touched_slugs.append(u["slug"])
+            except Exception:
+                continue
+        print(f"♻️ Resume: đã nạp sẵn {len(all_updates)} chương từ {checkpoint_path}")
+
+    ckpt_lock = threading.Lock()
+
+    def _record_update(item: dict) -> None:
+        with ckpt_lock:
+            with checkpoint_path.open("a", encoding="utf-8") as fh:
+                fh.write(json.dumps(item, ensure_ascii=False) + "\n")
+
     total_errors = 0
 
     for slug in slugs:
-        res = scan_novel(args.api_base, slug, limit=args.limit, workers=args.workers)
+        res = scan_novel(
+            args.api_base,
+            slug,
+            limit=args.limit,
+            workers=args.workers,
+            get_json=paced_get,
+            already_done=already_done if args.resume else None,
+            on_update=_record_update,
+        )
         total_errors += res["errors"]
-        if res["ugly_found"] > 0:
-            touched_slugs.append(slug)
+        if res["ugly_found"] > 0 or res["updates"]:
+            if slug not in touched_slugs:
+                touched_slugs.append(slug)
             all_updates.extend(res["updates"])
             print(
-                f"  • {slug}: {len(res['updates'])}/{res['ugly_found']} chương chuẩn hoá được "
+                f"  • {slug}: +{len(res['updates'])}/{res['ugly_found']} chương mới chuẩn hoá "
                 f"(tổng {res['total_chapters']} chương, lỗi={res['errors']})"
             )
 
