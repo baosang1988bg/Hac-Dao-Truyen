@@ -151,6 +151,29 @@ def scan_novel(
         return None
 
     max_workers = max(1, min(workers, 8))
+    total_to_scan = len(ugly)
+    started_at = time.monotonic()
+    scanned = 0
+    progress_step = 20 if total_to_scan >= 50 else 5
+
+    def _log_progress(item: dict | None) -> None:
+        nonlocal scanned
+        scanned += 1
+        if scanned == 1 or scanned == total_to_scan or scanned % progress_step == 0:
+            elapsed = max(0.1, time.monotonic() - started_at)
+            rate = scanned / elapsed
+            eta_s = int((total_to_scan - scanned) / rate) if rate > 0 else 0
+            eta_str = f"{eta_s // 60}m{eta_s % 60:02d}s" if eta_s >= 60 else f"{eta_s}s"
+            sample = f" — {item['new_title'][:48]}" if item else ""
+            pct = (scanned / total_to_scan) * 100.0 if total_to_scan else 100.0
+            print(
+                f"  [{scanned}/{total_to_scan} | {pct:5.1f}% | ETA {eta_str}] {slug}{sample}",
+                flush=True,
+            )
+
+    if total_to_scan > 0:
+        print(f"▶ Bắt đầu quét {slug}: {total_to_scan} chương cần chuẩn hoá...", flush=True)
+
     if max_workers == 1 or len(ugly) <= 1:
         for ch in ugly:
             try:
@@ -159,9 +182,11 @@ def scan_novel(
                     updates.append(item)
                     if on_update:
                         on_update(item)
+                _log_progress(item)
             except Exception as exc:
                 errors += 1
-                print(f"  [WARN] Không đọc được ch.{ch.get('chapter_number')} ({slug}): {exc}")
+                _log_progress(None)
+                print(f"  [WARN] Không đọc được ch.{ch.get('chapter_number')} ({slug}): {exc}", flush=True)
     else:
         with ThreadPoolExecutor(max_workers=max_workers) as pool:
             futs = {pool.submit(_fetch_one, ch): ch for ch in ugly}
@@ -173,9 +198,11 @@ def scan_novel(
                         updates.append(item)
                         if on_update:
                             on_update(item)
+                    _log_progress(item)
                 except Exception as exc:
                     errors += 1
-                    print(f"  [WARN] Không đọc được ch.{ch.get('chapter_number')} ({slug}): {exc}")
+                    _log_progress(None)
+                    print(f"  [WARN] Không đọc được ch.{ch.get('chapter_number')} ({slug}): {exc}", flush=True)
 
     updates.sort(key=lambda u: (u["chapter_number"] if u["chapter_number"] is not None else 0, u["filename"]))
     return {
