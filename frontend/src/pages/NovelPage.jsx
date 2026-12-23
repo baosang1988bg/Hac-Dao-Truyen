@@ -13,7 +13,7 @@ import {
   getLastReadForSlug, fmtChapterLabel, getReadChapters, getStoredEdition, setStoredEdition,
 } from '../utils/readingHistory'
 import { fmtTimeAgo, fmtNumber, fmtChapterDate, isRecentChapter, fmtNovelTitle, cleanAuthor, fmtChapterTitle } from '../utils/format'
-import { splitGenres, splitTags } from '../utils/genreLabels'
+import { splitGenres, splitTags, genreSlugFromLabel } from '../utils/genreLabels'
 import SynopsisPanel from '../components/SynopsisPanel'
 import NovelRating from '../components/NovelRating'
 import ChapterComments from '../components/ChapterComments'
@@ -230,16 +230,19 @@ function NovelPageContent({ slug }) {
           <div className="novel-hero__badges">
             {/* Huy hiệu Top BXH (học từ TruyenTrung — dùng chung cache BXH tuần) */}
             <NovelRankBadge slug={slug} />
-            {/* Thể loại: bấm sang trang lọc đúng thể loại đó */}
-            {splitGenres(novel.genre).slice(0, 4).map(g => (
-              <Link
-                key={g}
-                to={`/epub?genre=${encodeURIComponent(g)}`}
-                className="novel-hero__badge novel-hero__badge--link"
-              >
-                {g}
-              </Link>
-            ))}
+            {/* Thể loại: ưu tiên trỏ thẳng trang đích SEO /the-loai/:slug */}
+            {splitGenres(novel.genre).slice(0, 4).map(g => {
+              const gs = genreSlugFromLabel(g)
+              return (
+                <Link
+                  key={g}
+                  to={gs ? `/the-loai/${gs}` : `/epub?genre=${encodeURIComponent(g)}`}
+                  className="novel-hero__badge novel-hero__badge--link"
+                >
+                  {g}
+                </Link>
+              )
+            })}
             <span className="novel-hero__badge" style={{
               background: 'rgba(16,185,129,0.1)', color: 'var(--success)', borderColor: 'rgba(16,185,129,0.2)',
             }}>

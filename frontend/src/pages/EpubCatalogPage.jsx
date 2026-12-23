@@ -319,7 +319,8 @@ export default function EpubCatalogPage({ lockedGenre = '' }) {
       {/* ── Header ── */}
       <div className="hd-page-head">
         <h1 className="page-title">
-          <BookMarked size={24} style={{ color: 'var(--accent)' }} aria-hidden="true" /> Kho Truyện &amp; EPUB
+          <BookMarked size={24} style={{ color: 'var(--accent)' }} aria-hidden="true" />{' '}
+          {lockedGenre ? `Truyện ${lockedGenre}` : 'Kho Truyện & EPUB'}
         </h1>
         <p className="page-subtitle" aria-live="polite">
           {loading ? 'Đang tải...' : `${fmtNumber(total)} truyện`} — lọc theo thể loại, thẻ, số chương và đọc trực tiếp trên trình duyệt.

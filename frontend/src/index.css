@@ -70,7 +70,6 @@ body {
   min-height: 100vh;
   min-height: 100dvh;
   background: radial-gradient(circle at top right, #18111a 0%, #090b11 58%, #05060a 100%);
-  background-attachment: fixed;
   -webkit-font-smoothing: antialiased;
   height: auto;
   overflow-x: hidden;
@@ -154,7 +153,7 @@ a:hover {
   padding: 10px 16px;
   border-radius: 8px;
   font-family: inherit;
-  font-size: 0.95rem;
+  font-size: 1rem;
   transition: border-color 0.2s, box-shadow 0.2s;
   outline: none;
   width: 100%;

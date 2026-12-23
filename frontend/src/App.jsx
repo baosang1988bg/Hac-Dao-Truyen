@@ -2,8 +2,6 @@ import { Suspense, useEffect } from 'react';
 import { Routes, Route, useLocation, useParams } from 'react-router-dom'
 import { ADMIN_BASE, ADMIN_LOGIN } from './utils/adminPaths'
 import GuestLayout from './layouts/GuestLayout'
-import AdminLayout from './layouts/AdminLayout'
-import RequireAdmin from './components/admin/RequireAdmin'
 import { SpinnerIcon } from './components/shared/ui'
 import AppErrorBoundary from './components/AppErrorBoundary'
 import AuthProvider from './context/AuthContext'
@@ -12,10 +10,14 @@ import { initAnalytics, trackPageView, installClickTracking, installSessionQuali
 import { getUserInfo } from './userApi'
 import { runWhenIdle } from './utils/idle'
 import { genreLabelFromSlug } from './utils/genreLabels'
-// Trang chủ là điểm vào phổ biến nhất → giữ eager để không nháy loading.
-import HomePage from './pages/HomePage'
 import './index.css'
 import './styles/reading.css'
+
+// Tách HomePage + khu Admin thành chunk riêng để độc giả từ Google vào thẳng
+// /novel/:slug hoặc /novel/:slug/read/:chapter không phải tải JS trang chủ & admin.
+const HomePage = lazyWithReload(() => import('./pages/HomePage'))
+const AdminLayout = lazyWithReload(() => import('./layouts/AdminLayout'))
+const RequireAdmin = lazyWithReload(() => import('./components/admin/RequireAdmin'))
 
 // Trang đọc (chi tiết truyện, Reader, Tủ truyện) → chunk riêng. NovelPage được
 // prefetch khi trình duyệt rảnh sau khi trang chủ tải xong (xem App bên dưới).
@@ -91,7 +93,7 @@ function GenreRoute() {
   const { genreSlug } = useParams()
   const label = genreLabelFromSlug(genreSlug)
   if (!label) return lazyPage(<NotFoundPage />)
-  return <EpubCatalogPage lockedGenre={label} />
+  return lazyPage(<EpubCatalogPage lockedGenre={label} />)
 }
 
 /**
@@ -182,15 +184,15 @@ function App() {
       </Route>
 
       <Route element={<GuestLayout />}>
-        <Route path="/" element={<HomePage />} />
+        <Route path="/" element={lazyPage(<HomePage />)} />
         <Route path="/cap-nhat" element={lazyPage(<UpdatesPage />)} />
         <Route path="/library" element={lazyPage(<LibraryPage />)} />
         <Route path="/lich-su" element={lazyPage(<HistoryPage />)} />
-        <Route path="/account" element={<AccountPage />} />
+        <Route path="/account" element={lazyPage(<AccountPage />)} />
         <Route path="/novel/:slug" element={lazyPage(<NovelPage />)} />
         <Route path="/novel/:slug/read/:chapter" element={lazyPage(<Reader />)} />
-        <Route path="/novel/:slug/epub-reader" element={<EpubReader />} />
-        <Route path="/epub" element={<EpubCatalogPage />} />
+        <Route path="/novel/:slug/epub-reader" element={lazyPage(<EpubReader />)} />
+        <Route path="/epub" element={lazyPage(<EpubCatalogPage />)} />
         <Route path="/the-loai/:genreSlug" element={<GenreRoute />} />
         <Route path="/tac-gia/:author" element={lazyPage(<AuthorPage />)} />
         <Route path="/cho-dich" element={lazyPage(<WaitingQueuePage />)} />

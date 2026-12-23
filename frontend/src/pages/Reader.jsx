@@ -5,6 +5,7 @@ import { ArrowLeft, ArrowRight, Home, ChevronUp, Settings, Download, Volume2, Pa
 import ReactMarkdown from 'react-markdown'
 import userApi, { isLoggedIn, getIdentityNamespace } from '../userApi'
 import ChapterComments from '../components/ChapterComments'
+import LazyMount from '../components/LazyMount'
 import Modal from '../components/ui/Modal'
 import ReaderSettingsPanel from '../components/ReaderSettingsPanel'
 import ReaderChapterDrawer from '../components/ReaderChapterDrawer'
@@ -1704,8 +1705,12 @@ export default function Reader() {
           </div>
         )}
 
-        {/* Bình luận theo chương — dưới nội dung, trước thanh điều hướng */}
-        {ready && <ChapterComments slug={slug} chapter={chapter} />}
+        {/* Bình luận theo chương — chỉ mount & gọi API khi người đọc cuộn gần tới cuối chương (tiết kiệm D1 reads) */}
+        {ready && (
+          <LazyMount minHeight={160}>
+            <ChapterComments slug={slug} chapter={chapter} />
+          </LazyMount>
+        )}
 
         <ReaderNavBar position="bottom" {...navProps} />
       </div>

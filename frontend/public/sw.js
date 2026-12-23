@@ -20,7 +20,7 @@
    ═══════════════════════════════════════════════════════════════════════════ */
 
 // Tăng version khi đổi logic SW/app shell → activate xoá cache cũ, client nhận bản mới.
-const STATIC_CACHE = 'hacdao-static-v6'
+const STATIC_CACHE = 'hacdao-static-v7'
 const CHAPTER_CACHE = 'hacdao-chapters-v1'
 // GIỮ tên v1: dữ liệu API (mục lục/chi tiết truyện) là thứ người dùng cần để
 // đọc offline — đổi tên sẽ khiến activate xoá sạch. Đổi logic route API không
@@ -43,8 +43,6 @@ const APP_SHELL = [
   '/manifest.webmanifest',
   '/favicon.svg',
   '/images/logo-mark.webp',
-  '/icon-192.svg',
-  '/icon-512.svg',
 ]
 
 self.addEventListener('install', (event) => {
@@ -261,11 +259,45 @@ async function downloadEpub(request, slug) {
   return response
 }
 
+/** Cắt đúng lát 206 Partial Content từ EPUB đã cache offline khi trình đọc gửi Range header (tiết kiệm RAM mobile). */
+async function sliceCachedRange(cachedResponse, rangeHeader) {
+  const m = /^bytes=(\d*)-(\d*)$/i.exec(String(rangeHeader || '').trim())
+  if (!m) return cachedResponse
+  const blob = await cachedResponse.blob()
+  const total = blob.size
+  if (!total) return cachedResponse
+  let start = m[1] === '' ? null : Number(m[1])
+  let end = m[2] === '' ? null : Number(m[2])
+  if (start === null && end !== null) {
+    // Suffix range: bytes=-N
+    start = Math.max(0, total - end)
+    end = total - 1
+  } else {
+    start = start ?? 0
+    end = end === null ? total - 1 : Math.min(end, total - 1)
+  }
+  if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || start > end || start >= total) {
+    return new Response(null, {
+      status: 416,
+      headers: { 'Content-Range': `bytes */${total}` },
+    })
+  }
+  const sliced = blob.slice(start, end + 1)
+  const headers = new Headers(cachedResponse.headers)
+  headers.set('Content-Range', `bytes ${start}-${end}/${total}`)
+  headers.set('Content-Length', String(sliced.size))
+  headers.set('Accept-Ranges', 'bytes')
+  return new Response(sliced, { status: 206, statusText: 'Partial Content', headers })
+}
+
 /** Đọc EPUB đã tải offline; chỉ tải mới nếu người dùng chủ động bấm tải. */
 async function handleEpub(request, slug, isExplicitDownload) {
   const cache = await caches.open(EPUB_CACHE)
   const cached = await cache.match(epubRequestFor(slug))
-  if (cached && !isExplicitDownload) return cached
+  if (cached && !isExplicitDownload) {
+    const range = request.headers.get('Range')
+    return range ? sliceCachedRange(cached, range) : cached
+  }
   if (isExplicitDownload) return downloadEpub(request, slug)
   // Không có trong cache và không phải yêu cầu tải offline → để mạng xử lý bình thường.
   return fetch(request)

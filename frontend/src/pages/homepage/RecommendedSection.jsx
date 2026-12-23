@@ -3,6 +3,7 @@ import { Sparkles } from 'lucide-react'
 import SectionHeader from '../../components/ui/SectionHeader'
 import NovelGrid from '../../components/ui/NovelGrid'
 import { getPublicCatalog } from '../../utils/apiCache'
+import { genreSlugFromLabel } from '../../utils/genreLabels'
 import { recommendFromHistory, buildCuratedShelves, vietnamDateKey } from '../../utils/catalog'
 import { getAllHistory } from '../../utils/readingHistory'
 import { isNovelCompleted } from '../../utils/novelStatus'
@@ -37,7 +38,12 @@ export default function RecommendedSection() {
               title: 'Gợi Ý Cho Bạn',
               items: personal.items,
               topGenres: personal.topGenres,
-              href: personal.topGenres[0] ? `/epub?genre=${encodeURIComponent(personal.topGenres[0])}` : '/epub',
+              href: (() => {
+                const topG = personal.topGenres[0]
+                if (!topG) return '/epub'
+                const gs = genreSlugFromLabel(topG)
+                return gs ? `/the-loai/${gs}` : `/epub?genre=${encodeURIComponent(topG)}`
+              })(),
             })
           }
         }

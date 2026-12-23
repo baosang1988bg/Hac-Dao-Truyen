@@ -2,6 +2,8 @@ import { Link } from 'react-router-dom'
 import { Flame, Play, Eye, BookOpen } from 'lucide-react'
 import { extractNovels, TOP_VIEWS_PARAMS } from '../../utils/novelsApi'
 import { useCachedGet } from '../../utils/apiCache'
+import { genreSlugFromLabel } from '../../utils/genreLabels'
+import { isMeaningfulAuthor } from '../../utils/catalog'
 import NovelCover from '../../components/NovelCover'
 import SectionHeader from '../../components/ui/SectionHeader'
 import { novelDisplayTitle, fmtNumber, cleanAuthor } from '../../utils/format'
@@ -64,8 +66,26 @@ export default function MonthlyPopularSection() {
           </h2>
 
           <div className="hp-hero__meta">
-            {author && <span>Tác giả: <strong>{author}</strong></span>}
-            {genre && <span className="hp-hero__genre">{genre}</span>}
+            {author && (
+              <span>
+                Tác giả:{' '}
+                {isMeaningfulAuthor(author) ? (
+                  <Link to={`/tac-gia/${encodeURIComponent(author)}`} style={{ color: 'inherit', fontWeight: 700 }}>
+                    {author}
+                  </Link>
+                ) : (
+                  <strong>{author}</strong>
+                )}
+              </span>
+            )}
+            {genre && (() => {
+              const gs = genreSlugFromLabel(genre)
+              return gs ? (
+                <Link to={`/the-loai/${gs}`} className="hp-hero__genre">{genre}</Link>
+              ) : (
+                <span className="hp-hero__genre">{genre}</span>
+              )
+            })()}
           </div>
         </div>
 
