@@ -1,5 +1,5 @@
 {
-  "revision": 720,
+  "revision": 721,
   "conflicts": [
     {
       "term": "坤鼎",
@@ -161,6 +161,13 @@
       "suggested_value": "Lý Đông陽",
       "revision_seen": 679,
       "ts": "2026-12-23T11:56:14"
+    },
+    {
+      "term": "Vô Thủy Sơn",
+      "current_value": "无始山",
+      "suggested_value": "Vô Thủy Sơn",
+      "revision_seen": 721,
+      "ts": "2026-12-29T07:35:56"
     }
   ]
 }
