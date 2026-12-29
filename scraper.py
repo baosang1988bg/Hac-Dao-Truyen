@@ -680,7 +680,7 @@ class NovelScraper:
         if rule is not None:
             parsed = self._rule_engine.parse_chapter(html, url, rule=rule)
             if parsed.get("content"):
-                next_target = parsed.get("next_url") or parsed.get("next_page_url")
+                next_target = parsed.get("next_page_url") or parsed.get("next_url")
                 return parsed["title"], parsed["content"], parsed.get("prev_url"), next_target
 
         soup = BeautifulSoup(html, "html.parser")
