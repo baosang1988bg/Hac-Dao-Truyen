@@ -17,7 +17,7 @@ from urllib.parse import urlparse
 from playwright.async_api import async_playwright
 from bs4 import BeautifulSoup
 from fastapi import HTTPException
-from chapter_utils import extract_chapter_number_from_text
+from chapter_utils import clean_jina_chapter_markdown, extract_chapter_number_from_text
 from config import USER_AGENT, HEADLESS, SITE_SELECTORS
 from crawlers import RuleEngine, UniversalFetcher, extract_chapter_auto, extract_toc_auto
 from security_utils import validate_source_url
@@ -492,7 +492,8 @@ class NovelScraper:
                             if author_match:
                                 author_val = author_match.group(1).strip()
                                 break
-                        content_body = jina_md
+                        cleaned_body = clean_jina_chapter_markdown(jina_md)
+                        content_body = cleaned_body if cleaned_body else jina_md
                         # Jina trả về markdown thô, không có thẻ <a> — nếu trang là
                         # mục lục chương, link dạng "[Chương 1](url)" vẫn tồn tại
                         # trong text. Trích xuất và dựng lại thành <a href> thật để
@@ -501,7 +502,7 @@ class NovelScraper:
                         md_link_pattern = re.compile(r'\[([^\]\[]+)\]\((https?://[^\s\)]+)\)')
                         chapter_links_html = "".join(
                             f'<a href="{href}">{text}</a>'
-                            for text, href in md_link_pattern.findall(content_body)
+                            for text, href in md_link_pattern.findall(jina_md)
                         )
                         mock_html = (
                             f"<html><body><h1>{title_val}</h1>"
@@ -734,6 +735,9 @@ class NovelScraper:
             r"(?i)笔趣阁|顶点小说|起点中文|晋江文学|八八读书",
             r"(?i)本章未完.*点击下一页",
             r"(?i)www\.\S+\.com",
+            r"(?i)溫馨提示\s*[:：]|温馨提示\s*[:：]|站內信|站内信",
+            r"(?i)ad2iction\.com|genieesspv\.jp|gssprt\.jp",
+            r"(?i)閱讀進度\s*[:：]|主題模式\s*[:：]|字體選擇\s*[:：]|確定\s+恢復默認",
         ]
         lines = text.split("\n")
         cleaned = []

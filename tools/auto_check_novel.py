@@ -329,14 +329,22 @@ def sync_via_worker_api(slug: str, novel_meta: dict, pending: list, base_dir: Pa
         print(f"⚠️ [{slug}] Thư mục dịch {trans_dir} không tồn tại.")
         return False
 
+    from chapter_utils import is_source_error_page
     from migrate_to_cloudflare import get_chapter_number, get_title
-    # Bản dịch lỗi ("[Translation failed ...") KHÔNG BAO GIỜ được lên public —
-    # lọc ra, đẩy phần còn lại, và trả False để run CI đỏ (chương lỗi nằm lại
-    # trong failed_chapters.json, lượt sau retry_failed_chapters dịch lại).
+    # Bản dịch lỗi ("[Translation failed ..." hoặc trang báo lỗi nguồn đã lỡ
+    # bị dịch) và chương số <= 0 KHÔNG BAO GIỜ được lên public — lọc ra, đẩy
+    # phần còn lại, và trả False để run CI đỏ (chương lỗi nằm lại trong
+    # failed_chapters.json, lượt sau retry_failed_chapters dịch lại).
     failed_nums = set(find_failed_chapters(trans_dir))
+    invalid_nums = {c["number"] for c in pending if not isinstance(c.get("number"), int) or c["number"] <= 0}
+    if invalid_nums:
+        print(f"❌ [{slug}] Bỏ qua chương có số không hợp lệ (<= 0): {sorted(invalid_nums)}")
     if failed_nums & {c["number"] for c in pending}:
         print(f"❌ [{slug}] Bỏ qua chương dịch lỗi, không công bố: {sorted(failed_nums)}")
-    publishable = [c for c in pending if c["number"] not in failed_nums]
+    publishable = [
+        c for c in pending
+        if c.get("number") not in failed_nums and c.get("number") not in invalid_nums
+    ]
     if len(publishable) != len(pending):
         if publishable:
             sync_via_worker_api(slug, novel_meta, publishable, base_dir)
@@ -357,6 +365,9 @@ def sync_via_worker_api(slug: str, novel_meta: dict, pending: list, base_dir: Pa
         content = found_file.read_text(encoding="utf-8")
         first_line = content.splitlines()[0] if content else f"Chương {ch_num}"
         title = first_line.lstrip("# ").strip()
+        if is_source_error_page(title, content):
+            print(f"❌ [{slug}] Chặn đồng bộ Chương {ch_num} vì nội dung là trang báo lỗi nguồn: '{title}'")
+            return False
         item = {"filename": found_file.name, "title": title, "number": ch_num, "content": content}
         if c.get("expected_r2_key"):
             item["expected_r2_key"] = c["expected_r2_key"]
