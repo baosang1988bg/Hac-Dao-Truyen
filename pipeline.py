@@ -230,21 +230,51 @@ async def fetch_and_merge_paginated_chapter_async(scraper, url: str, logger) -> 
         return title, content, prev_url, next_url
 
     # Check for pagination (e.g. "第...章 ... (1/2)", "(1/3)", "(1/4)")
+    # Lưu ý: RuleEngine.parse_chapter đã bỏ "(1/2)" khỏi `title`, và Jina cleaner
+    # cũng bỏ dòng `Title: ... (1/2)` khỏi `content`. Vì vậy PHẢI kiểm cả thẻ
+    # <title>/<h1> trong `html` gốc (cũng như link phân trang `_2.html`).
     import re as _re_page
-    search_text = (title or "") + " " + (content[:500] if content else "") + " " + (content[-300:] if content else "")
+    html_headers = " ".join(
+        _re_page.findall(r"<(?:h1|title)[^>]*>(.*?)</(?:h1|title)>", html, flags=_re_page.IGNORECASE | _re_page.DOTALL)
+    )
+    search_text = (
+        html_headers
+        + " "
+        + (title or "")
+        + " "
+        + (content[:500] if content else "")
+        + " "
+        + (content[-300:] if content else "")
+    )
     m_page = _re_page.search(r'[\(\（]\s*1\s*/\s*(\d+)\s*[\)\）]', search_text)
-    if m_page:
-        total_pages = int(m_page.group(1))
+
+    def get_page_url(base_url: str, page_num: int) -> str:
+        if re.search(r'_\d+_\d+\.html$', base_url):
+            return re.sub(r'_(\d+)\.html$', f'_{page_num}.html', base_url)
+        return re.sub(r'\.html$', f'_{page_num}.html', base_url)
+
+    total_pages = int(m_page.group(1)) if m_page else 1
+    # Fallback: nếu HTML có sẵn link `_2.html` của chính chương này (dù tiêu đề
+    # không ghi "(1/2)"), vẫn tự nhận diện là chương nhiều trang.
+    if total_pages <= 1 and url.endswith(".html"):
+        expected_p2 = get_page_url(url, 2)
+        p2_tail = expected_p2.rsplit("/", 1)[-1]
+        if (next_url and next_url.endswith(p2_tail)) or (p2_tail in html):
+            total_pages = 2
+
+    if total_pages > 1:
         current_page = 1
 
-        def get_page_url(base_url: str, page_num: int) -> str:
-            if re.search(r'_\d+_\d+\.html$', base_url):
-                return re.sub(r'_(\d+)\.html$', f'_{page_num}.html', base_url)
-            else:
-                return re.sub(r'\.html$', f'_{page_num}.html', base_url)
+        def _resolve_next_page_url(candidate: str | None, next_page_num: int) -> str:
+            expected = get_page_url(url, next_page_num)
+            expected_tail = expected.rsplit("/", 1)[-1]
+            # Chỉ dùng link `candidate` từ HTML nếu nó thực sự là trang tiếp theo
+            # của CÙNG chương này; tránh đi nhầm sang URL chương kế tiếp.
+            if candidate and candidate.endswith(expected_tail):
+                return candidate
+            return expected
 
-        # If next_url is None, generate it for page 2
-        current_url = next_url if next_url else get_page_url(url, 2)
+        current_url = _resolve_next_page_url(next_url, 2)
 
         logger.info(f"[*] Phát hiện chương phân trang (1/{total_pages}), đang cào các trang tiếp theo...")
 
@@ -255,13 +285,18 @@ async def fetch_and_merge_paginated_chapter_async(scraper, url: str, logger) -> 
                 logger.error(f"[!] Lỗi cào trang {current_page + 1}/{total_pages} từ: {current_url}")
                 raise RuntimeError(f"Lỗi cào trang {current_page + 1}/{total_pages} của chương phân trang: {current_url}")
             next_title, next_content, _, next_url = scraper.parse_content(next_html, current_url)
-            if next_content and "Could not find" not in next_content:
+            if next_content and "Could not find" not in next_content and not is_source_error_page(next_title or "", next_content):
                 content += "\n\n" + next_content
             current_page += 1
 
-            # Construct next URL if missing but we need more pages
-            if not next_url and current_page < total_pages:
-                current_url = get_page_url(url, current_page + 1)
+            # Kiểm tra thêm nếu trang 2 lại có link sang trang 3 (trường hợp fallback total_pages=2)
+            if current_page == total_pages and not m_page and url.endswith(".html"):
+                p_more_tail = get_page_url(url, current_page + 1).rsplit("/", 1)[-1]
+                if (next_url and next_url.endswith(p_more_tail)) or (p_more_tail in next_html):
+                    total_pages += 1
+
+            if current_page < total_pages:
+                current_url = _resolve_next_page_url(next_url, current_page + 1)
             else:
                 current_url = next_url
 

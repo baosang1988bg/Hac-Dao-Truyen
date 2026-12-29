@@ -282,3 +282,47 @@ def test_clean_chapter_overrides_stale_failed_file(tmp_path, monkeypatch):
     assert ok is True
     assert len(sent) == 1
     assert sent[0]["chapters"][0]["filename"] == "Chương 1547 - Chiến hỏa lại bùng nổ_VI.md"
+
+
+def test_fetch_and_merge_paginated_chapter_detects_html_h1_even_when_rule_strips_title():
+    import asyncio
+
+    class _FakeScraper:
+        def __init__(self):
+            self.fetched_urls = []
+
+        async def fetch_html(self, url):
+            self.fetched_urls.append(url)
+            if url.endswith("8096_1741.html"):
+                return "<html><body><h1>第1745章 晉陞風雲！ (1/2)</h1><div id='content'>Phần 1 nội dung.</div></body></html>"
+            if url.endswith("8096_1741_2.html"):
+                return "<html><body><h1>第1745章 晉陞風雲！ (2/2)</h1><div id='content'>Phần 2 nội dung.</div></body></html>"
+            return None
+
+        def parse_content(self, html, url):
+            # Giả lập RuleEngine đã xóa (1/2) khỏi title và không có next_url
+            if url.endswith("8096_1741.html"):
+                return "第1745章 晉陞風雲！", "Phần 1 nội dung.", None, "https://www.novel543.com/0906627296/8096_1742.html"
+            return "第1745章 晉陞風雲！", "Phần 2 nội dung.", None, "https://www.novel543.com/0906627296/8096_1742.html"
+
+    scraper = _FakeScraper()
+    loop = asyncio.new_event_loop()
+    try:
+        res = loop.run_until_complete(
+            pipeline.fetch_and_merge_paginated_chapter_async(
+                scraper,
+                "https://www.novel543.com/0906627296/8096_1741.html",
+                logging.getLogger("test"),
+            )
+        )
+    finally:
+        loop.close()
+    assert res is not None
+    title, content, _, _ = res
+    assert title == "第1745章 晉陞風雲！"
+    assert "Phần 1 nội dung." in content
+    assert "Phần 2 nội dung." in content
+    assert scraper.fetched_urls == [
+        "https://www.novel543.com/0906627296/8096_1741.html",
+        "https://www.novel543.com/0906627296/8096_1741_2.html",
+    ]
