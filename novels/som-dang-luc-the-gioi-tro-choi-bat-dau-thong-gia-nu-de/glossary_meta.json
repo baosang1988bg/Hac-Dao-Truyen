@@ -1,5 +1,5 @@
 {
-  "revision": 724,
+  "revision": 733,
   "conflicts": [
     {
       "term": "坤鼎",
@@ -175,6 +175,13 @@
       "suggested_value": "Lý Cảnh松",
       "revision_seen": 724,
       "ts": "2026-12-29T07:46:29"
+    },
+    {
+      "term": "周柴荣",
+      "current_value": "Chu Sài荣",
+      "suggested_value": "Chu Sài Rong",
+      "revision_seen": 728,
+      "ts": "2026-12-29T07:48:30"
     }
   ]
 }
