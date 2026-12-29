@@ -247,3 +247,38 @@ def test_deduplicate_catalog_removes_zero_and_prefers_url_entry():
     assert [c["number"] for c in cleaned] == [1, 2, 1342]
     assert cleaned[2]["url"] == "https://x/1342"
     assert stats == {"before": 5, "after": 3, "removed_invalid": 1, "removed_duplicates": 1}
+
+
+def test_clean_chapter_overrides_stale_failed_file(tmp_path, monkeypatch):
+    trans_dir = tmp_path / "novels" / "demo" / "translated"
+    trans_dir.mkdir(parents=True)
+    stale = trans_dir / "Chương 1547 - Lỗi Chương 1547_VI.md"
+    stale.write_text(
+        "# Chương 1547: Lỗi Chương 1547\n\nChương bị lỗi, tạm thời không thể xem, có thể đọc chương tiếp theo trước.\n",
+        encoding="utf-8",
+    )
+    clean = trans_dir / "Chương 1547 - Chiến hỏa lại bùng nổ_VI.md"
+    clean.write_text(
+        "# Chương 1547: Chiến hỏa lại bùng nổ\n\n" + ("Nội dung thật dài đầy đủ. " * 100),
+        encoding="utf-8",
+    )
+
+    # find_failed_chapters không được gắn cờ 1547 khi đã có bản sạch
+    assert auto_check_novel.find_failed_chapters(trans_dir) == {}
+
+    # sync_via_worker_api phải chọn đúng bản sạch để đồng bộ
+    monkeypatch.setenv("HACDAO_SYNC_KEY", "test-key")
+    sent = []
+    monkeypatch.setattr(
+        "tools.sync_transport.send_chunk",
+        lambda conn, payload, **kw: (sent.append(payload) or {"success": True}, conn),
+    )
+    ok = auto_check_novel.sync_via_worker_api(
+        "demo",
+        {"title": "Demo", "total_chapters": 1547},
+        [{"number": 1547}],
+        tmp_path,
+    )
+    assert ok is True
+    assert len(sent) == 1
+    assert sent[0]["chapters"][0]["filename"] == "Chương 1547 - Chiến hỏa lại bùng nổ_VI.md"

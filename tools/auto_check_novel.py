@@ -144,18 +144,23 @@ def discover_auto_check_slugs():
 
 
 def find_failed_chapters(trans_dir: Path) -> dict:
-    """{số chương: file} cho các bản dịch lỗi (đầu file có "[Translation failed")."""
+    """{số chương: file} cho các bản dịch lỗi (đầu file có "[Translation failed"
+    hoặc trang báo lỗi nguồn) MÀ CHƯA có bản dịch sạch thay thế cho cùng số chương."""
     from chapter_utils import is_failed_translation
     from migrate_to_cloudflare import get_chapter_number, get_title
     failed = {}
+    clean_nums = set()
     if not trans_dir.exists():
         return failed
     for fp in sorted(trans_dir.glob("*.md")):
+        num = get_chapter_number(get_title(fp), fp.name)
+        if not num:
+            continue
         if is_failed_translation(str(fp)):
-            num = get_chapter_number(get_title(fp), fp.name)
-            if num:
-                failed[num] = fp
-    return failed
+            failed.setdefault(num, fp)
+        else:
+            clean_nums.add(num)
+    return {num: fp for num, fp in failed.items() if num not in clean_nums}
 
 
 def find_failed_from_log(novel_dir: Path, catalog: list[dict], trans_dir: Path) -> dict[int, str]:
@@ -350,11 +355,17 @@ def sync_via_worker_api(slug: str, novel_meta: dict, pending: list, base_dir: Pa
             sync_via_worker_api(slug, novel_meta, publishable, base_dir)
         return False
 
-    # Lập chỉ mục 1 lần (trước đây quét lại cả thư mục cho TỪNG chương — chậm
-    # khi đẩy hàng trăm chương). Giữ file đầu tiên theo thứ tự glob như cũ.
+    # Lập chỉ mục 1 lần: luôn ưu tiên bản dịch sạch nếu cùng 1 số chương còn sót
+    # file lỗi cũ (vd 'Chương 1547 - Lỗi Chương 1547_VI.md') nằm cạnh bản mới.
+    from chapter_utils import is_failed_translation
     file_by_num = {}
-    for fp in trans_dir.glob("*.md"):
-        file_by_num.setdefault(get_chapter_number(get_title(fp), fp.name), fp)
+    for fp in sorted(trans_dir.glob("*.md")):
+        num = get_chapter_number(get_title(fp), fp.name)
+        if not num:
+            continue
+        if is_failed_translation(str(fp)):
+            continue
+        file_by_num.setdefault(num, fp)
     chapters_to_sync = []
     for c in pending:
         ch_num = c["number"]
