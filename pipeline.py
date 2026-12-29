@@ -996,6 +996,20 @@ def _write_chapter_file(ctx: TranslationContext, title: str, chunk: str,
 
     with open(out, "w", encoding="utf-8") as f:
         f.write(_clean_hdr + "".join(_body_lines) + f"\n\n*(Bản dịch được thực hiện bởi model: {model_used})*\n")
+    # Nếu vừa ghi thành công bản dịch sạch cho Chương N (không phải split part),
+    # tự dọn các file lỗi cũ của cùng Chương N (vd 'Chương 1547 - Lỗi Chương 1547_VI.md')
+    # để tránh nằm song song gây nhiễu cho bước sync/audit.
+    if _chap_num and not part_match and not is_failed_translation(out):
+        _prefix = f"Chương {_chap_num} "
+        for _existing in os.listdir(profile.translated_dir):
+            if _existing.startswith(_prefix) and _existing.endswith("_VI.md"):
+                _cand = os.path.join(profile.translated_dir, _existing)
+                if os.path.abspath(_cand) != os.path.abspath(out) and is_failed_translation(_cand):
+                    try:
+                        os.remove(_cand)
+                        logger.info(f"[🧹] Đã xóa file bản lỗi cũ: {_existing}")
+                    except OSError:
+                        pass
     logger.info(f"[+] Saved: {out}")
 
 
