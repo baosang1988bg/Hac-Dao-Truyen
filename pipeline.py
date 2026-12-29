@@ -35,6 +35,8 @@ from config import (
 from novel_manager import NovelProfile, load_novel
 from chapter_utils import (
     safe_filename,
+    strip_pagination_suffix,
+    is_source_error_page,
     is_already_translated,
     is_failed_translation,
     is_split_original,
@@ -971,16 +973,21 @@ def _write_chapter_file(ctx: TranslationContext, title: str, chunk: str,
             _vi_title = _hm.group(1).strip()
             _body_lines = _chunk_lines[1:]
 
-    # Clean double prefixes in title
+    # Clean double prefixes and pagination suffixes like "(1/2)" in title
     _vi_title = re.sub(r"^(Chương\s+[\w\d]+|第[一二三四五六七八九十\d\s]+章)\s*[:：\-]*\s*", "", _vi_title, flags=re.IGNORECASE).strip()
+    _vi_title = strip_pagination_suffix(_vi_title)
 
     _cat_item = ctx.url_to_catalog_item.get(chap_url)
     _chap_num = _cat_item["number"] if _cat_item else 0
-    _clean_hdr = f"# Chương {_chap_num}: {_vi_title}\n" if _chap_num else f"# {_vi_title}\n"
+    if _chap_num:
+        _clean_hdr = f"# Chương {_chap_num}: {_vi_title}\n" if _vi_title else f"# Chương {_chap_num}\n"
+        _file_stem = f"Chương {_chap_num} - {_vi_title}" if _vi_title else f"Chương {_chap_num}"
+    else:
+        _clean_hdr = f"# {_vi_title}\n"
+        _file_stem = _vi_title
 
     # Redefine out path to be Vietnamese filename instead of Chinese
     part_match = re.match(r'^(.+)-(\d+)$', title)
-    _file_stem = f"Chương {_chap_num} - {_vi_title}" if _chap_num else _vi_title
     if part_match:
         part_n = int(part_match.group(2))
         out = os.path.join(profile.translated_dir, f"{safe_filename(_file_stem)}-{part_n}_VI.md")
@@ -1076,10 +1083,11 @@ def _tally_chapter_result(ctx: TranslationContext, title: str, chunk: str):
 
 
 def _finish_batch(ctx: TranslationContext, batch_copy, urls_copy, new_glossary, summary,
-                  batch_seq=None):
+                  batch_seq=None, failed_indices=None):
     """Sau khi lưu hết batch: cập nhật glossary + tiến độ profile + summary chuyền tiếp."""
     args, profile = ctx.args, ctx.profile
     batch_len = len(batch_copy)
+    failed_set = set(failed_indices or ())
 
     # Batch finished, ensure final count is sent (redundant but safe)
     ctx.report_progress(ctx.translated_count, args.chapters, "running",
@@ -1093,16 +1101,31 @@ def _finish_batch(ctx: TranslationContext, batch_copy, urls_copy, new_glossary, 
         if conflicts:
             ctx.session_usage["glossary_conflicts"].extend(conflicts)
 
-    if urls_copy:
+    # Chỉ đẩy last_chapter_number tới chương LIÊN TIẾP cuối cùng thực sự thành công.
+    # Nếu batch có chương thất bại ở vị trí k, KHÔNG nhảy cóc qua k để lượt chạy sau
+    # không bỏ sót vĩnh viễn chương lỗi.
+    contiguous_ok_count = 0
+    for idx in range(batch_len):
+        if idx in failed_set:
+            break
+        contiguous_ok_count += 1
+
+    if urls_copy and contiguous_ok_count > 0:
+        last_ok_url = urls_copy[contiguous_ok_count - 1]
         if ctx.catalog_active:
             ch_num = profile.last_chapter_number
             for idx, item in enumerate(ctx.catalog):
-                if item.get("url") == urls_copy[-1]:
+                if item.get("url") == last_ok_url:
                     ch_num = item["number"]
                     break
-            update_profile_progress_safely(profile.slug, urls_copy[-1], ch_num)
+            update_profile_progress_safely(profile.slug, last_ok_url, ch_num)
         else:
-            update_profile_progress_safely(profile.slug, urls_copy[-1], profile.last_chapter_number + batch_len)
+            update_profile_progress_safely(profile.slug, last_ok_url, profile.last_chapter_number + contiguous_ok_count)
+    elif failed_set:
+        ctx.logger.warning(
+            f"[!] Batch có chương lỗi tại vị trí {sorted(failed_set)} — giữ nguyên "
+            f"last_chapter_number={profile.last_chapter_number} để không bỏ sót chương."
+        )
 
     # D02: previous_summary chỉ được ghi đè bởi batch có seq MỚI HƠN batch đã
     # áp dụng gần nhất — các batch chạy song song có thể hoàn thành không
@@ -1144,6 +1167,7 @@ async def process_batch_async(ctx: TranslationContext, batch_copy, urls_copy,
         ctx, batch_copy, summary_copy, batch_id, batch_titles
     )
 
+    failed_indices = set()
     for i, (title, content) in enumerate(batch_copy):
         chunk = translated_chapters[i] if i < len(translated_chapters) else None
         _model_used = _m
@@ -1155,13 +1179,16 @@ async def process_batch_async(ctx: TranslationContext, batch_copy, urls_copy,
         _chap_url = urls_copy[i] if i < len(urls_copy) else ""
         # Chương dịch thất bại (kể cả sau retry riêng lẻ) → ghi vào
         # failed_chapters.json để tools/retry_failed.py xử lý lại (roadmap 2.5)
-        if "[Translation failed" in (chunk or "")[:100]:
+        is_err = "[Translation failed" in (chunk or "")[:100] or is_source_error_page(title, chunk or "")
+        if is_err:
+            failed_indices.add(i)
             _record_failed_chapter(ctx.profile.slug, _chap_url, title,
                                    (chunk or "").strip()[:300])
         _write_chapter_file(ctx, title, chunk, _chap_url, _model_used)
         _tally_chapter_result(ctx, title, chunk)
 
-    _finish_batch(ctx, batch_copy, urls_copy, new_glossary, summary, batch_seq=batch_seq)
+    _finish_batch(ctx, batch_copy, urls_copy, new_glossary, summary,
+                  batch_seq=batch_seq, failed_indices=failed_indices)
 
 
 async def flush_batch(ctx: TranslationContext):
@@ -1307,6 +1334,30 @@ async def run_catalog_flow(ctx: TranslationContext):
             ctx.report_progress(ctx.translated_count, args.chapters, "error", f"Lỗi: Nội dung chương {item['number']} bị trống")
             break
 
+        content_lower = content.lower()
+        is_block_page = any(
+            k in content_lower
+            for k in ("cloudflare", "security check", "attention required", "captcha", "checking your browser")
+        )
+        if is_source_error_page(title, content) or is_block_page or len(content.strip()) < 150:
+            logger.error(
+                f"[!] Nguồn trả trang lỗi/chặn cho chương {item.get('number')} ({title}) tại {url} "
+                f"(len={len(content.strip())}) — ghi vào failed_chapters.json và bỏ qua không dịch rác."
+            )
+            _record_failed_chapter(
+                profile.slug,
+                url,
+                title or title_orig,
+                f"Source error/block page (len={len(content.strip())}): {content.strip()[:200]}",
+            )
+            ctx.report_progress(
+                ctx.translated_count,
+                args.chapters,
+                "error",
+                f"Lỗi nguồn tạm thời ở chương {item.get('number')}: {title}",
+            )
+            break
+
         validate_raw_content(content, title, logger)
 
         source_tag = "[📖 Local]" if has_local else "[🌐 Crawled]"
@@ -1355,8 +1406,15 @@ async def run_sequential_flow(ctx: TranslationContext):
         )
         is_empty_title = not title or title.strip() == "" or title == "Untitled Chapter"
 
-        if not content or len(content.strip()) < 200 or "Could not find" in content or is_block_page or is_empty_title:
-            logger.error(f"[!] Could not parse content (error/block page/empty title): {ctx.current_url} | Title: {title} | Content Len: {len(content) if content else 0}")
+        if not content or len(content.strip()) < 200 or "Could not find" in content or is_block_page or is_empty_title or is_source_error_page(title, content):
+            logger.error(f"[!] Could not parse content (error/block/source-error page/empty title): {ctx.current_url} | Title: {title} | Content Len: {len(content) if content else 0}")
+            if is_source_error_page(title, content or ""):
+                _record_failed_chapter(
+                    ctx.profile.slug,
+                    ctx.current_url,
+                    title or "",
+                    f"Source error page: {(content or '').strip()[:200]}",
+                )
             ctx.report_progress(ctx.translated_count, args.chapters, "error", f"Lỗi: Không thể phân tích nội dung tại {ctx.current_url}")
             break
 

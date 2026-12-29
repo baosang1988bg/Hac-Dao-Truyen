@@ -149,19 +149,140 @@ def safe_filename(name: str) -> str:
     return "".join(c for c in name if c.isalnum() or c in (" ", "-", "_")).strip()
 
 
+_PAGINATION_SUFFIX_RE = re.compile(r"\s*[\(\（]\s*\d+\s*/\s*\d+\s*[\)\）]\s*$")
+
+_SOURCE_ERROR_TITLE_ZH_RE = re.compile(
+    r"(?:章節錯誤|章节错误|^\s*缺\s*\d+\s*$)",
+    re.IGNORECASE,
+)
+_SOURCE_ERROR_BODY_ZH_RE = re.compile(
+    r"(?:章節錯誤|章节错误)[^\n]{0,30}(?:暫時看不了|暂时看不了|暫時無法查看|暂时无法查看)"
+    r"|可以先看下一章",
+    re.IGNORECASE,
+)
+_SOURCE_ERROR_TITLE_VI_RE = re.compile(
+    r"^(?:#\s*)?(?:Chương\s+\d+\s*[:\-]\s*)?(?:Lỗi\s*chương(?:\s*\d+)?|Sót\s*\d+)\s*$",
+    re.IGNORECASE,
+)
+_SOURCE_ERROR_BODY_VI_RE = re.compile(
+    r"(?:chương\s+bị\s+lỗi|lỗi\s+chương)[^\n]{0,40}tạm\s+thời\s+không\s+(?:thể\s+)?xem"
+    r"|(?:bạn\s+)?có\s+thể\s+(?:xem|đọc)\s+chương\s+tiếp\s+theo\s+trước",
+    re.IGNORECASE,
+)
+
+# Ngưỡng tối đa để coi 1 trang ngắn là placeholder báo lỗi nguồn (tránh false positive
+# nếu 1 chương truyện dài bình thường vô tình có câu thoại nhắc tới "lỗi chương").
+_SOURCE_ERROR_MAX_LEN = 1800
+
+
+def strip_pagination_suffix(title: str) -> str:
+    """Bỏ hậu tố phân trang cuối tiêu đề, ví dụ '(1/2)', '（2/2）'."""
+    if not title:
+        return ""
+    return _PAGINATION_SUFFIX_RE.sub("", title).strip()
+
+
+def is_source_error_page(title: str, content: str) -> bool:
+    """Nhận diện trang báo lỗi placeholder từ nguồn (vd novel543 '章節錯誤1932' /
+    '暫時看不了') ở cả bản thô tiếng Trung lẫn bản đã lỡ dịch sang tiếng Việt."""
+    clean_title = (title or "").strip().lstrip("#").strip()
+    clean_body = (content or "").strip()
+    body_len = len(clean_body)
+
+    if _SOURCE_ERROR_TITLE_ZH_RE.search(clean_title):
+        return True
+    if _SOURCE_ERROR_TITLE_VI_RE.match(clean_title) and body_len < _SOURCE_ERROR_MAX_LEN:
+        return True
+    if body_len < _SOURCE_ERROR_MAX_LEN:
+        if _SOURCE_ERROR_BODY_ZH_RE.search(clean_body):
+            return True
+        if _SOURCE_ERROR_BODY_VI_RE.search(clean_body):
+            return True
+    return False
+
+
+_JINA_HEADER_PREFIXES = (
+    "Title:",
+    "URL Source:",
+    "Published Time:",
+    "Markdown Content:",
+    "Warning:",
+)
+_JINA_NOISE_LINE_RE = re.compile(
+    r"^(?:"
+    r"!\s*\[[^\]]*\]\([^\)]+\)"
+    r"|\*\s*(?:\[首页\]|\[首頁\]|/|\[[^\]]*\]\(https?://[^\)]+\)|目錄|設置|收藏|書頁|顶部|頂部|分享|報錯|上頁|下頁)$"
+    r"|\[上一章\]\([^\)]+\)\s*\|"
+    r"|\[聯絡我們\]\([^\)]+\)"
+    r"|溫馨提示\s*[:：]|温馨提示\s*[:：]"
+    r"|閱讀進度\s*[:：]|阅读进度\s*[:：]"
+    r"|主題模式\s*[:：]|主题模式\s*[:：]"
+    r"|字體選擇\s*[:：]|字体选择\s*[:：]"
+    r"|默認\s+思源黑體|默认\s+思源黑体"
+    r"|確定\s+恢復默認|确定\s+恢复默认"
+    r"|設置\s*$|设置\s*$"
+    r")",
+    re.IGNORECASE,
+)
+_JINA_AD_DOMAIN_RE = re.compile(
+    r"(?:ad2iction\.com|genieesspv\.jp|gssprt\.jp|doubleclick\.net|googlesyndication\.com)",
+    re.IGNORECASE,
+)
+
+
+def clean_jina_chapter_markdown(jina_md: str) -> str:
+    """Làm sạch rác header/footer/quảng cáo do Jina Reader trả về trên trang chương
+    (đặc biệt novel543.com: Title/URL Source, breadcrumb, ảnh quảng cáo, 溫馨提示,
+    menu cài đặt đọc) để AI không dịch nhầm vào nội dung chương."""
+    if not jina_md:
+        return ""
+    lines = jina_md.splitlines()
+    # Nếu có dòng 'Markdown Content:', bỏ toàn bộ block metadata phía trên nó
+    start_idx = 0
+    for idx, line in enumerate(lines[:15]):
+        if line.strip().startswith("Markdown Content:"):
+            start_idx = idx + 1
+            break
+
+    cleaned: list[str] = []
+    for line in lines[start_idx:]:
+        stripped = line.strip()
+        if not stripped:
+            if cleaned and cleaned[-1] != "":
+                cleaned.append("")
+            continue
+        if any(stripped.startswith(p) for p in _JINA_HEADER_PREFIXES):
+            continue
+        if _JINA_AD_DOMAIN_RE.search(stripped):
+            continue
+        if _JINA_NOISE_LINE_RE.search(stripped):
+            continue
+        cleaned.append(stripped)
+
+    while cleaned and cleaned[-1] == "":
+        cleaned.pop()
+    return "\n".join(cleaned)
+
+
 def is_already_translated(path: str) -> bool:
     """File dịch đã tồn tại và không rỗng."""
     return os.path.exists(path) and os.path.getsize(path) > 0
 
 
 def is_failed_translation(path: str) -> bool:
-    """Kiểm tra xem file đã dịch có phải là bản lỗi không (translation failed message)."""
+    """Kiểm tra xem file đã dịch có phải là bản lỗi không (translation failed
+    hoặc trang báo lỗi placeholder từ nguồn đã lỡ bị dịch)."""
     if not os.path.exists(path):
         return False
     try:
-        with open(path, "r", encoding="utf-8") as f:
-            content = f.read(200)  # chỉ đọc đầu file
-        return "[Translation failed" in content
+        with open(path, "r", encoding="utf-8", errors="replace") as f:
+            content = f.read(2000)
+        if "[Translation failed" in content[:400]:
+            return True
+        first_line = content.splitlines()[0] if content else ""
+        if os.path.getsize(path) < 2500 and is_source_error_page(first_line, content):
+            return True
+        return False
     except Exception:
         return False
 
