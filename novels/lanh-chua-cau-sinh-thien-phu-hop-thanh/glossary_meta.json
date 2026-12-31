@@ -1,5 +1,5 @@
 {
-  "revision": 181,
+  "revision": 187,
   "conflicts": [
     {
       "term": "卢颖城",
@@ -7,6 +7,20 @@
       "suggested_value": "thành Lư颖",
       "revision_seen": 168,
       "ts": "2026-12-09T02:31:51"
+    },
+    {
+      "term": "Nguyên Thạch",
+      "current_value": "Nguyên Thạch",
+      "suggested_value": "元石",
+      "revision_seen": 185,
+      "ts": "2026-12-31T22:38:21"
+    },
+    {
+      "term": "Đại Lôi Âm Tự",
+      "current_value": "Đại Lôi Âm Tự",
+      "suggested_value": "大雷音寺",
+      "revision_seen": 185,
+      "ts": "2026-12-31T22:38:21"
     }
   ]
 }
